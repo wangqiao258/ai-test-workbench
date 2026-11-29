@@ -12,7 +12,7 @@ import type {
 } from './contracts'
 
 /**
- * 需求、OpenAPI 契约、接口与 pytest 规格文件。
+ * 需求、OpenAPI 契约、接口与规格文件。
  */
 
 export interface RequirementInput {
@@ -38,16 +38,6 @@ export interface OperationInput {
   summary?: string
   tag?: string
   description?: string
-}
-
-export interface SpecFile {
-  path: string
-  size: number
-  updatedAt: string
-  sha256: string
-  caseCount: number
-  valid: boolean
-  error?: string | null
 }
 
 export interface SpecContent {
@@ -194,10 +184,6 @@ export async function updateOperation(
     { method: 'PATCH', body: JSON.stringify(input) },
   )
   return mapOperation(result)
-}
-
-export async function listSpecs(projectId: string): Promise<SpecFile[]> {
-  return fetchJson<SpecFile[]>(`/projects/${projectId}/specs`)
 }
 
 export async function fetchSpecContent(

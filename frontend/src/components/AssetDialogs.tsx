@@ -77,7 +77,7 @@ export function RequirementDialog({
       open={open}
       className="dialog-project"
       title={editing ? '编辑需求' : '导入需求文档'}
-      description="需求以 Markdown 正文入库，与接口契约、pytest 用例建立追溯关系。"
+      description="需求以 Markdown 正文入库，与接口契约、测试用例建立追溯关系。"
       icon="file"
       wide
       busy={busy}

@@ -1,10 +1,14 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import FileResponse
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_membership
+from app.core.errors import ApiError
 from app.db.models.identity import ProjectMember
+from app.db.models.run import Artifact
 from app.db.session import get_db
 from app.schemas.query import (
     AnalysisQueryOut,
@@ -12,7 +16,6 @@ from app.schemas.query import (
     RunCaseDetailOut,
     RunCaseOut,
     RunListOut,
-    RunOut,
 )
 from app.services.runs import (
     analysis_out,
@@ -21,12 +24,12 @@ from app.services.runs import (
     resolve_run,
     resolve_run_case,
     run_case_detail,
-    run_out,
     runs_page,
 )
 from app.services.runs import (
     list_run_cases as list_run_cases_service,
 )
+from app.services.storage import get_storage
 
 router = APIRouter(prefix="/projects/{project_id}/runs", tags=["query"])
 
@@ -40,16 +43,6 @@ def list_runs(
     db: Session = Depends(get_db),
 ) -> RunListOut:
     return runs_page(db, project_id, page, page_size)
-
-
-@router.get("/{run_ref}", response_model=RunOut, deprecated=True)
-def get_run(
-    project_id: UUID,
-    run_ref: str,
-    _: ProjectMember = Depends(get_membership),
-    db: Session = Depends(get_db),
-) -> RunOut:
-    return run_out(resolve_run(db, project_id, run_ref))
 
 
 @router.get("/{run_ref}/cases", response_model=list[RunCaseOut])
@@ -76,6 +69,29 @@ def get_exchange(
     run = resolve_run(db, project_id, run_ref)
     run_case = resolve_run_case(db, run, nodeid)
     return exchange_detail(db, load_exchange(db, run_case, index))
+
+
+@router.get("/{run_ref}/cases/{nodeid:path}/har")
+def get_case_har(
+    project_id: UUID,
+    run_ref: str,
+    nodeid: str,
+    _: ProjectMember = Depends(get_membership),
+    db: Session = Depends(get_db),
+) -> FileResponse:
+    run_case = resolve_run_case(db, resolve_run(db, project_id, run_ref), nodeid)
+    artifact = db.scalar(
+        select(Artifact)
+        .where(Artifact.run_case_id == run_case.id, Artifact.kind == "har")
+        .order_by(Artifact.created_at.desc())
+    )
+    if artifact is None:
+        raise ApiError(404, "har_not_found", "该用例没有原始 HAR")
+    return FileResponse(
+        get_storage().root / artifact.storage_key,
+        media_type=artifact.content_type or "application/json",
+        filename=artifact.filename,
+    )
 
 
 @router.get("/{run_ref}/cases/{nodeid:path}", response_model=RunCaseDetailOut)

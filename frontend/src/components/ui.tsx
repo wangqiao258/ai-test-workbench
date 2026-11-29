@@ -71,20 +71,6 @@ const iconPaths = {
       <path d="M20 4v7h-7" />
     </>
   ),
-  stop: <rect x="6" y="6" width="12" height="12" rx="2" />,
-  arrowLeft: <path d="M19 12H5M11 6l-6 6 6 6" />,
-  external: (
-    <>
-      <path d="M14 4h6v6M20 4l-9 9" />
-      <path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" />
-    </>
-  ),
-  link: (
-    <>
-      <path d="M10 13a5 5 0 0 0 7.1.1l2-2a5 5 0 0 0-7-7.1L10.8 5.3" />
-      <path d="M14 11a5 5 0 0 0-7.1-.1l-2 2a5 5 0 0 0 7 7.1l1.3-1.3" />
-    </>
-  ),
   clock: (
     <>
       <circle cx="12" cy="12" r="9" />

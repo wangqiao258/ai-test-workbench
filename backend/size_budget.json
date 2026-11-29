@@ -4,19 +4,18 @@
   "budget": {
     "backend_app_loc": 8942,
     "backend_app_files": 89,
-    "frontend_src_loc": 9797,
+    "frontend_src_loc": 9785,
     "frontend_styles_loc": 5236,
     "v1_endpoints": 53,
     "ingest_endpoints": 28,
-    "public_functions": 206,
-    "backend_scripts_loc": 258,
+    "public_functions": 205,
+    "backend_scripts_loc": 257,
     "test_files": 16,
     "test_functions": 70
   },
   "unused_endpoints": [
     "/projects/*/audit",
     "/projects/*/findings/*",
-    "/projects/*/runs/*",
     "/projects/*/summary"
   ]
 }
