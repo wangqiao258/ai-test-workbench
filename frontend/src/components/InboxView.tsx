@@ -95,7 +95,7 @@ export function InboxView({ data, navigate }: Props) {
         <div>
           <h1 className="view-title">待评审</h1>
           <p className="view-desc">
-            跨批次汇总 AI 发现，裁决后自动跳到下一条。
+            跨批次汇总 AI 发现，评审后自动跳到下一条。
           </p>
         </div>
         <div className="head-tags">
