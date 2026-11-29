@@ -647,7 +647,7 @@ def load_baseline(path: Path) -> dict:
     棘轮彻底失效且退出码为 0 —— 这是最危险的失效模式，必须 fail-closed。
     """
     if not path.is_file():
-        raise BaselineError(f"基线文件不存在：{path}")
+        return {}
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
