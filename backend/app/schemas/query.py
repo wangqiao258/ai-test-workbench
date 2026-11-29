@@ -170,7 +170,6 @@ class RequirementOperationOut(ApiModel):
     case_count: int
     last_status: str | None = None
     last_run_at: datetime | None = None
-    confidence: str
 
 
 class RequirementAssociationsOut(ApiModel):
