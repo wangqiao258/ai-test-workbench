@@ -353,11 +353,11 @@ export function RunTrialView({
                             className={`case-row-finding ${
                               findingCount.pending > 0 ? 'is-pending' : ''
                             }`}
-                            title={`本用例 ${findingCount.total} 条 AI 发现，${findingCount.pending} 条待审判`}
+                            title={`本用例 ${findingCount.total} 条 AI 发现，${findingCount.pending} 条待评审`}
                           >
                             <Icon name="spark" size={11} />
                             {findingCount.pending > 0
-                              ? `${findingCount.pending} 待审判`
+                              ? `${findingCount.pending} 待评审`
                               : `${findingCount.total} 条发现`}
                           </span>
                         )}

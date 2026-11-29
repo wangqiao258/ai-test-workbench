@@ -154,7 +154,7 @@ export function FindingsPanel({
           : {}),
       })
     } catch {
-      onToast('提交审判失败，请重试', 'danger')
+      onToast('提交评审失败，请重试', 'danger')
     } finally {
       setSubmitting(false)
     }
@@ -170,7 +170,7 @@ export function FindingsPanel({
       <div className="trial-head">
         <div>
           <span className="eyebrow">AI ANALYSIS / 裁决</span>
-          <h2>AI 审判</h2>
+          <h2>AI 评审</h2>
           <p>审阅左侧选中用例的 AI 发现；批次级分析见上方。</p>
         </div>
         <div className="trial-head-actions">
@@ -178,7 +178,7 @@ export function FindingsPanel({
             <button
               type="button"
               className="icon-btn trial-close"
-              aria-label="关闭审判面板"
+              aria-label="关闭评审面板"
               onClick={onClose}
             >
               <Icon name="x" size={16} />
@@ -229,7 +229,7 @@ export function FindingsPanel({
             value={filter}
             onChange={(value) => setFilter(value)}
             options={[
-              { value: 'pending', label: '待审判', count: pendingCount },
+              { value: 'pending', label: '待评审', count: pendingCount },
               { value: 'judged', label: '已处理', count: judgedCount },
               { value: 'all', label: '全部', count: caseFindings.length },
             ]}
@@ -378,7 +378,7 @@ export function FindingsPanel({
                               submitJudge(finding)
                             }}
                           >
-                            {submitting ? '提交中…' : '提交审判'}
+                            {submitting ? '提交中…' : '提交评审'}
                           </button>
                         </div>
                       ) : (
@@ -407,7 +407,7 @@ export function FindingsPanel({
                             )}
                           </div>
                           <p className="judged-note">
-                            {finding.note || '未填写审判理由。'}
+                            {finding.note || '未填写评审理由。'}
                           </p>
                         </div>
                       )}
@@ -423,7 +423,7 @@ export function FindingsPanel({
                 caseFindings.length === 0
                   ? '本用例没有 AI 发现'
                   : filter === 'pending'
-                    ? '本用例的发现已全部审判'
+                    ? '本用例的发现已全部评审'
                     : '本用例暂无已处理发现'
               }
               description={
@@ -459,7 +459,7 @@ export function FindingsPanel({
               本批次其他发现
               <span className="count-pill">{otherFindings.length}</span>
               {otherPending > 0 && (
-                <span className="warn-chip">{otherPending} 待审判</span>
+                <span className="warn-chip">{otherPending} 待评审</span>
               )}
             </button>
             {otherOpen && (

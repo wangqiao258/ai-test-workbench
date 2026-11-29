@@ -70,7 +70,7 @@ class Defect(Base):
     severity: Mapped[str] = mapped_column(String(16), nullable=False, default="major")
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="new")
     evidence_summary: Mapped[str] = mapped_column(Text, nullable=False, default="")
-    source: Mapped[str] = mapped_column(String(32), nullable=False, default="AI 审判")
+    source: Mapped[str] = mapped_column(String(32), nullable=False, default="AI 评审")
     decision_verdict: Mapped[str] = mapped_column(String(20), nullable=False, default="confirm")
     decision_note: Mapped[str] = mapped_column(Text, nullable=False, default="")
     decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

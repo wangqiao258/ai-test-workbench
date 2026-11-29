@@ -50,7 +50,7 @@ const MODULES: Array<{
   },
   {
     key: 'inbox',
-    label: '待审判',
+    label: '待评审',
     index: '03',
     icon: 'shield',
   },

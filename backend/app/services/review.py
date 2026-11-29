@@ -317,7 +317,7 @@ def judge_finding(
                 severity=finding.suggested_severity,
                 status="new",
                 evidence_summary=_evidence_summary(run, finding),
-                source="AI 审判",
+                source="AI 评审",
                 decision_verdict=verdict,
                 decision_note=note,
                 decided_at=now,

@@ -93,7 +93,7 @@ ACTIONS: tuple[dict[str, Any], ...] = (
         "path": "/ingest/v1/findings",
         "query": {"status": "pending", "limit": 20},
         "scope": SCOPE_RUNS_READ,
-        "description": "列出待审判发现，可按 status / run 过滤",
+        "description": "列出待评审发现，可按 status / run 过滤",
     },
     {
         "step": "read_finding",

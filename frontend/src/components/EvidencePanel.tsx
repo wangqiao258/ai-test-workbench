@@ -227,7 +227,7 @@ export function EvidencePanel({
             onClick={onOpenTrial}
           >
             <Icon name="spark" size={14} />
-            AI 审判
+            AI 评审
             {pendingCount > 0 && <span className="btn-badge">{pendingCount}</span>}
           </button>
         </div>

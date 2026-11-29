@@ -22,7 +22,7 @@ export function LoginView({ loading, error, onSubmit }: Props) {
         <div className="login-brand">
           <div>
             <h1>AI 协同测试工作台</h1>
-            <p>登录后按项目查看运行证据与人工审判</p>
+            <p>登录后按项目查看运行证据与人工评审</p>
           </div>
         </div>
 

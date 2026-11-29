@@ -228,7 +228,7 @@ export interface Defect {
   operationId?: string
   exchangeIndex?: number
   evidenceSummary: string
-  source: 'AI 审判'
+  source: 'AI 评审'
   decision: {
     verdict: Verdict
     note: string

@@ -120,7 +120,7 @@ export function ProjectSwitcher({
                         <span
                           className={item.pending ? 'project-pending' : ''}
                         >
-                          {item.pending} 待审判
+                          {item.pending} 待评审
                         </span>
                         <span>{item.openDefects} 未关闭缺陷</span>
                         <span>{item.caseCount} 用例</span>
