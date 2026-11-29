@@ -70,9 +70,26 @@ jobs:
             echo "Release $TAG 已存在"
             exit 0
           fi
-          args=(--title "$TAG" --generate-notes)
+
+          # 单作者仓库里，GitHub 自动 notes 的 "by @author" 全是噪音：
+          # 只保留 PR 标题与编号，并去掉 New Contributors 段。
+          api_args=(-f tag_name="$TAG")
           if [[ -n "${PREVIOUS:-}" ]]; then
-            args+=(--notes-start-tag "$PREVIOUS")
+            api_args+=(-f previous_tag_name="$PREVIOUS")
           fi
-          gh release create "$TAG" "${args[@]}"
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" "${api_args[@]}" --jq .body \
+            | awk '/^## New Contributors/{exit} /^\* /{print}' \
+            | sed -E 's/ by @[A-Za-z0-9_-]+//; s| in https://github\.com/[^ ]+/pull/([0-9]+)| (#\1)|' \
+            > notes.md
+
+          {
+            echo "## 更新内容"
+            cat notes.md
+            if [[ -n "${PREVIOUS:-}" ]]; then
+              echo
+              echo "**Full Changelog**: https://github.com/$GITHUB_REPOSITORY/compare/$PREVIOUS...$TAG"
+            fi
+          } > release-notes.md
+
+          gh release create "$TAG" --title "$TAG" --notes-file release-notes.md
           echo "已创建 Release：$TAG"
