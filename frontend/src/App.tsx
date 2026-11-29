@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { APP_VERSION } from 'virtual:app-version'
 import type {
   AppData,
   DefectStatus,
@@ -651,7 +650,7 @@ export default function App() {
 
           <div className="nav-spacer" />
 
-          <div className="nav-version">v{APP_VERSION}</div>
+          <div className="nav-version">v{__APP_VERSION__}</div>
         </aside>
 
         <main className="content">

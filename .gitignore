@@ -8,3 +8,6 @@ backend/logs/
 
 # 架构门禁自检夹具（用完即删，不应提交）
 .arch_selftest_work/
+
+# 部署时生成的版本号文件
+version.env

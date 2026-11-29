@@ -1,5 +1,3 @@
 /// <reference types="vite/client" />
 
-declare module 'virtual:app-version' {
-  export const APP_VERSION: string
-}
+declare const __APP_VERSION__: string

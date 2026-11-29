@@ -87,7 +87,13 @@ npm run dev
 
 - 配置见 `.env.example`：`DATABASE_URL`、`JWT_SECRET`、`SECRETS_KEY`、`ACCESS_LOG_*`、`AI_TICKET_TTL_MINUTES`
 - 访问日志为 JSONL，按天切分；`token` / `ticket` 等敏感参数会脱敏
-- 版本号唯一来源是 git tag；合并到 `main` 后 `Release Tag` 工作流自动递增 patch、打 tag 并生成 Release notes（如 `v0.2.1`）。当前提交有 tag 时显示 tag，没有 tag 时显示短提交 SHA
+- 版本号在部署时解析一次（tag 优先，否则短提交 SHA），写入 `version.env` 并由 systemd `EnvironmentFile` 注入 `APP_VERSION`；前后端只读该变量，不在运行时各自解析。合并到 `main` 后 `Release Tag` 工作流自动递增 patch、打 tag 并生成 Release notes（如 `v0.2.1`）
+
+```bash
+V=$(git describe --tags --exact-match HEAD 2>/dev/null || git rev-parse --short HEAD)
+printf 'APP_VERSION=%s\n' "${V#v}" > version.env
+```
+
 - 校验：
 
 ```bash
