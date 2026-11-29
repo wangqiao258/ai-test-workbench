@@ -19,9 +19,10 @@ DEFAULT_RULES: tuple[str, ...] = (
     f"临时脚本上报时 framework={AD_HOC_FRAMEWORK}，只留运行与证据，不进入用例库",
     "平台不执行测试：AI 自行选择框架（pytest、Tavern、Postman、Playwright、Cypress）"
     "在本机或外部环境执行，执行后通过 /ingest/v1/runs 上传结果与证据",
-    "失败用例先归因再回写：随 run 传 analysis，findings 需含 nodeid、type、severity、"
-    "root_cause、impact，有证据时带 exchange_index；"
-    "type 只收 regression、spec-mismatch、contract、duplicate、flaky",
+    "失败用例先归因再回写：findings 需含 nodeid、type、severity、root_cause、impact；"
+    "contract/regression/spec-mismatch 需带有效 exchange_index 或该用例已有 HAR，否则拒绝；"
+    "先传不含 analysis 的 run、再传 HAR、解析成功后再回写；"
+    "type 仅 5 类：regression/spec-mismatch/contract/duplicate/flaky",
     "证据优先上传原始 HAR（浏览器、Playwright、代理工具导出的均可）；"
     "无法抓包时随 run 内联 cases[].exchanges",
     "有效 HAR：合法 JSON，至少一条 http(s) 的 XHR/Fetch 请求，能按 path 关联到被测接口；"

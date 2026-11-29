@@ -29,6 +29,11 @@ from app.services.operations import (
 from app.services.storage import LocalStorage
 
 BODY_INLINE_LIMIT = 64 * 1024
+_EVIDENCE_REQUIRED_TYPES = frozenset({"contract", "regression", "spec-mismatch"})
+
+
+def _evidence_missing(exchange_index: int | None, indices: set[int]) -> bool:
+    return not indices if exchange_index is None else exchange_index not in indices
 
 
 def ingest_run(
@@ -304,39 +309,33 @@ def _upsert_analysis(
                 f"finding {item.external_id} 引用了本次运行不存在的 nodeid",
                 details={"finding": item.external_id, "nodeid": item.nodeid},
             )
+        if item.type in _EVIDENCE_REQUIRED_TYPES:
+            indices = set(
+                db.scalars(select(Exchange.exchange_index).where(Exchange.run_case_id == run_case.id))
+            )
+            if _evidence_missing(item.exchange_index, indices):
+                raise ApiError(
+                    422,
+                    "missing_evidence",
+                    f"finding {item.external_id} 缺少证据：请带 exchange_index，或先上传并解析 HAR 后再回写",
+                )
         finding = db.scalar(
             select(Finding).where(
                 Finding.project_id == project_id, Finding.external_id == item.external_id
             )
         )
         if finding is None:
-            finding = Finding(
-                project_id=project_id,
-                run_id=run.id,
-                run_case_id=run_case.id,
-                nodeid=item.nodeid,
-                external_id=item.external_id,
-                exchange_index=item.exchange_index,
-                type=item.type,
-                title=item.title,
-                summary=item.summary,
-                root_cause=item.root_cause,
-                impact=item.impact,
-                suggested_severity=item.severity,
-                requirement_external_id=item.requirement_id,
-                status="pending",
-            )
+            finding = Finding(project_id=project_id, external_id=item.external_id)
             db.add(finding)
-        else:
-            finding.run_id = run.id
-            finding.run_case_id = run_case.id
-            finding.nodeid = item.nodeid
-            finding.exchange_index = item.exchange_index
-            finding.type = item.type
-            finding.title = item.title
-            finding.summary = item.summary
-            finding.root_cause = item.root_cause
-            finding.impact = item.impact
-            finding.suggested_severity = item.severity
-            finding.requirement_external_id = item.requirement_id
+        finding.run_id = run.id
+        finding.run_case_id = run_case.id
+        finding.nodeid = item.nodeid
+        finding.exchange_index = item.exchange_index
+        finding.type = item.type
+        finding.title = item.title
+        finding.summary = item.summary
+        finding.root_cause = item.root_cause
+        finding.impact = item.impact
+        finding.suggested_severity = item.severity
+        finding.requirement_external_id = item.requirement_id
     return len(payload.findings)

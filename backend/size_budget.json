@@ -10,8 +10,8 @@
     "ingest_endpoints": 28,
     "public_functions": 206,
     "backend_scripts_loc": 258,
-    "test_files": 15,
-    "test_functions": 67
+    "test_files": 16,
+    "test_functions": 70
   },
   "unused_endpoints": [
     "/projects/*/audit",
