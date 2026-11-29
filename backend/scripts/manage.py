@@ -24,7 +24,6 @@ ROLES = ("viewer", "tester", "reviewer", "admin")
 DEPRECATED_ROUTES: dict[tuple[str, str], str] = {
     ("GET", "/projects/{project_id}/summary"): "前端未调用，待真实访问数据确认",
     ("GET", "/projects/{project_id}/audit"): "前端未调用，待确认是否保留全局审计查询",
-    ("GET", "/projects/{project_id}/runs/{run_ref}"): "前端未调用，列表接口已包含同等字段",
     (
         "GET",
         "/projects/{project_id}/findings/{finding_id}",

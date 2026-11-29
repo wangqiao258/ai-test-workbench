@@ -214,7 +214,7 @@ export function FindingsPanel({
             </>
           ) : (
             <p className="ai-placeholder">
-              本次运行尚未收到外部分析结果。pytest 结束后由分析流水线写入，平台只读取结果，不在页面内触发分析。
+              本次运行尚未收到外部分析结果。测试执行结束后由分析流水线写入，平台只读取结果，不在页面内触发分析。
             </p>
           )}
         </div>

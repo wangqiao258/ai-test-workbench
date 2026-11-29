@@ -25,6 +25,7 @@ import {
   TicketCopyButton,
 } from './ui'
 import { api } from '../services/api'
+import { download } from '../services/api/client'
 
 interface Props {
   data: AppData
@@ -221,6 +222,19 @@ export function EvidencePanel({
               }
             />
           )}
+          <button
+            type="button"
+            className="btn btn-soft"
+            onClick={() =>
+              void download(
+                `/projects/${nav.projectId}/runs/${runId}/cases/${runCase.nodeid}/har`,
+                'evidence.har',
+              ).catch(() => onToast('下载 HAR 失败', 'danger'))
+            }
+          >
+            <Icon name="file" size={14} />
+            原始 HAR
+          </button>
           <button
             type="button"
             className="btn btn-soft trial-trigger"

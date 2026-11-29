@@ -71,6 +71,12 @@ export async function fetchJson<T>(
   return (await response.json()) as T
 }
 
+export async function download(path: string, filename: string): Promise<void> {
+  const url = URL.createObjectURL(await (await request(path)).blob())
+  Object.assign(document.createElement('a'), { href: url, download: filename }).click()
+  URL.revokeObjectURL(url)
+}
+
 export async function fetchAllPages<T>(
   path: string,
   pageSize = 100,

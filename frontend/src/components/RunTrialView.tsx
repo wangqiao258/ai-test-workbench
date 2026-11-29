@@ -42,7 +42,7 @@ function RunHeader() {
     <header className="view-head">
       <div>
         <h1 className="view-title">运行证据</h1>
-        <p className="view-desc">按批次查看 pytest 结果与 HAR 证据。</p>
+        <p className="view-desc">按批次查看运行结果与 HAR 证据。</p>
       </div>
     </header>
   )
@@ -181,7 +181,7 @@ export function RunTrialView({
       <RunEmpty
         header={header}
         title="还没有运行批次"
-        description="AI 执行 pytest 并通过插件上传结果后，这里会显示批次、用例与证据。"
+        description="AI 上传运行结果与证据后，这里会显示批次、用例与证据。"
       />
     )
   }

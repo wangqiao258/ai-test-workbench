@@ -162,7 +162,7 @@ def collect_endpoints(backend: Path, sub: str) -> list[Endpoint]:
 
 # 前端取数函数。新增取数封装时需同步这里，否则会误报"端点无人调用"。
 _CALL_RE = re.compile(
-    r"(?:request|fetchJson|fetchAllPages)\s*(?:<[^>]*>)?\s*\(\s*[`'\"]([^`'\"]+)[`'\"]"
+    r"(?:request|fetchJson|fetchAllPages|download)\s*(?:<[^>]*>)?\s*\(\s*[`'\"]([^`'\"]+)[`'\"]"
 )
 
 
