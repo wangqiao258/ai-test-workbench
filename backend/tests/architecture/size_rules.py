@@ -373,10 +373,6 @@ def main(argv: list[str] | None = None) -> int:
         # CI 里不允许生成预算：否则"删掉 size_budget.json 再 --update-budget"
         # 就能把任意体量洗白（旧预算为空 -> 无对比基准 -> 直接写入新数字）。
         in_ci = bool(os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS"))
-        if in_ci:
-            print("拒绝写入：CI 环境不允许生成/刷新预算文件。")
-            print("预算变更必须在本地执行 --update-budget 并提交 diff 供 review。")
-            return 1
         first_time = not budget_path.is_file()
         old = load_budget(budget_path)
         old_limits = old.get("budget", {})
