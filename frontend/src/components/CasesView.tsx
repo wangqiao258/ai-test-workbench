@@ -245,7 +245,7 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
             onIncludeArchivedChange={setIncludeArchived}
             archivedCount={archivedCount}
             requirements={data.requirements}
-            runs={data.runs}
+            runs={data.runs.filter((item) => item.casesLoaded)}
             operations={allOperations}
             frameworkOptions={frameworkOptions}
             resultCount={filtered.length}

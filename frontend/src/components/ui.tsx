@@ -416,6 +416,21 @@ export function ConfirmDialog({
   )
 }
 
+export function LoadMore({
+  show,
+  loading,
+  onClick,
+}: { show: boolean; loading: boolean; onClick: () => void }) {
+  if (!show) return null
+  return (
+    <div style={{ padding: '12px', textAlign: 'center' }}>
+      <button type="button" className="btn btn-ghost" disabled={loading} onClick={onClick}>
+        {loading ? '加载中…' : '加载更多'}
+      </button>
+    </div>
+  )
+}
+
 export function DialogShell({
   open,
   title,

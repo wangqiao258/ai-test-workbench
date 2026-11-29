@@ -44,6 +44,7 @@ arch-gate 保证结构正确，但不阻止代码越长越多。这个门禁反�
 
 **2. 调大预算**
 `--update-budget` 检测到任何预算项被调大就返回 1，且**不修改文件**。只能收紧，不能放宽。
+`size_budget.json` 与同名 `.lock` 指纹绑定；手改数字会触发 SIZE015，`--update-budget` 会同步刷新指纹。
 
 **3. 新增没人用的功能**
 SIZE010 要求每个新端点在前端有对应调用。若确实供外部/AI 调用，加进 `size_budget.json` 的 `unused_endpoints`；条目失效会报 SIZE011，避免清单腐烂。
@@ -60,18 +61,9 @@ python tests/architecture/size_rules.py --root . --budget size_budget.json --upd
 
 CI 在体量下降时会在日志里列出"哪些预算项可以收紧"。
 
-## 当前已确认的 4 个死端点
+## 当前已确认的死端点
 
-前端零调用，可安全删除（已在 `unused_endpoints` 里登记）：
-
-| 端点 | 位置 |
-|---|---|
-| `GET /projects/{id}/audit` | `app/api/v1/audit.py` |
-| `GET /projects/{id}/findings/{fid}` | `app/api/v1/findings.py` |
-| `GET /projects/{id}/runs/{ref}` | `app/api/v1/runs.py` |
-| `GET /projects/{id}/summary` | `app/api/v1/projects.py` |
-
-删掉后记得把它们从 `unused_endpoints` 移除，否则 SIZE011 会报失效。
+当前无登记项。`GET /projects/{id}/audit`、`GET /projects/{id}/summary` 与 `GET /projects/{id}/findings/{fid}` 已删除，相关 service/schema 一并移除。后续若再发现死端点，仍按 `unused_endpoints` 流程登记和删除。
 
 ## 改前端取数方式时
 

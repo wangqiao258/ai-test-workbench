@@ -3,7 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_membership
+from app.core.deps import get_membership, require_role
 from app.db.models.identity import ProjectMember
 from app.db.session import get_db
 from app.schemas.agent import AiTicketOut
@@ -18,6 +18,8 @@ from app.services.review import defect_ai_ticket, load_defect, update_defect_sta
 from app.services.review_views import defect_detail, defect_out, defects_page
 
 router = APIRouter(prefix="/projects/{project_id}/defects", tags=["review"])
+
+REVIEWER = require_role("admin", "reviewer", message="仅项目管理员或评审人可以更新缺陷")
 
 
 @router.get("", response_model=DefectListOut)
@@ -63,7 +65,7 @@ def patch_defect(
     project_id: UUID,
     defect_id: str,
     payload: DefectPatchIn,
-    member: ProjectMember = Depends(get_membership),
+    member: ProjectMember = Depends(REVIEWER),
     db: Session = Depends(get_db),
 ) -> DefectOut:
     defect = update_defect_status(

@@ -109,21 +109,3 @@ class JudgeOut(ApiModel):
 class DefectPatchIn(ApiModel):
     status: DefectStatus
     version: int | None = None
-
-
-class AuditOut(ApiModel):
-    id: UUID
-    entity_type: str
-    entity_id: str
-    action: str
-    actor: str
-    before: dict | None = None
-    after: dict | None = None
-    created_at: datetime
-
-
-class AuditListOut(ApiModel):
-    items: list[AuditOut]
-    page: int
-    page_size: int
-    total: int

@@ -17,6 +17,7 @@ import {
 import {
   EmptyState,
   Icon,
+  LoadMore,
   MethodTag,
   SeverityBadge,
   TicketCopyButton,
@@ -30,6 +31,9 @@ interface Props {
   navigate: Navigate
   onStatusChange: (id: string, status: DefectStatus) => Promise<void>
   onToast: (text: string, tone?: ToastTone) => void
+  hasMore: boolean
+  loadingMore: boolean
+  onLoadMore: () => void
 }
 
 const STATUS_ORDER: DefectStatus[] = ['open', 'closed']
@@ -40,6 +44,9 @@ export function DefectsView({
   navigate,
   onStatusChange,
   onToast,
+  hasMore,
+  loadingMore,
+  onLoadMore,
 }: Props) {
   const [keyword, setKeyword] = useState('')
   const [severityFilter, setSeverityFilter] = useState<'all' | Severity>('all')
@@ -202,6 +209,11 @@ export function DefectsView({
                 description="调整关键词或筛选条件后再试。"
               />
             )}
+            <LoadMore
+              show={hasMore}
+              loading={loadingMore}
+              onClick={onLoadMore}
+            />
           </div>
         </div>
 

@@ -1,8 +1,11 @@
+import logging
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+
+logger = logging.getLogger(__name__)
 
 
 class ApiError(HTTPException):
@@ -44,4 +47,17 @@ def register_exception_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=422,
             content=_payload("validation_error", "请求参数校验失败", details),
+        )
+
+    @app.exception_handler(Exception)
+    async def handle_unexpected(request: Request, exc: Exception) -> JSONResponse:
+        request_id = getattr(request.state, "request_id", None)
+        logger.error("unhandled error request_id=%s", request_id, exc_info=exc)
+        return JSONResponse(
+            status_code=500,
+            content=_payload(
+                "internal_error",
+                "服务器内部错误",
+                {"requestId": request_id} if request_id else None,
+            ),
         )

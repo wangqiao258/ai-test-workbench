@@ -28,7 +28,12 @@ def rebuild_case_operation_markers(
     """按用例最近一次运行的实际请求 method + path 重建 operation 关联。"""
     operations = list(db.scalars(select(Operation).where(Operation.project_id == project_id)))
     compiled = [
-        (operation.external_id, operation.method.upper(), compile_path(operation.path))
+        (
+            operation.external_id,
+            operation.method.upper(),
+            compile_path(operation.path),
+            operation.path.count("{"),
+        )
         for operation in operations
     ]
 
@@ -62,9 +67,17 @@ def rebuild_case_operation_markers(
     for case_id, exchanges in paths_by_case.items():
         matched: set[str] = set()
         for method, path in exchanges:
-            for external_id, operation_method, pattern in compiled:
-                if method == operation_method and pattern.fullmatch(path):
-                    matched.add(external_id)
+            hits = [
+                (specificity, external_id)
+                for external_id, operation_method, pattern, specificity in compiled
+                if method == operation_method and pattern.fullmatch(path)
+            ]
+            if not hits:
+                continue
+            best = min(hits)[0]
+            winners = {external_id for specificity, external_id in hits if specificity == best}
+            if len(winners) == 1:
+                matched.update(winners)
         for external_id in sorted(matched):
             db.add(
                 CaseOperationMarker(

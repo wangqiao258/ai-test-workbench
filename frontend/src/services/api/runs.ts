@@ -7,6 +7,7 @@ import type {
   FindingStatus,
   FindingType,
   HttpMethod,
+  Run,
   RunCase,
   RunStatus,
   Severity,
@@ -20,6 +21,7 @@ import type {
   BackendDefect,
   BackendExchange,
   BackendFinding,
+  BackendRun,
   BackendRunCase,
   BackendRunCaseDetail,
 } from './contracts'
@@ -80,6 +82,21 @@ export function mapRunCaseMeta(item: BackendRunCase): RunCase {
     logs: [],
     exchanges: [],
     exchangeCount: item.exchangeCount,
+  }
+}
+
+export function mapRunMeta(projectId: string, item: BackendRun): Run {
+  return {
+    projectId,
+    id: item.externalId,
+    startedAt: item.startedAt,
+    durationMs: item.durationMs,
+    environment: item.environment,
+    branch: item.branch,
+    commit: item.commit,
+    stats: item.stats,
+    cases: [],
+    casesLoaded: false,
   }
 }
 

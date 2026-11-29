@@ -1,4 +1,4 @@
-import type { BackendUser, LoginResponse, Page } from './contracts'
+import type { BackendUser, LoginResponse } from './contracts'
 
 /**
  * HTTP 客户端与登录会话。
@@ -75,23 +75,6 @@ export async function download(path: string, filename: string): Promise<void> {
   const url = URL.createObjectURL(await (await request(path)).blob())
   Object.assign(document.createElement('a'), { href: url, download: filename }).click()
   URL.revokeObjectURL(url)
-}
-
-export async function fetchAllPages<T>(
-  path: string,
-  pageSize = 100,
-  maxPages = 20,
-): Promise<T[]> {
-  const items: T[] = []
-  const separator = path.includes('?') ? '&' : '?'
-  for (let page = 1; page <= maxPages; page += 1) {
-    const data = await fetchJson<Page<T>>(
-      `${path}${separator}page=${page}&page_size=${pageSize}`,
-    )
-    items.push(...data.items)
-    if (items.length >= data.total || data.items.length === 0) break
-  }
-  return items
 }
 
 export async function login(

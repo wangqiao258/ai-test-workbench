@@ -27,19 +27,19 @@ class HttpPayload(BaseModel):
 
 class ExchangeIn(BaseModel):
     index: int = Field(ge=0)
-    method: str
-    url: str
-    status: int | None = None
-    elapsed_ms: int = 0
+    method: str = Field(min_length=1, max_length=10)
+    url: str = Field(min_length=1)
+    status: int | None = Field(default=None, ge=-1, le=999)
+    elapsed_ms: int = Field(default=0, ge=0, le=2_147_483_647)
     request: HttpPayload = Field(default_factory=HttpPayload)
     response: HttpPayload = Field(default_factory=HttpPayload)
     error: str | None = None
 
 
 class CaseBase(BaseModel):
-    nodeid: str = Field(min_length=1)
-    name: str | None = None
-    file: str | None = None
+    nodeid: str = Field(min_length=1, max_length=512)
+    name: str | None = Field(default=None, max_length=255)
+    file: str | None = Field(default=None, max_length=512)
     tags: list[str] = Field(default_factory=list)
     requirements: list[str] = Field(default_factory=list)
 
@@ -47,9 +47,9 @@ class CaseBase(BaseModel):
 class CaseIn(CaseBase):
     framework: str = Field(default="", max_length=32)
     status: RunStatus
-    duration_ms: int = 0
+    duration_ms: int = Field(default=0, ge=0, le=2_147_483_647)
     error: str | None = None
-    logs: list[str] = Field(default_factory=list)
+    logs: list[str] = Field(default_factory=list, max_length=500)
     exchanges: list[ExchangeIn] = Field(default_factory=list)
 
     @field_validator("framework")
@@ -71,12 +71,12 @@ class CaseIn(CaseBase):
 
 
 class RunMeta(BaseModel):
-    external_id: str = Field(min_length=1)
+    external_id: str = Field(min_length=1, max_length=128)
     started_at: datetime
-    duration_ms: int = 0
-    branch: str = ""
-    commit: str = ""
-    environment: str = ""
+    duration_ms: int = Field(default=0, ge=0, le=2_147_483_647)
+    branch: str = Field(default="", max_length=120)
+    commit: str = Field(default="", max_length=64)
+    environment: str = Field(default="", max_length=120)
 
     @field_validator("started_at")
     @classmethod
@@ -87,16 +87,16 @@ class RunMeta(BaseModel):
 
 
 class FindingIn(BaseModel):
-    external_id: str = Field(min_length=1)
-    nodeid: str = Field(min_length=1)
+    external_id: str = Field(min_length=1, max_length=128)
+    nodeid: str = Field(min_length=1, max_length=512)
     exchange_index: int | None = None
     type: FindingType
-    title: str
+    title: str = Field(min_length=1, max_length=255)
     severity: Severity = "major"
     summary: str = ""
     root_cause: str = ""
     impact: str = ""
-    requirement_id: str | None = None
+    requirement_id: str | None = Field(default=None, max_length=128)
 
 
 class AnalysisIn(BaseModel):
@@ -127,8 +127,8 @@ class AnalysisIn(BaseModel):
         }
     )
 
-    analyzer: str = ""
-    model: str = ""
+    analyzer: str = Field(default="", max_length=120)
+    model: str = Field(default="", max_length=120)
     generated_at: datetime
     summary: str = ""
     findings: list[FindingIn] = Field(default_factory=list)
@@ -139,6 +139,13 @@ class AnalysisIn(BaseModel):
         if value.tzinfo is None:
             raise ValueError("generated_at 必须带时区")
         return value
+
+    @model_validator(mode="after")
+    def _unique_findings(self) -> "AnalysisIn":
+        ids = [item.external_id for item in self.findings]
+        if len(ids) != len(set(ids)):
+            raise ValueError("findings.external_id 不能重复")
+        return self
 
 
 class RunIngestIn(BaseModel):
@@ -193,6 +200,13 @@ class RunIngestIn(BaseModel):
     run: RunMeta
     cases: list[CaseIn] = Field(default_factory=list)
     analysis: AnalysisIn | None = None
+
+    @model_validator(mode="after")
+    def _unique_nodeids(self) -> "RunIngestIn":
+        nodeids = [case.nodeid for case in self.cases]
+        if len(nodeids) != len(set(nodeids)):
+            raise ValueError("cases 中 nodeid 不能重复")
+        return self
 
 
 class CatalogCaseIn(CaseBase):

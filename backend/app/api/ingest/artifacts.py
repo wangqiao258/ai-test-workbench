@@ -19,6 +19,7 @@ from app.services.storage import get_storage
 router = APIRouter(prefix="/runs", tags=["ingest"])
 
 ALLOWED_KINDS = {"har", "screenshot", "attachment"}
+MAX_ARTIFACT_BYTES = 50 * 1024 * 1024
 
 
 @router.post("/{run_id}/artifacts", response_model=ArtifactOut, status_code=202)
@@ -41,6 +42,8 @@ async def upload_artifact(
         )
 
     data = await file.read()
+    if len(data) > MAX_ARTIFACT_BYTES:
+        raise ApiError(413, "artifact_too_large", "附件不能超过 50MB")
     request_digest = digest_bytes(kind.encode(), (nodeid or "").encode(), data)
     record, replay = begin_idempotent(db, project.id, "artifacts", idempotency_key, request_digest)
     if replay is not None:

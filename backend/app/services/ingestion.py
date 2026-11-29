@@ -225,7 +225,7 @@ def replace_exchanges(
                 exchange_index=exchange.index,
                 method=exchange.method.upper(),
                 url=exchange.url,
-                path_norm=normalized_path(exchange.url),
+                path_norm=normalized_path(exchange.url)[:512],
                 status_code=exchange.status,
                 elapsed_ms=exchange.elapsed_ms,
                 request_headers=[header.model_dump() for header in exchange.request.headers],
@@ -298,7 +298,9 @@ def _upsert_analysis(
         analysis.summary = payload.summary
     analysis.payload = payload.model_dump(mode="json")
 
+    seen: set[str] = set()
     for item in payload.findings:
+        seen.add(item.external_id)
         run_case = db.scalar(
             select(RunCase).where(RunCase.run_id == run.id, RunCase.nodeid == item.nodeid)
         )
@@ -309,6 +311,49 @@ def _upsert_analysis(
                 f"finding {item.external_id} 引用了本次运行不存在的 nodeid",
                 details={"finding": item.external_id, "nodeid": item.nodeid},
             )
+        finding = db.scalar(
+            select(Finding).where(
+                Finding.project_id == project_id, Finding.external_id == item.external_id
+            )
+        )
+        if finding is not None and finding.run_id != run.id:
+            raise ApiError(
+                409,
+                "finding_run_mismatch",
+                f"finding {item.external_id} 已属于其它运行，不能跨运行复用",
+            )
+        if finding is not None and finding.status != "pending":
+            current = (
+                finding.run_case_id,
+                finding.nodeid,
+                finding.exchange_index,
+                finding.type,
+                finding.title,
+                finding.summary,
+                finding.root_cause,
+                finding.impact,
+                finding.suggested_severity,
+                finding.requirement_external_id,
+            )
+            incoming = (
+                run_case.id,
+                item.nodeid,
+                item.exchange_index,
+                item.type,
+                item.title,
+                item.summary,
+                item.root_cause,
+                item.impact,
+                item.severity,
+                item.requirement_id,
+            )
+            if current != incoming:
+                raise ApiError(
+                    409,
+                    "finding_already_reviewed",
+                    f"finding {item.external_id} 已完成评审，不能被 AI 改写；请使用新的 external_id",
+                )
+            continue
         if item.type in _EVIDENCE_REQUIRED_TYPES:
             indices = set(
                 db.scalars(select(Exchange.exchange_index).where(Exchange.run_case_id == run_case.id))
@@ -319,11 +364,6 @@ def _upsert_analysis(
                     "missing_evidence",
                     f"finding {item.external_id} 缺少证据：请带 exchange_index，或等平台解析 HAR 后再回写",
                 )
-        finding = db.scalar(
-            select(Finding).where(
-                Finding.project_id == project_id, Finding.external_id == item.external_id
-            )
-        )
         if finding is None:
             finding = Finding(project_id=project_id, external_id=item.external_id)
             db.add(finding)
@@ -338,4 +378,10 @@ def _upsert_analysis(
         finding.impact = item.impact
         finding.suggested_severity = item.severity
         finding.requirement_external_id = item.requirement_id
-    return len(payload.findings)
+
+    db.flush()
+    stale = delete(Finding).where(Finding.run_id == run.id, Finding.status == "pending")
+    if seen:
+        stale = stale.where(Finding.external_id.notin_(seen))
+    db.execute(stale)
+    return len(list(db.scalars(select(Finding.id).where(Finding.run_id == run.id))))

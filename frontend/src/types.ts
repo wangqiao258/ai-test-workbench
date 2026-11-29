@@ -192,6 +192,8 @@ export interface Run {
   commit: string
   stats: RunStats
   cases: RunCase[]
+  /** 用例列表是否已加载；首屏只预取最近批次 */
+  casesLoaded?: boolean
 }
 
 export interface Finding {

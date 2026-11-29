@@ -18,12 +18,15 @@ from __future__ import annotations
 
 import argparse
 import ast
+import hashlib
 import json
 import os
 import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+
+LOCK_SUFFIX = ".lock"
 
 # 预算项 -> (规则号, 说明)
 BUDGET_KEYS: dict[str, tuple[str, str]] = {
@@ -162,7 +165,7 @@ def collect_endpoints(backend: Path, sub: str) -> list[Endpoint]:
 
 # 前端取数函数。新增取数封装时需同步这里，否则会误报"端点无人调用"。
 _CALL_RE = re.compile(
-    r"(?:request|fetchJson|fetchAllPages|download)\s*(?:<[^>]*>)?\s*\(\s*[`'\"]([^`'\"]+)[`'\"]"
+    r"(?:request|fetchJson|fetchAllPages|download)\s*(?:<[^()]*>)?\s*\(\s*[`'\"]([^`'\"]+)[`'\"]"
 )
 
 
@@ -350,6 +353,36 @@ def load_budget(path: Path) -> dict:
         return {}
 
 
+def budget_digest(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def budget_lock_problem(path: Path) -> Problem | None:
+    if not path.is_file():
+        return None
+    lock_path = path.with_name(path.name + LOCK_SUFFIX)
+    if not lock_path.is_file():
+        return Problem(
+            "SIZE015",
+            f"预算指纹文件不存在：{lock_path.name}",
+            "重新执行 --update-budget 生成指纹并提交",
+        )
+    expected = lock_path.read_text(encoding="utf-8").strip()
+    if expected != budget_digest(path):
+        return Problem(
+            "SIZE015",
+            "预算文件已被手工修改",
+            "预算只能通过 --update-budget 变更（会同步刷新指纹）",
+        )
+    return None
+
+
+def write_budget(path: Path, payload: dict) -> None:
+    path.write_bytes((json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+    lock_path = path.with_name(path.name + LOCK_SUFFIX)
+    lock_path.write_bytes((budget_digest(path) + "\n").encode("utf-8"))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="体量预算检查（只允许下降）")
     parser.add_argument("--root", default=".")
@@ -413,14 +446,15 @@ def main(argv: list[str] | None = None) -> int:
             "budget": metrics,
             "unused_endpoints": kept_allow,
         }
-        budget_path.write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-        )
+        write_budget(budget_path, payload)
         print(f"budget written -> {budget_path}")
         return 0
 
     budget = load_budget(budget_path)
     problems = compare_with_budget(data, budget)
+    lock_problem = budget_lock_problem(budget_path)
+    if lock_problem is not None:
+        problems.append(lock_problem)
 
     if args.json:
         print(

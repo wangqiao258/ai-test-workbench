@@ -7,9 +7,10 @@ import type {
   Project,
   Requirement,
   Run,
+  RunCase,
   TestCase,
 } from '../../types'
-import { fetchAllPages, fetchJson } from './client'
+import { fetchJson } from './client'
 import type {
   BackendCase,
   BackendDefect,
@@ -19,6 +20,7 @@ import type {
   BackendRequirement,
   BackendRun,
   BackendRunCase,
+  Page,
 } from './contracts'
 import { mapDoc, mapRequirement } from './assets'
 import { mapProject } from './projects'
@@ -27,11 +29,17 @@ import {
   mapDefect,
   mapFinding,
   mapRunCaseMeta,
+  mapRunMeta,
 } from './runs'
 
 /**
- * 工作区初始化：拉取全部项目及其需求、契约、用例、运行、finding 与 defect。
+ * 工作区初始化：首屏只拉当前项目的第一页数据，切换项目或翻页时再按需加载。
  */
+
+/** 各列表的每页条数，前端翻页时与首屏保持一致。 */
+export const PAGE_SIZE = { runs: 50, findings: 100, defects: 100 } as const
+export type ListKind = keyof typeof PAGE_SIZE
+export type PageResult<T> = { items: T[]; total: number }
 
 export interface ProjectBundle {
   project: Project
@@ -46,41 +54,29 @@ export interface ProjectBundle {
 
 async function loadProject(project: BackendProject): Promise<ProjectBundle> {
   const projectId = project.id
-  const [requirements, docs, cases, runs, findings, defects] = await Promise.all(
-    [
+  const [requirements, docs, casesPage, runsPage, findingsPage, defectsPage] =
+    await Promise.all([
       fetchJson<BackendRequirement[]>(`/projects/${projectId}/requirements`),
       fetchJson<BackendDoc[]>(`/projects/${projectId}/openapi`),
-      fetchAllPages<BackendCase>(
-        `/projects/${projectId}/cases?includeArchived=true`,
-      ),
-      fetchAllPages<BackendRun>(`/projects/${projectId}/runs`, 50, 5),
-      fetchAllPages<BackendFinding>(`/projects/${projectId}/findings`),
-      fetchAllPages<BackendDefect>(`/projects/${projectId}/defects`),
-    ],
-  )
+      fetchJson<Page<BackendCase>>(`/projects/${projectId}/cases?includeArchived=true&page=1&page_size=100`),
+      fetchJson<Page<BackendRun>>(`/projects/${projectId}/runs?page=1&page_size=${PAGE_SIZE.runs}`),
+      fetchJson<Page<BackendFinding>>(`/projects/${projectId}/findings?page=1&page_size=${PAGE_SIZE.findings}`),
+      fetchJson<Page<BackendDefect>>(`/projects/${projectId}/defects?page=1&page_size=${PAGE_SIZE.defects}`),
+    ])
 
-  const runIdByUuid = new Map(runs.map((item) => [item.id, item.externalId]))
-  const hydrated = await Promise.all(
-    runs.map(async (run): Promise<Run> => {
-      let runCases: BackendRunCase[] = []
+  const runIdByUuid = new Map(
+    runsPage.items.map((item) => [item.id, item.externalId]),
+  )
+  const preloaded = new Map<string, RunCase[]>()
+  await Promise.all(
+    runsPage.items.slice(0, 20).map(async (run) => {
       try {
-        runCases = await fetchJson<BackendRunCase[]>(
+        const items = await fetchJson<BackendRunCase[]>(
           `/projects/${projectId}/runs/${run.id}/cases`,
         )
+        preloaded.set(run.id, items.map(mapRunCaseMeta))
       } catch {
-        // 单个批次的用例读取失败时不阻塞其他批次
-      }
-
-      return {
-        projectId,
-        id: run.externalId,
-        startedAt: run.startedAt,
-        durationMs: run.durationMs,
-        environment: run.environment,
-        branch: run.branch,
-        commit: run.commit,
-        stats: run.stats,
-        cases: runCases.map(mapRunCaseMeta),
+        // 单个批次用例读取失败时按需重试，不阻塞首屏
       }
     }),
   )
@@ -89,26 +85,30 @@ async function loadProject(project: BackendProject): Promise<ProjectBundle> {
     project: mapProject(project),
     requirements: requirements.map((item) => mapRequirement(projectId, item)),
     openapi: docs.map((item) => mapDoc(projectId, item)),
-    cases: cases.map((item) => mapCase(projectId, item, runIdByUuid)),
-    runs: hydrated,
-    findings: findings.map((item) => mapFinding(projectId, item)),
-    defects: defects.map((item) => mapDefect(projectId, item)),
+    cases: casesPage.items.map((item) => mapCase(projectId, item, runIdByUuid)),
+    runs: runsPage.items.map((item) => ({
+      ...mapRunMeta(projectId, item),
+      cases: preloaded.get(item.id) ?? [],
+      casesLoaded: preloaded.has(item.id),
+    })),
+    findings: findingsPage.items.map((item) => mapFinding(projectId, item)),
+    defects: defectsPage.items.map((item) => mapDefect(projectId, item)),
     summaries: {},
   }
 }
 
 async function bootstrapHttp(): Promise<AppData> {
   const projects = await fetchJson<BackendProject[]>('/projects')
-  const bundles = await Promise.all(projects.map(loadProject))
+  const bundle = projects[0] ? await loadProject(projects[0]) : null
   return {
-    projects: bundles.map((item) => item.project),
-    requirements: bundles.flatMap((item) => item.requirements),
-    openapi: bundles.flatMap((item) => item.openapi),
-    cases: bundles.flatMap((item) => item.cases),
-    runs: bundles.flatMap((item) => item.runs),
-    findings: bundles.flatMap((item) => item.findings),
-    defects: bundles.flatMap((item) => item.defects),
-    summaries: Object.assign({}, ...bundles.map((item) => item.summaries)),
+    projects: projects.map(mapProject),
+    requirements: bundle?.requirements ?? [],
+    openapi: bundle?.openapi ?? [],
+    cases: bundle?.cases ?? [],
+    runs: bundle?.runs ?? [],
+    findings: bundle?.findings ?? [],
+    defects: bundle?.defects ?? [],
+    summaries: bundle?.summaries ?? {},
   }
 }
 
@@ -124,4 +124,33 @@ export async function refreshProject(projectId: string): Promise<ProjectBundle> 
     throw new Error('项目不存在或无权访问')
   }
   return loadProject(project)
+}
+
+async function fetchPage<T, R>(path: string, map: (item: T) => R): Promise<PageResult<R>> {
+  const result = await fetchJson<Page<T>>(path)
+  return { items: result.items.map(map), total: result.total }
+}
+
+export const fetchRunsPage = (projectId: string, page: number) =>
+  fetchPage<BackendRun, Run>(
+    `/projects/${projectId}/runs?page=${page}&page_size=${PAGE_SIZE.runs}`,
+    (item) => mapRunMeta(projectId, item),
+  )
+
+export const fetchFindingsPage = (projectId: string, page: number) =>
+  fetchPage<BackendFinding, Finding>(
+    `/projects/${projectId}/findings?page=${page}&page_size=${PAGE_SIZE.findings}`,
+    (item) => mapFinding(projectId, item),
+  )
+
+export const fetchDefectsPage = (projectId: string, page: number) =>
+  fetchPage<BackendDefect, Defect>(
+    `/projects/${projectId}/defects?page=${page}&page_size=${PAGE_SIZE.defects}`,
+    (item) => mapDefect(projectId, item),
+  )
+
+/** 按需加载单个批次的用例元数据，用于首屏未预取的批次。 */
+export async function fetchRunCases(projectId: string, runId: string): Promise<RunCase[]> {
+  const items = await fetchJson<BackendRunCase[]>(`/projects/${projectId}/runs/${runId}/cases`)
+  return items.map(mapRunCaseMeta)
 }

@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Run } from '../../types'
-import { Icon } from '../ui'
+import { Icon, LoadMore } from '../ui'
 
 interface Props {
   runs: Run[]
   activeRunId: string
   pendingByRun: Map<string, number>
   onSelect: (runId: string) => void
+  hasMore: boolean
+  loadingMore: boolean
+  onLoadMore: () => void
 }
 
 function pad(value: number): string {
@@ -68,6 +71,9 @@ export function RunBatchPicker({
   activeRunId,
   pendingByRun,
   onSelect,
+  hasMore,
+  loadingMore,
+  onLoadMore,
 }: Props) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -248,13 +254,19 @@ export function RunBatchPicker({
             )}
           </div>
 
+          <LoadMore
+            show={hasMore}
+            loading={loadingMore}
+            onClick={onLoadMore}
+          />
+
           <div className="run-batch-foot">
             {query.trim()
               ? `${groups.reduce(
                   (sum, group) => sum + group.items.length,
                   0,
                 )} / ${runs.length} 个批次`
-              : `共 ${runs.length} 个批次`}
+              : `已加载 ${runs.length} 个批次`}
           </div>
         </div>
       )}

@@ -1,6 +1,7 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
+from pydantic import ValidationError
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
@@ -34,8 +35,8 @@ from app.services.assets import (
     upsert_openapi,
     upsert_requirements,
 )
-from app.services.audit import record_audit
 from app.services.openapi_import import OpenApiParseError, parse_openapi_document
+from app.services.projects import record_audit
 
 router = APIRouter(prefix="/projects/{project_id}", tags=["assets"])
 
@@ -218,7 +219,7 @@ def import_openapi_doc(
             version=payload.version,
             base_url=payload.base_url,
         )
-    except OpenApiParseError as exc:
+    except (OpenApiParseError, ValidationError) as exc:
         raise ApiError(422, "openapi_parse_failed", str(exc)) from exc
 
     result = upsert_openapi(db, project_id, OpenApiBatchIn(docs=[doc_in]))

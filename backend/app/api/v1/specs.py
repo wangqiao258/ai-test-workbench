@@ -15,7 +15,7 @@ from app.schemas.specs import (
     SpecFileOut,
     SpecSaveOut,
 )
-from app.services.audit import record_audit
+from app.services.projects import record_audit
 from app.services.specs import (
     archive_spec_cases,
     delete_spec_file,

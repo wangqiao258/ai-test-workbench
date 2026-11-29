@@ -8,8 +8,7 @@ from app.core.time import utcnow
 from app.db.models.project import Project, ProjectSecret
 from app.db.session import get_db
 from app.schemas.secret import SecretOut, SecretResolveIn, SecretResolveOut
-from app.services.audit import record_audit
-from app.services.projects import list_project_secret_outs
+from app.services.projects import list_project_secret_outs, record_audit
 
 router = APIRouter(prefix="/secrets", tags=["ingest"])
 
