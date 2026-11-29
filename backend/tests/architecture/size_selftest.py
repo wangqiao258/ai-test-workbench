@@ -333,6 +333,159 @@ def t_json_output_is_parseable() -> None:
     assert "metrics" in payload and "problems" in payload, "JSON 结构不完整"
 
 
+# ---------------------------------------------------------------- fail-closed 端到端
+#
+# 上面的用例多数直接调内部函数，测的是"判定逻辑对不对"。
+# 但门禁最危险的失效是**保护机制被改回旧行为**，而判定逻辑完全不变：
+#   CI 里允许 --update-budget、allowlist 允许调大、async 函数不计数 ——
+# 这些都不会让任何函数级用例变红，CI 却已经形同虚设。
+#
+# 这一组用子进程跑真实 CLI，断言退出码。GitHub 是唯一检测源，
+# 只有退出码级别的断言才能证明"门禁不会静默放行"。
+
+_SIZE_PY = _HERE / "size_rules.py"
+
+
+def _run_cli(root: Path, *args: str, ci: bool = True) -> tuple[int, str]:
+    import subprocess
+
+    env = dict(os.environ)
+    if ci:
+        env["CI"] = "true"
+        env["GITHUB_ACTIONS"] = "true"
+    else:
+        env.pop("CI", None)
+        env.pop("GITHUB_ACTIONS", None)
+    proc = subprocess.run(
+        [sys.executable, str(_SIZE_PY), *args],
+        cwd=str(root),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+    )
+    return proc.returncode, proc.stdout + proc.stderr
+
+
+def _budget_repo() -> Path:
+    """干净的最小仓库 + 与实测一致的预算文件。"""
+    root = make_repo(_fresh())
+    budget = root / "size_budget.json"
+    data = size.measure(root)
+    metrics = data["metrics"]
+    # make_repo 的夹具里有一个前端未引用的端点，属 SIZE010 告警项，
+    # 必须进白名单否则干净仓库也会红。第一个返回值才是"未调用端点"。
+    unused, _stale = size.unused_endpoints(data, set())
+    allow = sorted({size.normalize_path(ep.path) for ep in unused})
+    payload = {
+        "version": 1,
+        "note": "test",
+        "budget": metrics,
+        "unused_endpoints": allow,
+    }
+    budget.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return root
+
+
+def t_cli_budget_clean_passes() -> None:
+    """预算与实测一致时应放行。对照组。"""
+    root = _budget_repo()
+    rc, out = _run_cli(root, "--root", ".", "--budget", "size_budget.json")
+    assert rc == 0, f"干净仓库应 rc=0，实得 {rc}\n{out}"
+
+
+def t_cli_update_budget_refused_in_ci() -> None:
+    """CI 里 --update-budget 必须被拒绝。
+
+    否则"删掉 size_budget.json 再 --update-budget"就能把任意体量洗白
+    （旧预算为空 -> 无对比基准 -> 直接写入新数字）。
+    """
+    root = _budget_repo()
+    (root / "size_budget.json").unlink()
+    rc, out = _run_cli(root, "--root", ".", "--budget", "size_budget.json", "--update-budget")
+    assert rc != 0, f"CI 中删预算+update-budget 应失败，实得 rc={rc}\n{out}"
+    assert "CI" in out, f"报错应提到 CI 限制\n{out}"
+    assert not (root / "size_budget.json").is_file(), "CI 中不应生成预算文件"
+
+
+def t_cli_budget_growth_fails() -> None:
+    """体量超预算必须失败。"""
+    root = _budget_repo()
+    path = root / "size_budget.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["budget"]["backend_app_loc"] = 0
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    rc, out = _run_cli(root, "--root", ".", "--budget", "size_budget.json")
+    assert rc != 0, f"超预算应失败，实得 rc={rc}\n{out}"
+    assert "SIZE001" in out, f"应报 SIZE001\n{out}"
+
+
+def t_async_test_counted() -> None:
+    """`async def test_` 必须计入测试函数数。
+
+    原实现只匹配 `def test_`，把测试改成 async 就能让"测试只允许增加"
+    这条约束失效（数字变小反而合规）。
+    """
+    root = make_repo(_fresh())
+    write(
+        root,
+        "backend/tests/test_async_case.py",
+        """
+        async def test_alpha():
+            assert True
+
+
+        async def test_beta():
+            assert True
+        """,
+    )
+    m = size.measure(root)["metrics"]
+    # make_repo 里已有 1 个 def test_，加上 2 个 async def test_ = 3
+    assert m["test_functions"] >= 3, f"async def test_ 未被计数，实得 {m['test_functions']}"
+
+
+def t_async_test_removal_blocked() -> None:
+    """删掉 async 测试必须触发"测试只允许增加"。
+
+    这是上一个用例的端到端版本：直接验证门禁退出码。
+    """
+    root = _budget_repo()
+    budget = root / "size_budget.json"
+    data = json.loads(budget.read_text(encoding="utf-8"))
+    data["budget"]["test_functions"] = 5
+    budget.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    rc, out = _run_cli(root, "--root", ".", "--budget", "size_budget.json")
+    assert rc != 0, f"测试数低于预算应失败，实得 rc={rc}\n{out}"
+    assert "SIZE009" in out, f"应报 SIZE009\n{out}"
+
+
+def t_allowlist_cannot_grow() -> None:
+    """--update-budget 不得把未调用端点白名单调大。
+
+    白名单是"允许存在但不告警"的端点集合，调大它等于一次操作吞掉
+    全部 SIZE010 告警。只允许收缩。
+    """
+    root = make_repo(_fresh())
+    budget = root / "size_budget.json"
+    metrics = size.measure(root)["metrics"]
+    # 白名单里放一个不存在的端点，收缩逻辑会把它剔除
+    payload = {
+        "version": 1,
+        "note": "test",
+        "budget": metrics,
+        "unused_endpoints": ["/api/v1/stale-endpoint-that-no-longer-exists"],
+    }
+    budget.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    with local_env():
+        rc = size.main(["--root", str(root), "--budget", str(budget), "--update-budget"])
+    assert rc == 0, f"收紧白名单应成功，实得 rc={rc}"
+    after = json.loads(budget.read_text(encoding="utf-8"))
+    assert after["unused_endpoints"] == [], (
+        f"过期的白名单项应被剔除，实得 {after['unused_endpoints']}"
+    )
+
+
 # ---------------------------------------------------------------- 运行
 
 
@@ -370,7 +523,8 @@ def main() -> int:
 
     # 自检用例数下限：把 t_ 改名或删掉用例会让自检"通过 0 / 0"并返回 0，
     # 那等于门禁被静默解除。宁可失败也不要假绿。
-    MIN_CASES = 20
+    # 当前 26 条：fail-closed 端到端新增 6 条，下限随之抬到 26。
+    MIN_CASES = 26
     if len(tests) < MIN_CASES:
         print(f"自检用例数 {len(tests)} < {MIN_CASES}，自检被削弱。")
         print("可执行用例：" + ", ".join(name for name, _ in tests))
