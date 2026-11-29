@@ -7,8 +7,8 @@ DEFAULT_RULES: tuple[str, ...] = (
     "接口地址以 OpenAPI 文档 server、实际请求或有效 HAR 为准，不要用入口地址直接拼接 operation.path",
     "动作需要参数或请求体先读 action.detail，不要猜；requirements/next 默认处理返回条目，勿问总数或全量读取",
     "按 actions 顺序执行；需求与接口关联由测试请求自动建立",
-    "已测接口优先复用，未覆盖的再按 tag / q 检索",
-    "摘要只用于选接口，生成用例前必须读 /operations/{id} 详情",
+    "已测接口优先复用，未覆盖的再按 tag / q 检索；禁止猜端点，路径以 actions 为准",
+    "摘要只用于选接口，生成用例前必须读 /operations/{id} 详情；勿拉全量 OpenAPI，导出仅在明确要求时使用",
     "Tavern marks 写 workbench:requirement:<需求ID>",
     "用例正文必须沉淀到项目测试仓库（project.testRepo.url，分支 testRepo.ref）："
     "生成后 commit 并 push，再上报 catalog；仓库未配置时先在项目设置填写",
