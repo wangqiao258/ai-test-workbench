@@ -61,6 +61,31 @@
 不能绕过 ARCH001-004。层级越界（超出仓库根）会报 **ARCH902**。
 
 
+## 失败必须是"判定"，不是"崩溃"
+
+门禁的每一种失败都走显式判定（打印 `ARCH014` 之类的规则号后返回 1），
+**不允许靠未处理异常（traceback）退出**。
+
+区别很关键：退出码都是 1，但
+
+- **判定失败** = "基线不可信，我拒绝放行" —— 意图明确，加日志/告警都接得住
+- **崩溃失败** = "我出 bug 了" —— 一旦有人给 `main` 加宽异常处理，崩溃消失、
+  门禁同时失效，而 CI 依然全绿
+
+真实踩过：`check_lock` 里 `baseline_digest(path)` 对不存在的文件抛
+`FileNotFoundError`，绕过 `except BaselineError` 变成 traceback。当时 CI 上
+"基线缺失"看起来被拦住了，实际是靠崩溃拦的。
+
+对应自检断言（`selftest.py` / `size_selftest.py` 里的 `*_is_clean_failure`）：
+
+```python
+assert rc != 0                      # 确实失败了
+assert "Traceback" not in out       # 但不是崩溃
+assert "ARCH014" in out             # 而是走了判定路径
+```
+
+第三条是关键：只断言"非零退出"会放过崩溃式失效。
+
 ## 临时抑制
 
 ```python
