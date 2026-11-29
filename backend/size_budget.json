@@ -10,7 +10,6 @@
     "ingest_endpoints": 28,
     "public_functions": 206,
     "backend_scripts_loc": 258,
-    "backend_plugin_loc": 491,
     "test_files": 15,
     "test_functions": 67
   },

@@ -34,10 +34,9 @@ BUDGET_KEYS: dict[str, tuple[str, str]] = {
     "v1_endpoints": ("SIZE005", "/api/v1 端点数量"),
     "ingest_endpoints": ("SIZE006", "/ingest/v1 端点数量"),
     "public_functions": ("SIZE007", "backend/app 模块级公开函数数量"),
-    # 生产代码不止 app/：scripts 与 pytest_workbench 同样是会被"顺手加功能"的地方。
+    # 生产代码不止 app/：scripts 同样是会被"顺手加功能"的地方。
     # 只统计 app/ 会留下绕过口子（实测有人在此新增 258 行而未触发门禁）。
     "backend_scripts_loc": ("SIZE012", "backend/scripts 代码行数"),
-    "backend_plugin_loc": ("SIZE013", "backend/pytest_workbench 代码行数"),
     # 反向保护：测试只允许增加。删测试不能算作"减量"，
     # 否则可以用删掉安全网的方式让体量指标变好看。
     "test_files": ("SIZE008", "测试文件数量（只允许增加）"),
@@ -221,7 +220,6 @@ def measure(root: Path) -> dict:
         test_functions += len(re.findall(r"^\s*(?:async\s+)?def test_", text, re.M))
 
     script_files = list(_walk(backend / "scripts", (".py",)))
-    plugin_files = list(_walk(backend / "pytest_workbench", (".py",)))
 
     metrics = {
         "backend_app_loc": sum(_count_lines(p) for p in app_files),
@@ -232,7 +230,6 @@ def measure(root: Path) -> dict:
         "ingest_endpoints": len(ingest),
         "public_functions": public_functions,
         "backend_scripts_loc": sum(_count_lines(p) for p in script_files),
-        "backend_plugin_loc": sum(_count_lines(p) for p in plugin_files),
         "test_files": len(test_files),
         "test_functions": test_functions,
     }

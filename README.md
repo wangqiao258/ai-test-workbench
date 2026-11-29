@@ -7,7 +7,7 @@ AI 机负责读取需求与接口、生成并执行测试用例、回写分析�
 ## 组成
 
 - `frontend/`：React 18 + TypeScript + Vite 单页应用
-- `backend/`：FastAPI 服务与 Alembic 迁移；另附可选的 pytest 插件 `pytest_workbench`
+- `backend/`：FastAPI 服务与 Alembic 迁移
 
 ## 能力
 
@@ -17,7 +17,7 @@ AI 机负责读取需求与接口、生成并执行测试用例、回写分析�
 - 运行结果、日志、请求响应与 HAR 证据的接入和查询
 - 外部 AI 分析结果落库，finding 人工评审；确认后生成 `DEF-xxxx` 缺陷，状态为「待复测 / 已关闭」
 - 发现 / 缺陷支持按编号只读查询分析上下文，包含用例、日志、HAR、需求与接口契约
-- 测试凭据加密保存；启用 pytest 插件上传时自动注入为同名环境变量
+- 测试凭据加密保存，AI 可在运行时读取并注入为同名环境变量
 - 项目设置：测试入口、测试仓库、AI 规则、接入令牌、测试凭据与项目删除
 
 ## 三机协作
@@ -79,7 +79,7 @@ npm run dev
 ## 接口分区
 
 - `/api/v1/*`：登录、项目 / 成员 / 令牌 / 凭据、资产、运行与证据、finding / defect、AI 票据签发
-- `/ingest/v1/*`：AI 机与 pytest 插件的读写通道；支持项目 Token 或短时效票据，含发现 / 缺陷 / 证据只读查询
+- `/ingest/v1/*`：AI 机与外部测试框架的读写通道；支持项目 Token 或短时效票据，含发现 / 缺陷 / 证据只读查询
 - `/healthz`：健康检查
 
 ## 配置与校验
@@ -101,7 +101,7 @@ cd frontend && npm run build
 - Python >= 3.11
 - Node.js 18+
 - PostgreSQL 15（或兼容版本）
-- 浏览器或代理导出的 HAR 证据；可选使用 pytest 插件自动上传运行结果与 HAR
+- 浏览器或代理导出的 HAR 证据
 
 ## License
 
