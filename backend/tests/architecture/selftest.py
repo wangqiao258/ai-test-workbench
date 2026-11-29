@@ -539,6 +539,22 @@ def t_cli_missing_baseline_fails() -> None:
     assert rc != 0, f"基线缺失应失败，实得 rc={rc}\n{out}"
 
 
+def t_cli_missing_baseline_is_clean_failure() -> None:
+    """基线缺失必须是**判定失败**，不能是未处理异常。
+
+    真实现过：load_baseline 返回 {} 后，check_lock 里的 baseline_digest
+    对不存在的文件抛 FileNotFoundError，绕过 except BaselineError，
+    变成 traceback。退出码虽然是 1，但那是"程序崩了"不是"判定不可信"——
+    一旦有人给 main 加宽异常处理，崩溃消失、门禁同时失效。
+    """
+    root = _gate_repo()
+    (root / "backend" / "arch_baseline.json").unlink()
+    rc, out = _run_cli(root, "--root", ".", "--baseline", "backend/arch_baseline.json")
+    assert rc != 0, f"应失败，实得 rc={rc}"
+    assert "Traceback" not in out, f"不应出现未处理异常\n{out}"
+    assert "ARCH014" in out, f"应走 ARCH014 判定路径，而非崩溃\n{out}"
+
+
 def t_cli_missing_rule_key_fails() -> None:
     """基线缺一条规则键必须失败（删键等于放弃该规则约束）。"""
     import json
@@ -681,8 +697,8 @@ def main() -> int:
 
     # 自检用例数下限：把 t_ 改名或删掉用例会让自检"通过 0 / 0"并返回 0，
     # 那等于门禁被静默解除。宁可失败也不要假绿。
-    # 当前 28 条：fail-closed 端到端新增 7 条，下限随之抬到 28。
-    MIN_CASES = 28
+    # 当前 29 条：fail-closed 端到端新增 8 条，下限随之抬到 29。
+    MIN_CASES = 29
     if len(tests) < MIN_CASES:
         print(f"自检用例数 {len(tests)} < {MIN_CASES}，自检被削弱。")
         print("可执行用例：" + ", ".join(name for name, _ in tests))
