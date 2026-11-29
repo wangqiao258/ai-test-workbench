@@ -119,7 +119,6 @@ export function mapFinding(
     summary: item.summary,
     rootCause: item.rootCause,
     impact: item.impact,
-    confidence: item.confidence,
     suggestedSeverity: item.suggestedSeverity as Severity,
     exchangeIndex: item.exchangeIndex ?? undefined,
     requirementId: item.requirementId ?? undefined,

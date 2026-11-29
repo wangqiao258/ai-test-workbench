@@ -13,7 +13,6 @@ import {
   severityRank,
 } from '../utils/format'
 import {
-  Confidence,
   EmptyState,
   FindingTypeBadge,
   Icon,
@@ -180,8 +179,7 @@ export function InboxView({ data, navigate }: Props) {
                     <th style={{ width: '9%' }}>严重度</th>
                     <th style={{ width: '36%' }}>AI 发现</th>
                     <th style={{ width: '23%' }}>用例</th>
-                    <th style={{ width: '20%' }}>批次</th>
-                    <th style={{ width: '10%' }}>置信度</th>
+                    <th style={{ width: '30%' }}>批次</th>
                     <th style={{ width: '2%' }} />
                   </tr>
                 </thead>
@@ -228,9 +226,6 @@ export function InboxView({ data, navigate }: Props) {
                               )}
                             </span>
                           </div>
-                        </td>
-                        <td>
-                          <Confidence value={finding.confidence} />
                         </td>
                         <td>
                           <button

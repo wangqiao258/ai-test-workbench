@@ -186,7 +186,6 @@ def build_finding_out(
         summary=finding.summary,
         root_cause=finding.root_cause,
         impact=finding.impact,
-        confidence=finding.confidence,
         suggested_severity=finding.suggested_severity,
         exchange_index=finding.exchange_index,
         requirement_id=finding.requirement_external_id,

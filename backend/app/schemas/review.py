@@ -29,7 +29,6 @@ class FindingOut(ApiModel):
     summary: str
     root_cause: str
     impact: str
-    confidence: float
     suggested_severity: str
     exchange_index: int | None = None
     requirement_id: str | None = None
