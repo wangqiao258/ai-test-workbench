@@ -119,12 +119,6 @@ def make_repo(root: Path) -> Path:
         "def main() -> int:\n"
         "    return 0\n",
     )
-    write(
-        root,
-        "backend/pytest_workbench/plugin.py",
-        "def pytest_configure(config):\n"
-        "    return None\n",
-    )
     return root
 
 
@@ -258,8 +252,8 @@ def t_first_time_update_works() -> None:
     assert budget.is_file(), "预算文件未生成"
 
 
-def t_scripts_and_plugin_counted() -> None:
-    """scripts/ 与 pytest_workbench/ 也属生产代码。
+def t_scripts_counted() -> None:
+    """scripts/ 也属生产代码。
 
     只统计 backend/app 会留下绕过口子：在 scripts/ 里加功能不会触发任何预算项。
     实测在真实仓库中发生过（新增 258 行 manage.py 而门禁全绿）。
@@ -268,7 +262,6 @@ def t_scripts_and_plugin_counted() -> None:
     m = size.measure(root)["metrics"]
     # manage.py: "def main() -> int:" + "    return 0" = 2 行
     assert m["backend_scripts_loc"] == 2, f"scripts 行数应为 2，实得 {m['backend_scripts_loc']}"
-    assert m["backend_plugin_loc"] == 2, f"plugin 行数应为 2，实得 {m['backend_plugin_loc']}"
 
 
 def t_scripts_growth_blocked() -> None:
@@ -280,13 +273,13 @@ def t_scripts_growth_blocked() -> None:
     assert any(p.rule == "SIZE012" for p in problems), "scripts 增长未被拦截"
 
 
-def t_plugin_growth_blocked() -> None:
+def t_app_growth_blocked() -> None:
     root = make_repo(_fresh())
     data = size.measure(root)
     limits = dict(data["metrics"])
-    limits["backend_plugin_loc"] = 0
+    limits["backend_app_loc"] = 0
     problems = size.compare_with_budget(data, {"budget": limits})
-    assert any(p.rule == "SIZE013" for p in problems), "plugin 增长未被拦截"
+    assert any(p.rule == "SIZE001" for p in problems), "app 增长未被拦截"
 
 
 def t_missing_budget_key_blocked() -> None:
@@ -311,7 +304,7 @@ def t_new_budget_key_allowed() -> None:
     root = make_repo(_fresh())
     budget = root / "size_budget.json"
     metrics = size.measure(root)["metrics"]
-    old = {k: v for k, v in metrics.items() if k not in ("backend_scripts_loc", "backend_plugin_loc")}
+    old = {k: v for k, v in metrics.items() if k != "backend_scripts_loc"}
     budget.write_text(json.dumps({"budget": old}), encoding="utf-8")
     with local_env():
         rc = size.main(["--root", str(root), "--budget", str(budget), "--update-budget"])

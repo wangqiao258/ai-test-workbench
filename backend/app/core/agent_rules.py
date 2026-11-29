@@ -28,5 +28,5 @@ DEFAULT_RULES: tuple[str, ...] = (
     "静态资源、埋点、第三方请求不计入",
     "HAR 需在运行上传后按 nodeid 上传，解析结果会替换该用例已有交换记录",
     "测试凭据只引用名称：pytest/Playwright 读环境变量（os.environ / process.env），"
-    "Tavern 用 {tavern.env_vars.KEY}，值由插件注入，不要写死",
+    "Tavern 用 {tavern.env_vars.KEY}；运行时从平台读取后注入环境变量，不要写死",
 )

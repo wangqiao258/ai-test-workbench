@@ -16,9 +16,21 @@ from app.core.errors import ApiError
 from app.core.time import utcnow
 from app.db.models.case import TestCase
 from app.services.operations import replace_requirement_markers
-from pytest_workbench.metadata import extract_marker_metadata
 
 _ALLOWED_SUFFIXES = {".yaml", ".yml"}
+
+
+def _extract_marker_metadata(marks: list[str]) -> tuple[list[str], list[str]]:
+    buckets: dict[str, list[str]] = {"requirement": [], "tag": []}
+    for mark in marks:
+        text = str(mark)
+        for key, bucket in buckets.items():
+            prefix = f"workbench:{key}:"
+            if text.startswith(prefix):
+                value = text[len(prefix) :].strip()
+                if value and value not in bucket:
+                    bucket.append(value)
+    return buckets["requirement"], buckets["tag"]
 
 
 @dataclass(frozen=True)
@@ -110,9 +122,7 @@ def parse_spec_content(content: str) -> list[ParsedCase]:
             marks = item.get("marks") or []
             if isinstance(marks, str):
                 marks = [marks]
-            requirements, tags = extract_marker_metadata(
-                str(mark) for mark in marks if isinstance(mark, (str, int, float))
-            )
+            requirements, tags = _extract_marker_metadata(marks)
             cases.append(
                 ParsedCase(
                     test_name=name,

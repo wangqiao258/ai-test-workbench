@@ -232,7 +232,7 @@ export function ProjectSecretsSection({ projectId, canEdit }: Props) {
           <h4>测试凭据</h4>
           <p>
             被测系统的账号、密码或 Token。按凭据卡片录入，值加密保存，
-            卡片内直接显示并可复制；pytest 插件运行时注入环境变量。
+            卡片内直接显示并可复制；AI 可在运行时读取并注入环境变量。
           </p>
         </div>
         <span className="token-count">{cards.length} 项</span>
