@@ -85,7 +85,7 @@ ACTIONS: tuple[dict[str, Any], ...] = (
         "method": "POST",
         "path": "/ingest/v1/runs/{run_id}/analysis",
         "scope": SCOPE_ANALYSIS_WRITE,
-        "description": "回写分析结果，需 Idempotency-Key",
+        "description": "回写分析结果，需 Idempotency-Key；contract/regression/spec-mismatch 需带证据",
     },
     {
         "step": "list_pending_findings",

@@ -73,6 +73,7 @@ npm run dev
 
 - **项目 Token**：两个预设「测试权限」「资产管理」，完整 scope 由 `GET /api/v1/meta/token-scopes` 提供；写权限包含对应读权限。Token 用于 `/ingest/v1/*`。
 - **发现 / 缺陷编号**：`FND-xxx`（AI 发现）、`DEF-xxxx`（确认后生成，按项目递增）。`GET /ingest/v1/findings/{FND}`、`GET /ingest/v1/defects/{DEF}` 返回发现 / 缺陷、批次、用例、日志、HAR、需求、接口契约与评审记录；`/runs/{run}/cases/{nodeid}`、`.../exchanges/{index}` 可按需读取单个用例或交换。
+- **证据校验**：`contract / regression / spec-mismatch` 类 finding 必须带有效 `exchange_index`，或该用例已解析出 HAR，否则 analysis 返回 422。依赖 HAR 时按「先传不含 analysis 的 run、再传 HAR、解析成功后回写 analysis」的顺序。
 - **签名票据**：在页面点「复制给 AI」获取只读票据（`?ticket=`），默认 60 分钟有效，只绑定当前发现 / 缺陷及其用例，不能列表、不能写；`AI_TICKET_TTL_MINUTES` 可调整。
 - **协议详情**：`/ingest/docs`（Swagger）、`/ingest/openapi.json`（只含 `/ingest/v1/*`）、`/openapi.json`（全量后台接口）。提示词可用：`先 GET /ingest/v1/whoami，按 project、rules 与 actions 执行`。
 
