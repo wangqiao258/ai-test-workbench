@@ -158,7 +158,7 @@ ACTIONS: tuple[dict[str, Any], ...] = (
         "method": "POST",
         "path": "/ingest/v1/runs/{run_id}/artifacts",
         "scope": SCOPE_RUNS_WRITE,
-        "description": "上传 HAR / 截图等证据",
+        "description": "上传 HAR / 截图等证据，HAR 由平台异步解析",
     },
     {
         "step": "job_status",

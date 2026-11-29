@@ -21,7 +21,7 @@ DEFAULT_RULES: tuple[str, ...] = (
     "在本机或外部环境执行，执行后通过 /ingest/v1/runs 上传结果与证据",
     "失败用例先归因再回写：findings 需含 nodeid、type、severity、root_cause、impact；"
     "contract/regression/spec-mismatch 需带有效 exchange_index 或该用例已有 HAR，否则拒绝；"
-    "先传不含 analysis 的 run、再传 HAR、解析成功后再回写；"
+    "先传不含 analysis 的 run、再传 HAR、等平台解析任务 succeeded 后再回写；"
     "type 仅 5 类：regression/spec-mismatch/contract/duplicate/flaky",
     "证据优先上传原始 HAR（浏览器、Playwright、代理工具导出的均可）；"
     "无法抓包时随 run 内联 cases[].exchanges",
