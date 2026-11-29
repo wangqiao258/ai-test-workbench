@@ -169,7 +169,7 @@ export function FindingsPanel({
     <aside className={`pane pane-right ${open ? 'is-open' : ''}`}>
       <div className="trial-head">
         <div>
-          <span className="eyebrow">AI ANALYSIS / 裁决</span>
+          <span className="eyebrow">AI ANALYSIS / 评审</span>
           <h2>AI 评审</h2>
           <p>审阅左侧选中用例的 AI 发现；批次级分析见上方。</p>
         </div>
@@ -300,7 +300,7 @@ export function FindingsPanel({
                       {isPending ? (
                         <div className="judge-form">
                           <div className="judge-form-head">
-                            <span className="field-label">你的裁决</span>
+                            <span className="field-label">你的评审意见</span>
                             <span className="judge-hint">确认后才会生成缺陷</span>
                           </div>
                           <div className="verdict-buttons">
@@ -430,7 +430,7 @@ export function FindingsPanel({
                 caseFindings.length === 0
                   ? '展开下方「本批次其他发现」查看其他用例，或切换到有发现的用例。'
                   : filter === 'pending'
-                    ? '切换「已处理」回看裁决记录。'
+                    ? '切换「已处理」回看评审记录。'
                     : '外部分析流水线尚未写入该用例的发现。'
               }
               action={
