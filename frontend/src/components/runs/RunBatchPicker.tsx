@@ -139,7 +139,7 @@ export function RunBatchPicker({
             )} · ${shortRunId(activeRun.id)}`}
           </span>
           {activePending > 0 && (
-            <span className="run-batch-pending">{activePending} 待审判</span>
+            <span className="run-batch-pending">{activePending} 待评审</span>
           )}
         </span>
         <Icon
@@ -214,7 +214,7 @@ export function RunBatchPicker({
                         </span>
                         {pending > 0 && (
                           <span className="run-batch-pending">
-                            {pending} 待审判
+                            {pending} 待评审
                           </span>
                         )}
                       </span>

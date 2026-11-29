@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/wangqiao258/ai-test-workbench/actions/workflows/ci.yml/badge.svg)](https://github.com/wangqiao258/ai-test-workbench/actions/workflows/ci.yml)
 
-AI 机负责读取需求与接口、生成并执行测试用例、回写分析；平台负责资产索引、运行证据归档和人工审判。平台不克隆测试仓库、不执行测试，只接收索引、运行结果与证据。
+AI 机负责读取需求与接口、生成并执行测试用例、回写分析；平台负责资产索引、运行证据归档和人工评审。平台不克隆测试仓库、不执行测试，只接收索引、运行结果与证据。
 
 ## 组成
 
@@ -15,7 +15,7 @@ AI 机负责读取需求与接口、生成并执行测试用例、回写分析�
 - 项目级测试仓库与用例索引：记录 `repo / ref / commit`，用例正文以 Git 为主来源
 - 需求文档与 OpenAPI 契约的导入、编辑、删除与追溯；需求与接口不预先绑定
 - 运行结果、日志、请求响应与 HAR 证据的接入和查询
-- 外部 AI 分析结果落库，finding 人工审判；确认后生成 `DEF-xxxx` 缺陷编号并支持状态流转
+- 外部 AI 分析结果落库，finding 人工评审；确认后生成 `DEF-xxxx` 缺陷编号并支持状态流转
 - 发现 / 缺陷支持按编号只读查询分析上下文，包含用例、日志、HAR、需求与接口契约
 - 测试凭据加密保存，pytest 插件启动时注入同名环境变量
 - 项目设置：测试入口、测试仓库、AI 规则、接入令牌、测试凭据与项目删除
@@ -73,7 +73,7 @@ npm run dev
 ## AI 接入
 
 - **项目 Token**：两个预设「测试权限」「资产管理」，完整 scope 由 `GET /api/v1/meta/token-scopes` 提供；写权限包含对应读权限。Token 用于 `/ingest/v1/*`。
-- **发现 / 缺陷编号**：`FND-xxx`（AI 发现）、`DEF-xxxx`（确认后生成，按项目递增）。`GET /ingest/v1/findings/{FND}`、`GET /ingest/v1/defects/{DEF}` 返回发现 / 缺陷、批次、用例、日志、HAR、需求、接口契约与审判记录；`/runs/{run}/cases/{nodeid}`、`.../exchanges/{index}` 可按需读取单个用例或交换。
+- **发现 / 缺陷编号**：`FND-xxx`（AI 发现）、`DEF-xxxx`（确认后生成，按项目递增）。`GET /ingest/v1/findings/{FND}`、`GET /ingest/v1/defects/{DEF}` 返回发现 / 缺陷、批次、用例、日志、HAR、需求、接口契约与评审记录；`/runs/{run}/cases/{nodeid}`、`.../exchanges/{index}` 可按需读取单个用例或交换。
 - **签名票据**：在页面点「复制给 AI」获取只读票据（`?ticket=`），默认 60 分钟有效，只绑定当前发现 / 缺陷及其用例，不能列表、不能写；`AI_TICKET_TTL_MINUTES` 可调整。
 - **协议详情**：`/ingest/docs`（Swagger）、`/ingest/openapi.json`（只含 `/ingest/v1/*`）、`/openapi.json`（全量后台接口）。提示词可用：`先 GET /ingest/v1/whoami，按 project、rules 与 actions 执行`。
 

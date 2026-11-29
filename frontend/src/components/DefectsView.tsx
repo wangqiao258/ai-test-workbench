@@ -110,7 +110,7 @@ export function DefectsView({
         <div>
           <h1 className="view-title">缺陷库</h1>
           <p className="view-desc">
-            仅收录人工确认的缺陷，保留证据与审判记录。
+            仅收录人工确认的缺陷，保留证据与评审记录。
           </p>
         </div>
       </header>
@@ -367,7 +367,7 @@ export function DefectsView({
               </section>
 
               <section className="detail-section">
-                <h2 className="detail-section-title">审判记录</h2>
+                <h2 className="detail-section-title">评审记录</h2>
                 <div className="audit-trail">
                   <div className="audit-item">
                     <span className="audit-node audit-node-final">
@@ -381,7 +381,7 @@ export function DefectsView({
                         </span>
                       </div>
                       <p className="audit-note">
-                        {selected.decision.note || '未填写审判理由。'}
+                        {selected.decision.note || '未填写评审理由。'}
                       </p>
                       <div className="audit-meta">
                         {selected.findingId && (
@@ -436,14 +436,14 @@ export function DefectsView({
             <EmptyState
               icon="bug"
               title="还没有已确认缺陷"
-              description="在「待审判」中确认 AI 发现后，缺陷会出现在这里。"
+              description="在「待评审」中确认 AI 发现后，缺陷会出现在这里。"
               action={
                 <button
                   type="button"
                   className="btn btn-primary"
                   onClick={() => navigate({ module: 'inbox' })}
                 >
-                  前往待审判
+                  前往待评审
                 </button>
               }
             />

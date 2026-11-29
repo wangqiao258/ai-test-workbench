@@ -145,7 +145,7 @@ export function mapDefect(projectId: string, item: BackendDefect): Defect {
     operationId: item.operationId ?? undefined,
     exchangeIndex: item.exchangeIndex ?? undefined,
     evidenceSummary: item.evidenceSummary,
-    source: 'AI 审判',
+    source: 'AI 评审',
     decision: {
       verdict: item.decision.verdict as Verdict,
       note: item.decision.note,

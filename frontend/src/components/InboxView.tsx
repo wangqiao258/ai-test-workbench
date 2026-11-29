@@ -93,7 +93,7 @@ export function InboxView({ data, navigate }: Props) {
     <div className="view">
       <header className="view-head">
         <div>
-          <h1 className="view-title">待审判</h1>
+          <h1 className="view-title">待评审</h1>
           <p className="view-desc">
             跨批次汇总 AI 发现，裁决后自动跳到下一条。
           </p>
@@ -107,7 +107,7 @@ export function InboxView({ data, navigate }: Props) {
               if (filtered[0]) openFinding(filtered[0])
             }}
           >
-            开始审判
+            开始评审
           </button>
         </div>
       </header>
@@ -121,7 +121,7 @@ export function InboxView({ data, navigate }: Props) {
                 value={keyword}
                 onChange={(event) => setKeyword(event.target.value)}
                 placeholder="搜索标题、根因、用例 nodeid"
-                aria-label="搜索待审判发现"
+                aria-label="搜索待评审发现"
               />
             </label>
             <select
@@ -231,7 +231,7 @@ export function InboxView({ data, navigate }: Props) {
                           <button
                             type="button"
                             className="icon-btn table-action"
-                            aria-label="查看证据并审判"
+                            aria-label="查看证据并评审"
                             onClick={(event) => {
                               event.stopPropagation()
                               openFinding(finding)
@@ -249,12 +249,12 @@ export function InboxView({ data, navigate }: Props) {
               <EmptyState
                 icon={pending.length ? 'filter' : 'check'}
                 title={
-                  pending.length ? '没有匹配的发现' : '待审判已清空'
+                  pending.length ? '没有匹配的发现' : '待评审已清空'
                 }
                 description={
                   pending.length
                     ? '调整严重度、类型、批次或关键字后再试。'
-                    : 'AI 机上传新的分析结果后，待审判发现会出现在这里。'
+                    : 'AI 机上传新的分析结果后，待评审发现会出现在这里。'
                 }
               />
             )}
