@@ -486,6 +486,32 @@ def t_allowlist_cannot_grow() -> None:
     )
 
 
+def t_cli_missing_budget_is_clean_failure() -> None:
+    """预算缺失必须是**判定失败**，不能是未处理异常。
+
+    和 arch 侧 check_lock 的坑同源：load_budget 对缺失/损坏都返回 {}，
+    必须由 compare_with_budget 报 SIZE014 拦下。如果哪天改成在 load 里
+    直接 read_text，就会变成 FileNotFoundError 崩溃 —— 退出码仍是 1，
+    但那是"程序崩了"不是"判定不可信"，加宽异常处理就会同时失效。
+    """
+    root = _budget_repo()
+    (root / "size_budget.json").unlink()
+    rc, out = _run_cli(root, "--root", ".", "--budget", "size_budget.json")
+    assert rc != 0, f"预算缺失应失败，实得 rc={rc}\n{out}"
+    assert "Traceback" not in out, f"不应出现未处理异常\n{out}"
+    assert "SIZE014" in out, f"应走 SIZE014 判定路径，而非崩溃\n{out}"
+
+
+def t_cli_corrupt_budget_is_clean_failure() -> None:
+    """预算文件损坏（非法 JSON）也必须干净失败，不能崩溃。"""
+    root = _budget_repo()
+    (root / "size_budget.json").write_text("{ not valid json", encoding="utf-8")
+    rc, out = _run_cli(root, "--root", ".", "--budget", "size_budget.json")
+    assert rc != 0, f"预算损坏应失败，实得 rc={rc}\n{out}"
+    assert "Traceback" not in out, f"不应出现未处理异常\n{out}"
+    assert "SIZE014" in out, f"应走 SIZE014 判定路径，而非崩溃\n{out}"
+
+
 # ---------------------------------------------------------------- 运行
 
 
@@ -523,8 +549,8 @@ def main() -> int:
 
     # 自检用例数下限：把 t_ 改名或删掉用例会让自检"通过 0 / 0"并返回 0，
     # 那等于门禁被静默解除。宁可失败也不要假绿。
-    # 当前 26 条：fail-closed 端到端新增 6 条，下限随之抬到 26。
-    MIN_CASES = 26
+    # 当前 28 条：fail-closed 端到端新增 8 条，下限随之抬到 28。
+    MIN_CASES = 28
     if len(tests) < MIN_CASES:
         print(f"自检用例数 {len(tests)} < {MIN_CASES}，自检被削弱。")
         print("可执行用例：" + ", ".join(name for name, _ in tests))
