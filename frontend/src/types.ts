@@ -208,6 +208,8 @@ export interface Finding {
   impact: string
   suggestedSeverity: Severity
   exchangeIndex?: number
+  /** 按步骤排列的证据链，元素为 exchange index */
+  evidence?: number[]
   requirementId?: string
   operationId?: string
   status: FindingStatus

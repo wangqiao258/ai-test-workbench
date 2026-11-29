@@ -361,15 +361,18 @@ export function DefectsView({
                     <code>{selected.nodeid}</code>
                     <p>{selected.evidenceSummary}</p>
                   </div>
-                  <button
-                    type="button"
-                    className="btn btn-soft"
-                    onClick={() => openInRun(selected)}
-                  >
+                  <button type="button" className="btn btn-soft" onClick={() => openInRun(selected)}>
                     <Icon name="terminal" size={14} />
                     {runExists ? '查看请求 / 响应' : '历史批次未保留运行记录'}
                   </button>
                 </div>
+                {runExists && !!finding?.evidence?.length && (
+                  <div className="case-row-meta">
+                    最小验证链：{finding.evidence.map((index, position) => (
+                      <button key={`${index}-${position}`} type="button" className="inline-link" onClick={() => navigate({ module: 'runs', runId: finding.runId, evidenceNodeid: finding.nodeid, exchangeIndex: index, findingId: finding.id })}>步骤 {position + 1} · 第 {index + 1} 次</button>
+                    ))}
+                  </div>
+                )}
               </section>
 
               <section className="detail-section">

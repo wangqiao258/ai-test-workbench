@@ -200,6 +200,7 @@ export interface BackendFinding {
   impact: string
   suggestedSeverity: string
   exchangeIndex?: number | null
+  evidence?: number[] | null
   requirementId?: string | null
   operationId?: string | null
   status: string

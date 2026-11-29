@@ -60,6 +60,7 @@ class Finding(Base):
     nodeid: Mapped[str] = mapped_column(String(512), nullable=False)
     external_id: Mapped[str] = mapped_column(String(128), nullable=False)
     exchange_index: Mapped[int | None] = mapped_column(Integer)
+    evidence: Mapped[list[int]] = mapped_column(JSON, nullable=False, default=list)
     type: Mapped[str] = mapped_column(String(32), nullable=False)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     summary: Mapped[str] = mapped_column(Text, nullable=False, default="")

@@ -31,6 +31,7 @@ class FindingOut(ApiModel):
     impact: str
     suggested_severity: str
     exchange_index: int | None = None
+    evidence: list[int] = Field(default_factory=list)
     requirement_id: str | None = None
     operation_id: str | None = None
     status: str

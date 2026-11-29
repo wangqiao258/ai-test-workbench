@@ -74,9 +74,7 @@ def ingest_run(
             if case.framework:
                 test_case.framework = case.framework
             affected_case_ids.append(test_case.id)
-        run_case = db.scalar(
-            select(RunCase).where(RunCase.run_id == run.id, RunCase.nodeid == case.nodeid)
-        )
+        run_case = db.scalar(select(RunCase).where(RunCase.run_id == run.id, RunCase.nodeid == case.nodeid))
         if run_case is None:
             run_case = RunCase(run_id=run.id, project_id=project_id, nodeid=case.nodeid)
             db.add(run_case)
@@ -89,20 +87,14 @@ def ingest_run(
 
         if test_case is not None:
             replace_requirement_markers(db, project_id, test_case.id, case.requirements)
-        exchange_count += replace_exchanges(
-            db, storage, project_id, run.id, run_case.id, case.exchanges
-        )
+        exchange_count += replace_exchanges(db, storage, project_id, run.id, run_case.id, case.exchanges)
 
         seen_nodeids.append(case.nodeid)
         stats["total"] += 1
         stats[case.status] += 1
 
     if seen_nodeids:
-        db.execute(
-            delete(RunCase).where(
-                RunCase.run_id == run.id, RunCase.nodeid.notin_(seen_nodeids)
-            )
-        )
+        db.execute(delete(RunCase).where(RunCase.run_id == run.id, RunCase.nodeid.notin_(seen_nodeids)))
     else:
         db.execute(delete(RunCase).where(RunCase.run_id == run.id))
 
@@ -117,11 +109,8 @@ def ingest_run(
     db.flush()
 
     return RunIngestOut(
-        run_id=run.id,
-        external_id=run.external_id,
-        case_count=len(payload.cases),
-        exchange_count=exchange_count,
-        finding_count=finding_count,
+        run_id=run.id, external_id=run.external_id, case_count=len(payload.cases),
+        exchange_count=exchange_count, finding_count=finding_count,
     )
 
 
@@ -301,14 +290,12 @@ def _upsert_analysis(
     seen: set[str] = set()
     for item in payload.findings:
         seen.add(item.external_id)
-        run_case = db.scalar(
-            select(RunCase).where(RunCase.run_id == run.id, RunCase.nodeid == item.nodeid)
-        )
+        run_case = db.scalar(select(RunCase).where(RunCase.run_id == run.id, RunCase.nodeid == item.nodeid))
         if run_case is None:
             raise ApiError(
                 422,
                 "unknown_nodeid",
-                f"finding {item.external_id} 引用了本次运行不存在的 nodeid",
+                f"finding {item.external_id} 引用了不存在的 nodeid",
                 details={"finding": item.external_id, "nodeid": item.nodeid},
             )
         finding = db.scalar(
@@ -316,35 +303,35 @@ def _upsert_analysis(
                 Finding.project_id == project_id, Finding.external_id == item.external_id
             )
         )
+        evidence = list(dict.fromkeys(item.evidence)) or (
+            [item.exchange_index] if item.exchange_index is not None else []
+        )
+        indices = set()
+        if evidence or item.type in _EVIDENCE_REQUIRED_TYPES:
+            indices = set(db.scalars(select(Exchange.exchange_index).where(Exchange.run_case_id == run_case.id)))  # noqa: E501
+        if any(index not in indices for index in evidence):
+            raise ApiError(
+                422,
+                "unknown_exchange",
+                f"finding {item.external_id} 引用了不存在的 exchange_index",
+            )
         if finding is not None and finding.run_id != run.id:
             raise ApiError(
                 409,
                 "finding_run_mismatch",
                 f"finding {item.external_id} 已属于其它运行，不能跨运行复用",
             )
+        primary = item.exchange_index if item.exchange_index is not None else (evidence[0] if evidence else None)  # noqa: E501
         if finding is not None and finding.status != "pending":
             current = (
-                finding.run_case_id,
-                finding.nodeid,
-                finding.exchange_index,
-                finding.type,
-                finding.title,
-                finding.summary,
-                finding.root_cause,
-                finding.impact,
-                finding.suggested_severity,
-                finding.requirement_external_id,
+                finding.run_case_id, finding.nodeid, finding.exchange_index,
+                tuple(finding.evidence or ([finding.exchange_index] if finding.exchange_index is not None else [])),  # noqa: E501
+                finding.type, finding.title, finding.summary, finding.root_cause,
+                finding.impact, finding.suggested_severity, finding.requirement_external_id,
             )
             incoming = (
-                run_case.id,
-                item.nodeid,
-                item.exchange_index,
-                item.type,
-                item.title,
-                item.summary,
-                item.root_cause,
-                item.impact,
-                item.severity,
+                run_case.id, item.nodeid, primary, tuple(evidence), item.type,
+                item.title, item.summary, item.root_cause, item.impact, item.severity,
                 item.requirement_id,
             )
             if current != incoming:
@@ -354,23 +341,24 @@ def _upsert_analysis(
                     f"finding {item.external_id} 已完成评审，不能被 AI 改写；请使用新的 external_id",
                 )
             continue
-        if item.type in _EVIDENCE_REQUIRED_TYPES:
-            indices = set(
-                db.scalars(select(Exchange.exchange_index).where(Exchange.run_case_id == run_case.id))
+        if (
+            item.type in _EVIDENCE_REQUIRED_TYPES
+            and not evidence
+            and _evidence_missing(item.exchange_index, indices)
+        ):
+            raise ApiError(
+                422,
+                "missing_evidence",
+                f"finding {item.external_id} 缺少证据：请带 exchange_index/evidence，或等平台解析 HAR 后再回写",  # noqa: E501
             )
-            if _evidence_missing(item.exchange_index, indices):
-                raise ApiError(
-                    422,
-                    "missing_evidence",
-                    f"finding {item.external_id} 缺少证据：请带 exchange_index，或等平台解析 HAR 后再回写",
-                )
         if finding is None:
             finding = Finding(project_id=project_id, external_id=item.external_id)
             db.add(finding)
         finding.run_id = run.id
         finding.run_case_id = run_case.id
         finding.nodeid = item.nodeid
-        finding.exchange_index = item.exchange_index
+        finding.exchange_index = primary
+        finding.evidence = evidence
         finding.type = item.type
         finding.title = item.title
         finding.summary = item.summary
