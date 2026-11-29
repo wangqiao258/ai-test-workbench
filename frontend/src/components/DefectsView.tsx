@@ -15,7 +15,6 @@ import {
   statusLabel,
 } from '../utils/format'
 import {
-  Confidence,
   EmptyState,
   Icon,
   MethodTag,
@@ -407,11 +406,6 @@ export function DefectsView({
                             >
                               {selected.findingId}
                             </button>
-                          </span>
-                        )}
-                        {finding && (
-                          <span>
-                            AI 置信度 <Confidence value={finding.confidence} />
                           </span>
                         )}
                       </div>

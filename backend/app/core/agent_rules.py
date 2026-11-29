@@ -20,7 +20,7 @@ DEFAULT_RULES: tuple[str, ...] = (
     "平台不执行测试：AI 自行选择框架（pytest、Tavern、Postman、Playwright、Cypress）"
     "在本机或外部环境执行，执行后通过 /ingest/v1/runs 上传结果与证据",
     "失败用例先归因再回写：随 run 传 analysis，findings 需含 nodeid、type、severity、"
-    "confidence、root_cause、impact，有证据时带 exchange_index；"
+    "root_cause、impact，有证据时带 exchange_index；"
     "type 只收 regression、spec-mismatch、contract、duplicate、flaky",
     "证据优先上传原始 HAR（浏览器、Playwright、代理工具导出的均可）；"
     "无法抓包时随 run 内联 cases[].exchanges",

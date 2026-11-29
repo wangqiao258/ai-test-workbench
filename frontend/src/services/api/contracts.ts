@@ -198,7 +198,6 @@ export interface BackendFinding {
   summary: string
   rootCause: string
   impact: string
-  confidence: number
   suggestedSeverity: string
   exchangeIndex?: number | null
   requirementId?: string | null

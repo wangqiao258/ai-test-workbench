@@ -4,7 +4,6 @@ from datetime import datetime
 from sqlalchemy import (
     JSON,
     DateTime,
-    Float,
     ForeignKey,
     Integer,
     String,
@@ -66,7 +65,6 @@ class Finding(Base):
     summary: Mapped[str] = mapped_column(Text, nullable=False, default="")
     root_cause: Mapped[str] = mapped_column(Text, nullable=False, default="")
     impact: Mapped[str] = mapped_column(Text, nullable=False, default="")
-    confidence: Mapped[float] = mapped_column(Float, nullable=False, default=0)
     suggested_severity: Mapped[str] = mapped_column(String(16), nullable=False, default="major")
     requirement_external_id: Mapped[str | None] = mapped_column(String(128))
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")

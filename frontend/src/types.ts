@@ -204,7 +204,6 @@ export interface Finding {
   summary: string
   rootCause: string
   impact: string
-  confidence: number
   suggestedSeverity: Severity
   exchangeIndex?: number
   requirementId?: string

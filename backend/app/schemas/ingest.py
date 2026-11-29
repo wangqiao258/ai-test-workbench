@@ -93,7 +93,6 @@ class FindingIn(BaseModel):
     type: FindingType
     title: str
     severity: Severity = "major"
-    confidence: float = Field(default=0, ge=0, le=1)
     summary: str = ""
     root_cause: str = ""
     impact: str = ""
@@ -117,7 +116,6 @@ class AnalysisIn(BaseModel):
                             "type": "contract",
                             "title": "库存不足应返回 409",
                             "severity": "major",
-                            "confidence": 0.86,
                             "summary": "接口返回 500，与 OpenAPI 声明的 409 不符",
                             "root_cause": "库存服务异常未映射为业务错误码",
                             "impact": "调用方无法区分业务失败与系统故障",

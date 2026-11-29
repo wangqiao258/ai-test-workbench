@@ -203,18 +203,6 @@ export function VerdictStamp({ verdict }: { verdict: Verdict }) {
   )
 }
 
-export function Confidence({ value }: { value: number }) {
-  const width = Math.round(value * 100)
-  return (
-    <span className="confidence" title="AI 置信度">
-      <span className="confidence-track">
-        <span style={{ width: `${width}%` }} />
-      </span>
-      {width}%
-    </span>
-  )
-}
-
 interface SegmentedOption<T extends string> {
   value: T
   label: string

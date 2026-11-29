@@ -16,7 +16,6 @@ import {
   severityRank,
 } from '../utils/format'
 import {
-  Confidence,
   CopyButton,
   EmptyState,
   Icon,
@@ -391,7 +390,6 @@ export function EvidencePanel({
               </span>
               <span className="evidence-finding-meta">
                 <SeverityBadge severity={activeFinding.suggestedSeverity} />
-                <Confidence value={activeFinding.confidence} />
                 {typeof findingExchangeIndex === 'number' &&
                   findingExchangeIndex !== exchange?.index && (
                     <button

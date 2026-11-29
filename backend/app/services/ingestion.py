@@ -322,7 +322,6 @@ def _upsert_analysis(
                 summary=item.summary,
                 root_cause=item.root_cause,
                 impact=item.impact,
-                confidence=item.confidence,
                 suggested_severity=item.severity,
                 requirement_external_id=item.requirement_id,
                 status="pending",
@@ -338,7 +337,6 @@ def _upsert_analysis(
             finding.summary = item.summary
             finding.root_cause = item.root_cause
             finding.impact = item.impact
-            finding.confidence = item.confidence
             finding.suggested_severity = item.severity
             finding.requirement_external_id = item.requirement_id
     return len(payload.findings)

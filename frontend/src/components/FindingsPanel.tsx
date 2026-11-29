@@ -12,7 +12,6 @@ import type {
 } from '../types'
 import { formatDateTime, severityRank } from '../utils/format'
 import {
-  Confidence,
   EmptyState,
   FindingTypeBadge,
   Icon,
@@ -261,8 +260,6 @@ export function FindingsPanel({
                     <FindingTypeBadge type={finding.type} />
                     <SeverityBadge severity={finding.suggestedSeverity} />
                     <span className="mono-id">{finding.id}</span>
-                    <div className="toolbar-spacer" />
-                    <Confidence value={finding.confidence} />
                   </div>
                   <h4 className="finding-title">{finding.title}</h4>
                   <p className="finding-summary">{finding.summary}</p>
