@@ -5,28 +5,31 @@ import react from '@vitejs/plugin-react'
 /**
  * 版本号唯一来源是 git tag（如 v0.2.0）。
  * - 当前提交正好在 tag 上：0.2.0
- * - tag 之后有提交：0.2.0+3.68e5b8e
- * - 工作区有未提交改动：追加 .dirty
- * 无 git 环境时可用 APP_VERSION 环境变量覆盖，否则退化为 0.0.0+unknown。
+ * - 当前提交没有 tag：短提交 SHA，如 55d97ba
+ * 无 git 环境时可用 APP_VERSION 环境变量覆盖，否则显示 unknown。
  */
-function buildVersion(): string {
-  const override = process.env.APP_VERSION?.trim()
-  if (override) return override.replace(/^v/, '')
+function gitVersion(...args: string[]): string | null {
   try {
-    const raw = execFileSync('git', ['describe', '--tags', '--always', '--dirty'], {
+    const raw = execFileSync('git', args, {
       cwd: process.cwd(),
       stdio: ['ignore', 'pipe', 'ignore'],
     })
       .toString()
       .trim()
-    const matched = /^v?(\d+\.\d+\.\d+)(?:-(\d+)-g([0-9a-f]+))?(-dirty)?$/.exec(raw)
-    if (!matched) return raw.replace(/^v/, '')
-    const [, base, ahead, sha, dirty] = matched
-    if (!sha) return `${base}${dirty ? '+dirty' : ''}`
-    return `${base}+${ahead}.${sha}${dirty ? '.dirty' : ''}`
+    return raw ? raw.replace(/^v/, '') : null
   } catch {
-    return '0.0.0+unknown'
+    return null
   }
+}
+
+function buildVersion(): string {
+  const override = process.env.APP_VERSION?.trim()
+  if (override) return override.replace(/^v/, '')
+  return (
+    gitVersion('describe', '--tags', '--exact-match') ??
+    gitVersion('rev-parse', '--short', 'HEAD') ??
+    'unknown'
+  )
 }
 
 const VIRTUAL_VERSION_ID = 'virtual:app-version'
