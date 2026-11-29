@@ -114,14 +114,14 @@ ACTIONS: tuple[dict[str, Any], ...] = (
         "method": "GET",
         "path": "/ingest/v1/assets/requirements",
         "scope": SCOPE_ASSETS_READ,
-        "description": "全量导出需求，仅用于导出",
+        "description": "全量导出需求，仅当用户明确要求导出时使用；默认不要读取",
     },
     {
         "step": "read_openapi",
         "method": "GET",
         "path": "/ingest/v1/assets/openapi",
         "scope": SCOPE_ASSETS_READ,
-        "description": "全量导出 OpenAPI，仅用于导出",
+        "description": "全量导出 OpenAPI，仅当用户明确要求导出时使用；默认不要读取",
     },
     {
         "step": "write_requirements",

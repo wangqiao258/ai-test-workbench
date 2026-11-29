@@ -85,6 +85,6 @@ def whoami(
         "secrets": secrets,
         "docs": {
             "swagger": "/ingest/docs",
-            "openapi": "/ingest/openapi.json",
+            "actions": "/ingest/v1/actions/{step}",
         },
     }

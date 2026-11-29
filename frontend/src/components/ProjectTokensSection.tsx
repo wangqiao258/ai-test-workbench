@@ -13,7 +13,7 @@ const STATUS_LABELS: Record<ProjectToken['status'], string> = {
 const buildAiPrompt = (secret: string, scopes: string[]) =>
   `你正在接入 AI Test Workbench。\n先读取能力：curl -s -H "X-Project-Token: ${secret}" ${window.location.origin}/ingest/v1/whoami\n本令牌权限：${scopes.join('、') || '未知'}。` +
   `${scopes.length > 0 && scopes.every((s) => s.startsWith('assets:')) ? '这是资产令牌：只做需求/OpenAPI/接口检索，不要读取运行、发现、缺陷，不要上传运行或分析，不要读取测试凭据。' : '只执行 scopes 覆盖的动作，无权限的直接跳过。'}` +
-  `以 whoami 返回的 scopes 为准。\n然后按返回的 project、rules、actions 执行；接口与需求走 /ingest/v1/*。\n文档：${window.location.origin}/ingest/docs\n注意：这是长期令牌，请勿粘贴到不可信的 AI 对话或公开日志。`
+  `以 whoami 返回的 scopes 为准。\n然后按返回的 project、rules、actions 执行；路径以 actions 为准，不要猜端点或拉全量 OpenAPI；列表摘要够用，详情读 action.detail。\n文档：${window.location.origin}/ingest/docs\n注意：这是长期令牌，请勿粘贴到不可信的 AI 对话或公开日志。`
 
 interface Props {
   projectId: string
