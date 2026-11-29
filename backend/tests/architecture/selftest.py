@@ -422,9 +422,217 @@ def t_valid_suppression() -> None:
     assert not [v for v in report.violations if v.rule == "ARCH901"], "合规抑制被误报"
 
 
-# ---------------------------------------------------------------- 棘轮
+# ---------------------------------------------------------------- fail-closed 端到端
+#
+# 上面所有用例都是"直接调内部函数"，测的是规则判定逻辑。
+# 但门禁最危险的失效模式不在判定逻辑，而在**保护机制本身被改回旧行为**：
+#   load_baseline 缺失时返回 {}、lock 缺失时自动生成、指纹不比对、
+#   --update-baseline 允许调大 —— 这些都不改变任何一条规则的判定结果，
+#   所以函数级用例全部通过，而 CI 已经形同虚设。
+#
+# 这一组用子进程跑真实 CLI，断言退出码。GitHub 是唯一检测源，
+# 只有退出码级别的断言才能真正证明"门禁不会静默放行"。
 
-def t_ratchet_blocks_increase() -> None:
+_RULES_PY = _HERE / "arch_rules.py"
+
+
+def _run_cli(root: Path, *args: str, ci: bool = True) -> tuple[int, str]:
+    """在子进程里跑 arch_rules.py，模拟 CI 环境。"""
+    import os
+    import subprocess
+
+    env = dict(os.environ)
+    if ci:
+        env["CI"] = "true"
+        env["GITHUB_ACTIONS"] = "true"
+    else:
+        env.pop("CI", None)
+        env.pop("GITHUB_ACTIONS", None)
+    proc = subprocess.run(
+        [sys.executable, str(_RULES_PY), *args],
+        cwd=str(root),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+    )
+    return proc.returncode, proc.stdout + proc.stderr
+
+
+def _gate_repo() -> Path:
+    """一个干净的最小仓库，带合法基线与指纹。
+
+    注意不能用 _fresh()：它会调用 make_repo() 造出带违规的夹具，
+    这里的用例需要"零违规"作为对照基线。
+    """
+    import json
+
+    base = Path(tempfile.gettempdir()) / "arch_gate_selftest"
+    base.mkdir(parents=True, exist_ok=True)
+    while True:
+        _CASE_SEQ[0] += 1
+        root = base / f"gate{_CASE_SEQ[0]:03d}"
+        if not root.exists():
+            root.mkdir()
+            break
+
+    # 一个绝对干净的 app 层：无横向依赖、无重复、无胖路由、无薄 service
+    write(root, "backend/app/api/v1/runs.py", "def run_out(run):\n    return {'id': run.id}\n")
+    # service 必须有多个公开函数且足够长，否则触发 ARCH008（薄 service）
+    write(
+        root,
+        "backend/app/services/review.py",
+        """
+        def load_case(db, ident):
+            row = db.get(object, ident)
+            if row is None:
+                raise LookupError(ident)
+            return row
+
+
+        def list_cases(db, project_id):
+            rows = db.scalars(object())
+            return [r for r in rows if r.project_id == project_id]
+
+
+        def summarize(rows):
+            total = len(rows)
+            accepted = sum(1 for r in rows if r.accepted)
+            return {"total": total, "accepted": accepted}
+
+
+        def normalize(payload):
+            cleaned = {k: v for k, v in payload.items() if v is not None}
+            cleaned.setdefault("note", "")
+            return cleaned
+        """,
+    )
+    write(root, "backend/app/core/config.py", "TIMEOUT = 30\n")
+    write(root, "backend/app/db/session.py", "def make():\n    return None\n")
+
+    baseline = root / "backend" / "arch_baseline.json"
+    payload = {
+        "version": 2,
+        "note": "test",
+        "counts": {rule: 0 for rule in rules.RULES},
+        "suppressions": [],
+    }
+    baseline.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    lock = baseline.with_name(baseline.name + rules.LOCK_SUFFIX)
+    lock.write_bytes((rules.baseline_digest(baseline) + "\n").encode())
+    return root
+
+
+def t_cli_clean_passes() -> None:
+    """基线合法且无违规时应放行。这是对照组。"""
+    root = _gate_repo()
+    rc, out = _run_cli(root, "--root", ".", "--baseline", "backend/arch_baseline.json")
+    assert rc == 0, f"干净仓库应 rc=0，实得 {rc}\n{out}"
+
+
+def t_cli_missing_baseline_fails() -> None:
+    """基线缺失必须失败（旧实现返回 {} 会静默放行）。"""
+    root = _gate_repo()
+    (root / "backend" / "arch_baseline.json").unlink()
+    rc, out = _run_cli(root, "--root", ".", "--baseline", "backend/arch_baseline.json")
+    assert rc != 0, f"基线缺失应失败，实得 rc={rc}\n{out}"
+
+
+def t_cli_missing_rule_key_fails() -> None:
+    """基线缺一条规则键必须失败（删键等于放弃该规则约束）。"""
+    import json
+
+    root = _gate_repo()
+    path = root / "backend" / "arch_baseline.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["counts"].pop("ARCH001", None)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    # 同步刷新 lock，排除"指纹不匹配"这个更早的失败点，单独验证缺键检查
+    lock = path.with_name(path.name + rules.LOCK_SUFFIX)
+    lock.write_bytes((rules.baseline_digest(path) + "\n").encode())
+    rc, out = _run_cli(root, "--root", ".", "--baseline", "backend/arch_baseline.json")
+    assert rc != 0, f"缺规则键应失败，实得 rc={rc}\n{out}"
+    assert "ARCH001" in out, f"报错应提到缺失的 ARCH001\n{out}"
+
+
+def t_cli_missing_lock_fails_in_ci() -> None:
+    """CI 里 lock 缺失必须失败。
+
+    旧实现会自动生成 lock 并放行 —— 那样"删 lock + 改基线"就能绕过指纹锁。
+    """
+    root = _gate_repo()
+    lock = root / "backend" / ("arch_baseline.json" + rules.LOCK_SUFFIX)
+    lock.unlink()
+    rc, out = _run_cli(root, "--root", ".", "--baseline", "backend/arch_baseline.json")
+    assert rc != 0, f"CI 中 lock 缺失应失败，实得 rc={rc}\n{out}"
+    assert not lock.is_file(), "CI 中不应自动生成 lock"
+
+
+def t_cli_tampered_baseline_fails() -> None:
+    """手改基线数字必须被指纹锁拦下。"""
+    import json
+
+    root = _gate_repo()
+    path = root / "backend" / "arch_baseline.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["counts"]["ARCH001"] = 5
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    rc, out = _run_cli(root, "--root", ".", "--baseline", "backend/arch_baseline.json")
+    assert rc != 0, f"手改基线应失败，实得 rc={rc}\n{out}"
+    assert "指纹" in out, f"报错应提到指纹不匹配\n{out}"
+
+
+def t_cli_update_baseline_rejects_growth() -> None:
+    """--update-baseline 遇到违规增长必须拒绝写入。"""
+    root = _gate_repo()
+    # 注入一条真实违规：api 横向依赖
+    write(
+        root,
+        "backend/app/api/v1/probe.py",
+        "from app.api.v1.runs import run_out\n\n\ndef use():\n    return run_out\n",
+    )
+    rc, out = _run_cli(
+        root, "--root", ".", "--baseline", "backend/arch_baseline.json", "--update-baseline"
+    )
+    assert rc != 0, f"调大基线应被拒绝，实得 rc={rc}\n{out}"
+    assert "拒绝" in out, f"应输出拒绝信息\n{out}"
+
+
+def t_cli_baseline_uses_lf() -> None:
+    """基线必须写成 LF。
+
+    Windows 上 write_text 默认写 CRLF，会让 lock 的 sha256 随平台变化 ——
+    同一份基线在本地和 Linux CI 指纹不同，指纹锁直接失效。
+    """
+    root = _gate_repo()
+    (root / "backend" / "arch_baseline.json").unlink()
+    (root / "backend" / ("arch_baseline.json" + rules.LOCK_SUFFIX)).unlink()
+    rc, out = _run_cli(
+        root, "--root", ".", "--baseline", "backend/arch_baseline.json", "--update-baseline"
+    )
+    assert rc == 0, f"首次生成基线应成功，实得 rc={rc}\n{out}"
+    raw = (root / "backend" / "arch_baseline.json").read_bytes()
+    assert b"\r\n" not in raw, "基线文件含 CRLF，指纹锁会跨平台失效"
+
+
+def t_cli_baseline_key_order_stable() -> None:
+    """基线键序必须按 RULES 声明顺序，不随 check 执行次序变化。"""
+    import json
+
+    root = _gate_repo()
+    (root / "backend" / "arch_baseline.json").unlink()
+    (root / "backend" / ("arch_baseline.json" + rules.LOCK_SUFFIX)).unlink()
+    rc, out = _run_cli(
+        root, "--root", ".", "--baseline", "backend/arch_baseline.json", "--update-baseline"
+    )
+    assert rc == 0, f"生成基线应成功，实得 rc={rc}\n{out}"
+    data = json.loads((root / "backend" / "arch_baseline.json").read_text(encoding="utf-8"))
+    keys = [k for k in data["counts"] if k != "suppressions"]
+    assert keys == list(rules.RULES), f"键序应与 RULES 一致\n实际 {keys}\n应为 {list(rules.RULES)}"
+
+
+
     root = _fresh()
     report = rules.run_checks(root)
     base = {"counts": {rule: 0 for rule in rules.RULES}}
@@ -473,8 +681,8 @@ def main() -> int:
 
     # 自检用例数下限：把 t_ 改名或删掉用例会让自检"通过 0 / 0"并返回 0，
     # 那等于门禁被静默解除。宁可失败也不要假绿。
-    # 当前 21 条：相对 import 修复新增 5 条，下限随之抬到 21。
-    MIN_CASES = 21
+    # 当前 28 条：fail-closed 端到端新增 7 条，下限随之抬到 28。
+    MIN_CASES = 28
     if len(tests) < MIN_CASES:
         print(f"自检用例数 {len(tests)} < {MIN_CASES}，自检被削弱。")
         print("可执行用例：" + ", ".join(name for name, _ in tests))
