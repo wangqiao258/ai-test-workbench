@@ -21,10 +21,7 @@ export const severityRank: Record<Severity, number> = {
 }
 
 export const statusLabel: Record<DefectStatus, string> = {
-  new: '待处理',
-  confirmed: '已确认',
-  fixing: '修复中',
-  fixed: '待验证',
+  open: '待复测',
   closed: '已关闭',
 }
 

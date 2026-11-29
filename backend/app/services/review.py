@@ -20,10 +20,7 @@ from app.services.lookups import load_by_external_id, load_by_number
 from app.services.operations import compile_path
 
 DEFECT_TRANSITIONS: dict[str, set[str]] = {
-    "new": {"confirmed", "closed"},
-    "confirmed": {"fixing", "closed"},
-    "fixing": {"fixed", "closed"},
-    "fixed": {"closed"},
+    "open": {"closed"},
     "closed": set(),
 }
 
@@ -315,7 +312,7 @@ def judge_finding(
                 operation_external_id=operation_id,
                 title=finding.title,
                 severity=finding.suggested_severity,
-                status="new",
+                status="open",
                 evidence_summary=_evidence_summary(run, finding),
                 source="AI 评审",
                 decision_verdict=verdict,
@@ -330,7 +327,7 @@ def judge_finding(
                     project_id=project_id,
                     defect_id=defect.id,
                     from_status=None,
-                    to_status="new",
+                    to_status="open",
                     note="finding 确认后生成",
                     actor_user_id=actor_user_id,
                 )
@@ -342,11 +339,11 @@ def judge_finding(
                 "defect",
                 defect.number,
                 "create",
-                after={"status": "new", "findingId": finding.external_id},
+                after={"status": "open", "findingId": finding.external_id},
             )
         elif defect.status == "closed":
             _change_defect_status(
-                db, defect, "new", actor_user_id, note="重新确认 finding，缺陷重新打开"
+                db, defect, "open", actor_user_id, note="重新确认 finding，缺陷重新打开"
             )
     elif defect is not None and defect.status != "closed":
         _change_defect_status(

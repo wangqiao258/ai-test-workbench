@@ -32,13 +32,7 @@ interface Props {
   onToast: (text: string, tone?: ToastTone) => void
 }
 
-const STATUS_ORDER: DefectStatus[] = [
-  'new',
-  'confirmed',
-  'fixing',
-  'fixed',
-  'closed',
-]
+const STATUS_ORDER: DefectStatus[] = ['open', 'closed']
 
 export function DefectsView({
   data,

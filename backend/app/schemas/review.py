@@ -8,7 +8,7 @@ from app.schemas.common import ApiModel
 
 Verdict = Literal["confirm", "reject", "false-positive"]
 FindingStatus = Literal["pending", "confirmed", "rejected", "false-positive"]
-DefectStatus = Literal["new", "confirmed", "fixing", "fixed", "closed"]
+DefectStatus = Literal["open", "closed"]
 
 
 class JudgmentOut(ApiModel):

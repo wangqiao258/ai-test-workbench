@@ -1661,24 +1661,9 @@
   white-space: nowrap;
 }
 
-.state-new {
-  color: #0f6b5c;
-  background: #e5efef;
-}
-
-.state-confirmed {
-  color: var(--primary);
-  background: var(--primary-weak);
-}
-
-.state-fixing {
+.state-open {
   color: var(--warning);
   background: var(--warning-weak);
-}
-
-.state-fixed {
-  color: var(--success);
-  background: var(--success-weak);
 }
 
 .state-closed {

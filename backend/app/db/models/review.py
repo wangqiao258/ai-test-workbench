@@ -68,7 +68,7 @@ class Defect(Base):
     operation_external_id: Mapped[str | None] = mapped_column(String(128))
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     severity: Mapped[str] = mapped_column(String(16), nullable=False, default="major")
-    status: Mapped[str] = mapped_column(String(20), nullable=False, default="new")
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="open")
     evidence_summary: Mapped[str] = mapped_column(Text, nullable=False, default="")
     source: Mapped[str] = mapped_column(String(32), nullable=False, default="AI 评审")
     decision_verdict: Mapped[str] = mapped_column(String(20), nullable=False, default="confirm")

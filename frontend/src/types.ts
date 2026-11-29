@@ -2,7 +2,7 @@ export type ModuleKey = 'assets' | 'cases' | 'inbox' | 'runs' | 'defects'
 export type AssetTab = 'requirements' | 'openapi'
 export type RunStatus = 'passed' | 'failed' | 'skipped' | 'error'
 export type Severity = 'blocker' | 'critical' | 'major' | 'minor'
-export type DefectStatus = 'new' | 'confirmed' | 'fixing' | 'fixed' | 'closed'
+export type DefectStatus = 'open' | 'closed'
 export type FindingType =
   | 'regression'
   | 'spec-mismatch'
