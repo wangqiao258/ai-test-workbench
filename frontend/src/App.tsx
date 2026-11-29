@@ -33,6 +33,7 @@ import {
   ProjectSwitcher,
   type ProjectSummary,
 } from './components/ProjectSwitcher'
+import { severityRank } from './utils/format'
 
 const MODULES: Array<{
   key: ModuleKey
@@ -88,14 +89,13 @@ const INITIAL_NAV: NavState = {
 }
 
 const NAV_COLLAPSED_KEY = 'ai-test-workbench:nav-collapsed'
-
-function readNavCollapsed(): boolean {
-  try {
-    return localStorage.getItem(NAV_COLLAPSED_KEY) === '1'
-  } catch {
-    return false
-  }
-}
+const PROJECT_KEY = 'ai-test-workbench:project-id'
+const MODULE_KEY = 'ai-test-workbench:module'
+const readStoredProject = () => { try { return localStorage.getItem(PROJECT_KEY) ?? '' } catch { return '' } }
+const writeStoredProject = (projectId: string) => { try { localStorage.setItem(PROJECT_KEY, projectId) } catch {} }
+const readStoredModule = (): ModuleKey | '' => { try { const value = localStorage.getItem(MODULE_KEY); return MODULES.some((item) => item.key === value) ? value as ModuleKey : '' } catch { return '' } }
+const writeStoredModule = (module: ModuleKey) => { try { localStorage.setItem(MODULE_KEY, module) } catch {} }
+const readNavCollapsed = () => { try { return localStorage.getItem(NAV_COLLAPSED_KEY) === '1' } catch { return false } }
 
 interface ToastState {
   id: number
@@ -128,13 +128,14 @@ function projectNavPatch(data: AppData, projectId: string): Partial<NavState> {
   }
 }
 
-function defaultNav(data: AppData): NavState {
-  const project = data.projects.find((item) => data.runs.some((run) => run.projectId === item.id)) ?? data.projects[0]
+function defaultNav(data: AppData, preferredProjectId = '', preferredModule: ModuleKey | '' = ''): NavState {
+  const project = data.projects.find((item) => item.id === preferredProjectId)
+    ?? data.projects.find((item) => data.runs.some((run) => run.projectId === item.id)) ?? data.projects[0]
   if (!project) return INITIAL_NAV
   const hasPending = data.findings.some((item) => item.projectId === project.id && item.status === 'pending')
   return {
     ...INITIAL_NAV,
-    module: hasPending ? 'inbox' : 'runs',
+    module: preferredModule || (hasPending ? 'inbox' : 'runs'),
     ...projectNavPatch(data, project.id),
   }
 }
@@ -209,8 +210,8 @@ export default function App() {
         setSession(current)
         const result = await api.bootstrap()
         if (!alive) return
-        const nextNav = defaultNav(result)
-        lastRefreshKey.current = `${nextNav.projectId}:${nextNav.module}`
+        const nextNav = defaultNav(result, readStoredProject(), readStoredModule())
+        lastRefreshKey.current = nextNav.projectId === result.projects[0]?.id ? `${nextNav.projectId}:${nextNav.module}` : ''
         setData(result)
         setNav(nextNav)
       } catch {
@@ -246,8 +247,8 @@ export default function App() {
         const current = await api.login(email, password)
         setSession(current)
         const result = await api.bootstrap()
-        const nextNav = defaultNav(result)
-        lastRefreshKey.current = `${nextNav.projectId}:${nextNav.module}`
+        const nextNav = defaultNav(result, readStoredProject(), readStoredModule())
+        lastRefreshKey.current = nextNav.projectId === result.projects[0]?.id ? `${nextNav.projectId}:${nextNav.module}` : ''
         setData(result)
         setNav(nextNav)
       } catch (error) {
@@ -271,6 +272,7 @@ export default function App() {
   }, [notify])
 
   const navigate = useCallback((patch: Partial<NavState>) => {
+    if (patch.module) writeStoredModule(patch.module)
     setNav((prev) => ({ ...prev, ...patch }))
   }, [])
 
@@ -313,6 +315,16 @@ export default function App() {
     }, 250)
     return () => window.clearTimeout(timer)
   }, [nav.module, nav.projectId, refreshProjectData])
+
+  // 刷新非首屏项目后补选当前 finding，避免运行证据页没有默认重点。
+  useEffect(() => {
+    if (!data || !nav.projectId || nav.findingId || nav.evidenceNodeid) return
+    const findings = data.findings.filter((item) => item.projectId === nav.projectId)
+    if (!findings.length) return
+    const finding = findings.filter((item) => item.status === 'pending')
+      .sort((left, right) => severityRank[left.suggestedSeverity] - severityRank[right.suggestedSeverity])[0] ?? findings[0]
+    navigate({ findingId: finding.id, runId: finding.runId, evidenceNodeid: finding.nodeid, exchangeIndex: finding.exchangeIndex ?? 0 })
+  }, [data, nav.evidenceNodeid, nav.findingId, nav.projectId, navigate])
 
   const projectData = useMemo<AppData | null>(() => {
     if (!data) return null
@@ -362,6 +374,7 @@ export default function App() {
   const switchProject = useCallback(
     (projectId: string) => {
       if (!data) return
+      writeStoredProject(projectId)
       setNav((prev) => ({ ...prev, ...projectNavPatch(data, projectId) }))
     },
     [data],
@@ -387,6 +400,7 @@ export default function App() {
       const fresh = await api.bootstrap()
       const nextNav = { ...INITIAL_NAV, ...projectNavPatch(fresh, created.id) }
       lastRefreshKey.current = `${nextNav.projectId}:${nextNav.module}`
+      writeStoredProject(created.id)
       setData(fresh)
       setNav(nextNav)
       setCreateOpen(false)
@@ -420,8 +434,9 @@ export default function App() {
     async (projectId: string) => {
       await api.deleteProject(projectId)
       const fresh = await api.bootstrap()
-      const nextNav = defaultNav(fresh)
+      const nextNav = defaultNav(fresh, '', readStoredModule())
       lastRefreshKey.current = `${nextNav.projectId}:${nextNav.module}`
+      writeStoredProject(nextNav.projectId)
       setData(fresh)
       setNav(nextNav)
       setSettingsOpen(false)

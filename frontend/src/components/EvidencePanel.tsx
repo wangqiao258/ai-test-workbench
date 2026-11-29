@@ -2,19 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type {
   AppData,
   Exchange,
-  Finding,
   Navigate,
   NavState,
   RunCase,
   TestCase,
   ToastTone,
 } from '../types'
-import {
-  formatDuration,
-  logLevel,
-  severityLabel,
-  severityRank,
-} from '../utils/format'
+import { formatDuration, logLevel, severityLabel } from '../utils/format'
 import {
   CopyButton,
   EmptyState,
@@ -120,24 +114,13 @@ export function EvidencePanel({
     : undefined
   const findingExchangeIndex = activeFinding?.exchangeIndex
 
-  const findingsByExchange = useMemo(() => {
-    const map = new Map<number, Finding[]>()
-    for (const item of data.findings) {
-      if (item.runId !== runId || item.nodeid !== runCase.nodeid) continue
-      if (typeof item.exchangeIndex !== 'number') continue
-      const bucket = map.get(item.exchangeIndex)
-      if (bucket) bucket.push(item)
-      else map.set(item.exchangeIndex, [item])
-    }
-    for (const bucket of map.values()) {
-      bucket.sort(
-        (left, right) =>
-          severityRank[left.suggestedSeverity] -
-          severityRank[right.suggestedSeverity],
-      )
-    }
+  const evidenceSteps = useMemo(() => {
+    const map = new Map<number, number>()
+    if (!activeFinding) return map
+    const indexes = activeFinding.evidence?.length ? activeFinding.evidence : typeof activeFinding.exchangeIndex === 'number' ? [activeFinding.exchangeIndex] : []
+    indexes.forEach((index, position) => map.set(index, position + 1))
     return map
-  }, [data.findings, runCase.nodeid, runId])
+  }, [activeFinding])
 
   useEffect(() => {
     const manual = manualExchangeRef.current
@@ -147,24 +130,17 @@ export function EvidencePanel({
       return
     }
     const key = `${nav.findingId}::${nav.exchangeIndex}::${runCase.nodeid}`
-    if (lastFocusRef.current === key) return
-    lastFocusRef.current = key
-    detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    setFocusFlash(true)
+    if (lastFocusRef.current === key) return; lastFocusRef.current = key
+    detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); setFocusFlash(true)
     const timer = window.setTimeout(() => setFocusFlash(false), 1500)
     return () => window.clearTimeout(timer)
   }, [exchange, loading, nav.exchangeIndex, nav.findingId, runCase.nodeid])
 
-  const requestRaw = exchange ? rawRequest(exchange) : ''
-  const responseRaw = exchange ? rawResponse(exchange) : ''
+  const requestRaw = exchange ? rawRequest(exchange) : ''; const responseRaw = exchange ? rawResponse(exchange) : ''
   const findingRef = activeFinding?.id ?? nav.findingId
 
-  const requirement = data.requirements.find((item) =>
-    testCase?.requirementIds.includes(item.id),
-  )
-  const operation = data.openapi
-    .flatMap((item) => item.operations)
-    .find((item) => testCase?.operationIds.includes(item.id))
+  const requirement = data.requirements.find((item) => testCase?.requirementIds.includes(item.id))
+  const operation = data.openapi.flatMap((item) => item.operations).find((item) => testCase?.operationIds.includes(item.id))
 
   return (
     <section className="pane pane-center">
@@ -319,10 +295,7 @@ export function EvidencePanel({
             <div className="exchange-list">
               {runCase.exchanges.map((item) => {
                 const active = item.index === exchange?.index
-                const aiFindings = findingsByExchange.get(item.index)
-                const aiPending = aiFindings?.some(
-                  (finding) => finding.status === 'pending',
-                )
+                const step = evidenceSteps.get(item.index)
                 return (
                   <button
                     key={item.index}
@@ -339,17 +312,15 @@ export function EvidencePanel({
                     <span className="exchange-path">
                       {shortUrl(item.url)}
                     </span>
-                    {aiFindings && (
+                    {step && activeFinding && (
                       <span
                         className={`exchange-ai ${
-                          aiPending ? 'is-pending' : ''
+                          activeFinding.status === 'pending' ? 'is-pending' : ''
                         }`}
-                        title={`${aiFindings.length} 条 AI 发现：${
-                          aiFindings[0]?.title ?? ''
-                        }`}
+                        title={`证据步骤 ${step}：${activeFinding.title}`}
                       >
                         <Icon name="spark" size={11} />
-                        {aiFindings.length}
+                        {step === 1 ? '关键' : step === (activeFinding.evidence?.length ?? 0) ? '验证' : step}
                       </span>
                     )}
                     <span className={`http-status ${statusClass(item.status)}`}>
@@ -404,6 +375,9 @@ export function EvidencePanel({
               </span>
               <span className="evidence-finding-meta">
                 <SeverityBadge severity={activeFinding.suggestedSeverity} />
+                {!!activeFinding.evidence?.length && activeFinding.evidence.length > 1 && (
+                  <span className="panel-hint">最小验证链 {activeFinding.evidence.length} 步</span>
+                )}
                 {typeof findingExchangeIndex === 'number' &&
                   findingExchangeIndex !== exchange?.index && (
                     <button

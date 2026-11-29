@@ -297,6 +297,17 @@ export function FindingsPanel({
                         <p>{finding.impact}</p>
                       </div>
 
+                      {!!finding.evidence?.length && (
+                        <div className="finding-field">
+                          <span className="field-label">最小验证链</span>
+                          <div className="case-row-meta">
+                            {finding.evidence.map((index, position) => (
+                              <button key={`${index}-${position}`} type="button" className="inline-link" onClick={(event) => { event.stopPropagation(); navigate({ exchangeIndex: index, evidenceNodeid: finding.nodeid, findingId: finding.id }) }}>步骤 {position + 1} · 第 {index + 1} 次</button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
                       {isPending ? (
                         <div className="judge-form">
                           <div className="judge-form-head">

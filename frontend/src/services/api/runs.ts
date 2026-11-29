@@ -138,6 +138,7 @@ export function mapFinding(
     impact: item.impact,
     suggestedSeverity: item.suggestedSeverity as Severity,
     exchangeIndex: item.exchangeIndex ?? undefined,
+    evidence: item.evidence ?? [],
     requirementId: item.requirementId ?? undefined,
     operationId: item.operationId ?? undefined,
     status: item.status as FindingStatus,

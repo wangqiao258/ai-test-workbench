@@ -48,6 +48,7 @@ export function InboxView({
   const [type, setType] = useState<'all' | FindingType>('all')
   const [runFilter, setRunFilter] = useState('all')
   const [keyword, setKeyword] = useState('')
+  const [sort, setSort] = useState<'severity' | 'newest' | 'oldest'>('severity')
 
   const pending = useMemo(
     () => data.findings.filter((item) => item.status === 'pending'),
@@ -89,6 +90,10 @@ export function InboxView({
       )
   }, [keyword, pending, runFilter, severity, type])
 
+  const visible = sort === 'severity'
+    ? filtered
+    : [...filtered].sort((left, right) => sort === 'newest' ? right.createdAt.localeCompare(left.createdAt) : left.createdAt.localeCompare(right.createdAt))
+
   const openFinding = (finding: Finding) => {
     navigate({
       module: 'runs',
@@ -112,9 +117,9 @@ export function InboxView({
           <button
             type="button"
             className="btn btn-primary"
-            disabled={!filtered.length}
+            disabled={!visible.length}
             onClick={() => {
-              if (filtered[0]) openFinding(filtered[0])
+              if (visible[0]) openFinding(visible[0])
             }}
           >
             开始评审
@@ -134,35 +139,13 @@ export function InboxView({
                 aria-label="搜索待评审发现"
               />
             </label>
-            <select
-              className="select"
-              value={severity}
-              onChange={(event) =>
-                setSeverity(event.target.value as 'all' | Severity)
-              }
-              aria-label="按严重度筛选"
-            >
+            <select className="select" value={severity} onChange={(event) => setSeverity(event.target.value as 'all' | Severity)} aria-label="按严重度筛选">
               <option value="all">全部严重度</option>
-              {SEVERITIES.map((item) => (
-                <option key={item} value={item}>
-                  {severityLabel[item]}
-                </option>
-              ))}
+              {SEVERITIES.map((item) => <option key={item} value={item}>{severityLabel[item]}</option>)}
             </select>
-            <select
-              className="select"
-              value={type}
-              onChange={(event) =>
-                setType(event.target.value as 'all' | FindingType)
-              }
-              aria-label="按类型筛选"
-            >
+            <select className="select" value={type} onChange={(event) => setType(event.target.value as 'all' | FindingType)} aria-label="按类型筛选">
               <option value="all">全部类型</option>
-              {FINDING_TYPES.map((item) => (
-                <option key={item} value={item}>
-                  {findingTypeLabel[item]}
-                </option>
-              ))}
+              {FINDING_TYPES.map((item) => <option key={item} value={item}>{findingTypeLabel[item]}</option>)}
             </select>
             <select
               className="select"
@@ -177,24 +160,36 @@ export function InboxView({
                 </option>
               ))}
             </select>
+            <select
+              className="select"
+              value={sort}
+              onChange={(event) =>
+                setSort(event.target.value as 'severity' | 'newest' | 'oldest')
+              }
+              aria-label="排序方式"
+            >
+              <option value="severity">严重度优先</option>
+              <option value="newest">发现时间：新 → 旧</option>
+              <option value="oldest">发现时间：旧 → 新</option>
+            </select>
             <div className="toolbar-spacer" />
-            <span className="result-count">{filtered.length} 条</span>
+            <span className="result-count">{visible.length} 条</span>
           </div>
 
           <div className="table-scroll">
-            {filtered.length ? (
+            {visible.length ? (
               <table className="data-table">
                 <thead>
                   <tr>
                     <th style={{ width: '9%' }}>严重度</th>
                     <th style={{ width: '36%' }}>AI 发现</th>
                     <th style={{ width: '23%' }}>用例</th>
-                    <th style={{ width: '30%' }}>批次</th>
+                    <th style={{ width: '30%' }}>批次 / 时间</th>
                     <th style={{ width: '2%' }} />
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.map((finding) => {
+                  {visible.map((finding) => {
                     const run = data.runs.find(
                       (item) => item.id === finding.runId,
                     )
@@ -230,11 +225,7 @@ export function InboxView({
                         <td>
                           <div className="status-stack">
                             <code>{finding.runId}</code>
-                            <span className="cell-sub">
-                              {formatDateTime(
-                                run?.startedAt ?? finding.createdAt,
-                              )}
-                            </span>
+                            <span className="cell-sub">运行 {formatDateTime(run?.startedAt ?? finding.createdAt)} · 发现 {formatDateTime(finding.createdAt)}</span>
                           </div>
                         </td>
                         <td>

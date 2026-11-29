@@ -33,9 +33,10 @@ def finding(
     *,
     ftype: str = "flaky",
     exchange_index: int | None = None,
+    evidence: list[int] | None = None,
     title: str = "集成测试发现",
 ) -> dict:
-    return {
+    item = {
         "external_id": external_id,
         "nodeid": nodeid,
         "exchange_index": exchange_index,
@@ -47,6 +48,9 @@ def finding(
         "impact": "impact",
         "requirement_id": None,
     }
+    if evidence is not None:
+        item["evidence"] = evidence
+    return item
 
 
 def analysis(findings: list[dict]) -> dict:
@@ -470,3 +474,57 @@ def test_cross_project_isolation(client: TestClient, seed) -> None:
         headers={"X-Project-Token": other_token},
     )
     assert response.status_code == 404, response.text
+
+
+def test_multi_step_evidence_chain(client: TestClient, seed) -> None:
+    nodeid = "tests/test_chain.py::test_flow"
+    exchanges = [
+        {
+            "index": index,
+            "method": "GET",
+            "url": f"http://127.0.0.1:9100/chain/{index}",
+            "status": 200,
+            "request": {"headers": [], "body": None},
+            "response": {"headers": [], "body": "{}"},
+        }
+        for index in (0, 1)
+    ]
+    response = upload_run(
+        client,
+        seed,
+        "RUN-CHAIN",
+        [case(nodeid, exchanges=exchanges)],
+        findings=[
+            finding(
+                "FND-CHAIN",
+                nodeid,
+                ftype="spec-mismatch",
+                exchange_index=0,
+                evidence=[0, 1],
+            )
+        ],
+    )
+    assert response.status_code == 200, response.text
+    items = client.get(
+        f"/api/v1/projects/{seed.project_id}/findings",
+        headers=jwt_header(seed),
+    ).json()["items"]
+    target = next(item for item in items if item["id"] == "FND-CHAIN")
+    assert target["evidence"] == [0, 1]
+
+    invalid = upload_run(
+        client,
+        seed,
+        "RUN-CHAIN-BAD",
+        [case(nodeid, exchanges=exchanges)],
+        findings=[
+            finding(
+                "FND-CHAIN-BAD",
+                nodeid,
+                ftype="spec-mismatch",
+                exchange_index=0,
+                evidence=[99],
+            )
+        ],
+    )
+    assert invalid.status_code == 422, invalid.text

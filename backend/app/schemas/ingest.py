@@ -90,6 +90,7 @@ class FindingIn(BaseModel):
     external_id: str = Field(min_length=1, max_length=128)
     nodeid: str = Field(min_length=1, max_length=512)
     exchange_index: int | None = None
+    evidence: list[int] = Field(default_factory=list, max_length=20)
     type: FindingType
     title: str = Field(min_length=1, max_length=255)
     severity: Severity = "major"

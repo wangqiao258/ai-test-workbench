@@ -189,6 +189,10 @@ def build_finding_out(
         impact=finding.impact,
         suggested_severity=finding.suggested_severity,
         exchange_index=finding.exchange_index,
+        evidence=list(
+            finding.evidence
+            or ([finding.exchange_index] if finding.exchange_index is not None else [])
+        ),
         requirement_id=finding.requirement_external_id,
         operation_id=operation_id,
         status=finding.status,
@@ -232,6 +236,10 @@ def build_defect_out(
 
 def _evidence_summary(run: Run | None, finding: Finding) -> str:
     run_id = run.external_id if run is not None else str(finding.run_id)
+    evidence = list(finding.evidence or [])
+    if evidence:
+        steps = "、".join(f"第 {index + 1} 次" for index in evidence)
+        return f"{run_id} / {finding.nodeid} / {steps}"
     if finding.exchange_index is not None:
         return f"{run_id} / {finding.nodeid} / 第 {finding.exchange_index + 1} 次交换"
     return f"{run_id} / {finding.nodeid}"
