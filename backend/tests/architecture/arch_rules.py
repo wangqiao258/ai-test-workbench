@@ -7,7 +7,10 @@
    - 改函数名、改局部变量名、挪到第三个文件 —— 都无法绕过。
    - 只有真正合并成一处，数量才会下降。
 3. 基线棘轮（ratchet）：arch_baseline.json 记录当前违规数，CI 要求
-   实际数 <= 基线数。基线本身只允许调小；调大会被 ARCH900 拦下。
+   实际数 <= 基线数。基线本身只允许调小；调大在三个入口都被拦住：
+   `--update-baseline` 拒绝写入（比对旧基线）、手改数字被 sha256 指纹锁
+   拒绝（ARCH014）、删掉某条规则键被缺键检查拒绝（ARCH014）。
+   因此不需要单独的"基线被调大"规则——它的语义已被 ARCH014 覆盖。
 4. 抑制注释必须带理由和到期日，且数量同样受棘轮约束，
    防止用 `# arch: ignore` 批量消音。
 
@@ -82,8 +85,8 @@ RULES: dict[str, str] = {
     "ARCH007": "路由函数承担查询编排（应为薄适配器）",
     "ARCH008": "service 模块退化为单函数仓储包装（杂物层信号）",
     "ARCH009": "前后端契约字段漂移",
-    "ARCH900": "基线被调大（棘轮失效）",
     "ARCH901": "抑制注释无理由或已过期",
+    "ARCH902": "相对 import 无法解析（层级越界或超出仓库根）",
 }
 
 # 路由函数里出现这些调用即视为"在路由里做查询编排"
@@ -145,6 +148,68 @@ def _layer(module: str) -> str | None:
     return None
 
 
+def _module_exists(root: Path, module: str) -> bool:
+    """判断一个绝对模块名在仓库里是否真实存在（用于消解 `from . import X` 的歧义）。"""
+    parts = module.split(".")
+    for base in (root, root / "backend"):
+        candidate = base.joinpath(*parts)
+        if candidate.with_suffix(".py").is_file():
+            return True
+        if (candidate / "__init__.py").is_file():
+            return True
+    return False
+
+
+def resolve_import_from(
+    module: str, node: ast.ImportFrom, root: Path | None = None
+) -> list[tuple[str, int]]:
+    """把 ImportFrom 解析成若干绝对模块名，处理相对 import 的 level。
+
+    历史实现只看 node.module，`from ..api.v1.projects import x` 的 module 是
+    `api.v1.projects`（不含 `app.` 前缀），_layer() 返回 None → 整条漏报。
+    用相对层级回溯绝对名即可覆盖，同时也让"故意写成相对 import 绕过检查"失效。
+
+    module 是当前文件自身的模块名，如 `app.services.review`。
+    level=0 是绝对 import，直接返回 [(node.module, lineno)]。
+
+    `from . import X` 有歧义：X 可能是子模块，也可能是包里的函数/类。
+    传入 root 时用文件系统消解（只把真实存在的子模块算作依赖目标），
+    避免把 `from . import helper_func` 误判成模块依赖。
+
+    返回空列表表示无法解析（层级越界，超出仓库根），由调用方记 ARCH902。
+    """
+    level = getattr(node, "level", 0) or 0
+    lineno = node.lineno
+    if level == 0:
+        return [(node.module, lineno)] if node.module else []
+
+    # 当前模块所在的包：文件 a/b/c.py 的包是 a.b
+    package = module.split(".")[:-1]
+    # level=1 表示当前包，level=2 表示上一级，依此类推
+    drop = level - 1
+    if drop > len(package):
+        return []
+    package = package[: len(package) - drop] if drop else package
+    if not package:
+        # 已经退到仓库根之上，不可能拼出 app.* 的绝对名
+        return []
+
+    if node.module:
+        return [(".".join([*package, node.module]), lineno)]
+
+    # `from . import a, b, c`
+    base = ".".join(package)
+    targets: list[tuple[str, int]] = []
+    for alias in node.names:
+        submodule = f"{base}.{alias.name}"
+        if root is None or _module_exists(root, submodule):
+            targets.append((submodule, lineno))
+    if not targets:
+        # 全是包内属性而非子模块，退化为依赖包自身
+        targets.append((base, lineno))
+    return targets
+
+
 def _parse(path: Path) -> ast.Module | None:
     try:
         return ast.parse(path.read_text(encoding="utf-8", errors="replace"))
@@ -177,8 +242,20 @@ def check_imports(root: Path, report: Report) -> None:
             continue
         for node in ast.walk(tree):
             targets: list[tuple[str, int]] = []
-            if isinstance(node, ast.ImportFrom) and node.module:
-                targets.append((node.module, node.lineno))
+            if isinstance(node, ast.ImportFrom):
+                resolved_targets = resolve_import_from(module, node, root)
+                if not resolved_targets:
+                    # 层级越界：连仓库根都超出了，说明相对 import 写错了。
+                    # 不能静默跳过，否则又是一个漏报口子。
+                    report.add(
+                        "ARCH902",
+                        _rel(root, path),
+                        node.lineno,
+                        f"{module} 的相对 import（level={node.level}）超出仓库根，无法解析",
+                        "检查 . 的个数是否正确",
+                    )
+                    continue
+                targets.extend(resolved_targets)
             elif isinstance(node, ast.Import):
                 for alias in node.names:
                     targets.append((alias.name, node.lineno))
@@ -595,6 +672,17 @@ def load_baseline(path: Path) -> dict:
     return payload
 
 
+def _write_text_lf(path: Path, text: str) -> None:
+    """写文本并强制 LF 换行。
+
+    Path.write_text 使用平台默认换行，在 Windows 上会写成 CRLF。
+    基线文件一旦变成 CRLF，git diff 会整文件重写，评审时看不出真实改动，
+    而且 lock 的 sha256 也会随平台变化 —— 同一份基线在 Windows 本地和
+    Linux CI 上指纹不同，指纹锁直接失效。
+    """
+    path.write_bytes(text.encode("utf-8"))
+
+
 def baseline_digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -617,7 +705,7 @@ def check_lock(path: Path) -> None:
                 f"基线指纹文件不存在：{lock_path.name}。"
                 "CI 中不允许自动生成——否则删掉指纹文件即可绕过基线校验。"
             )
-        lock_path.write_text(actual + "\n", encoding="utf-8")
+        _write_text_lf(lock_path, actual + "\n")
         print(f"已生成基线指纹：{lock_path.name}（请一并提交）")
         return
     expected = lock_path.read_text(encoding="utf-8").strip()
@@ -686,16 +774,21 @@ def main(argv: list[str] | None = None) -> int:
             "version": 2,
             "note": (
                 "零容忍基线：任何架构违规都会导致 CI 失败。"
-                "修复后无需改动此文件；禁止用 --update-baseline 重新放宽。"
+                "修复后无需改动此文件；禁止使用 --update-baseline 重新放宽。"
             ),
-            "counts": report.metrics,
+            # 按 RULES 的声明顺序输出，而不是 metrics 的插入顺序：
+            # 后者取决于各 check 函数的执行次序，会产出无意义的键序 diff。
+            "counts": {
+                **{rule: report.metrics.get(rule, 0) for rule in RULES},
+                **{key: report.metrics[key] for key in _METRIC_KEYS if key in report.metrics},
+            },
             "suppressions": report.suppressions,
         }
-        baseline_path.write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        _write_text_lf(
+            baseline_path, json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
         )
         lock_path = baseline_path.with_name(baseline_path.name + LOCK_SUFFIX)
-        lock_path.write_text(baseline_digest(baseline_path) + "\n", encoding="utf-8")
+        _write_text_lf(lock_path, baseline_digest(baseline_path) + "\n")
         print(f"baseline written -> {baseline_path}")
         print(f"fingerprint written -> {lock_path.name}")
         return 0

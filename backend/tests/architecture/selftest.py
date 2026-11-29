@@ -140,6 +140,162 @@ def t_arch002() -> None:
     assert [v for v in report.violations if v.rule == "ARCH002"], "未检测到反向依赖"
 
 
+# ---------------------------------------------------------------- 相对 import
+
+def t_relative_import_arch001() -> None:
+    """相对 import 不能成为绕过 ARCH001 的后门。
+
+    `from ..v1.runs import x` 的 node.module 是 "v1.runs"（不含 app. 前缀），
+    旧实现 _layer() 返回 None 直接跳过 —— 写成相对 import 就完全漏报。
+    """
+    root = _fresh()
+    write(
+        root,
+        "backend/app/api/v1/projects.py",
+        """
+        from ..v1.runs import run_out
+
+        def summary():
+            return run_out(None)
+        """,
+    )
+    report = rules.run_checks(root)
+    hits = [v for v in report.violations if v.rule == "ARCH001"]
+    assert hits, "相对 import 绕过了 ARCH001"
+    assert any("app.api.v1.runs" in v.message for v in hits), hits[0].message
+
+
+def t_relative_import_arch002() -> None:
+    """services 用相对 import 依赖 api 同样要被抓。"""
+    root = _fresh()
+    write(
+        root,
+        "backend/app/services/bad_service.py",
+        """
+        from ..api.v1.projects import summary
+
+        def do_work():
+            return summary()
+        """,
+    )
+    report = rules.run_checks(root)
+    hits = [v for v in report.violations if v.rule == "ARCH002"]
+    assert hits, "相对 import 绕过了 ARCH002"
+    assert any("app.api.v1.projects" in v.message for v in hits), hits[0].message
+
+
+def t_relative_import_matches_absolute() -> None:
+    """相对 import 与绝对 import 必须得到完全相同的判定。
+
+    这是修复的核心不变式：解析相对 import 不是"引入新规则"，而是让
+    相对写法不再成为绕过检查的后门。如果两者行为不一致，说明解析有 bug。
+    """
+    root = _fresh()
+    write(
+        root,
+        "backend/app/api/v1/rel_case.py",
+        """
+        from ..v1.runs import run_out
+
+        def use():
+            return run_out(None)
+        """,
+    )
+    write(
+        root,
+        "backend/app/api/v1/abs_case.py",
+        """
+        from app.api.v1.runs import run_out
+
+        def use():
+            return run_out(None)
+        """,
+    )
+    report = rules.run_checks(root)
+    rel_hits = [v for v in report.violations if v.rule == "ARCH001" and "rel_case" in v.path]
+    abs_hits = [v for v in report.violations if v.rule == "ARCH001" and "abs_case" in v.path]
+    assert rel_hits, "相对 import 未被 ARCH001 抓到"
+    assert abs_hits, "绝对 import 未被 ARCH001 抓到"
+    assert len(rel_hits) == len(abs_hits), (
+        f"相对/绝对 import 判定不一致：相对 {len(rel_hits)} 条，绝对 {len(abs_hits)} 条"
+    )
+
+
+def t_relative_import_own_submodule_ok() -> None:
+    """导入自己的子模块仍应放行（与绝对写法一致）。"""
+    root = _fresh()
+    write(root, "backend/app/api/v1/runs/foo.py", "bar = 1\n")
+    write(
+        root,
+        "backend/app/api/v1/runs.py",
+        """
+        from .runs.foo import bar
+
+        def use():
+            return bar
+        """,
+    )
+    report = rules.run_checks(root)
+    hits = [v for v in report.violations if v.rule == "ARCH001" and "runs.py" in v.path]
+    assert not hits, f"导入自己的子模块被误报：{hits}"
+
+
+
+def t_relative_import_level_overflow() -> None:
+    """层级越界的相对 import 必须报 ARCH902，不能静默跳过。"""
+    root = _fresh()
+    write(
+        root,
+        "backend/app/api/v1/broken.py",
+        """
+        from .....nowhere import thing
+
+        def f():
+            return thing
+        """,
+    )
+    report = rules.run_checks(root)
+    assert [v for v in report.violations if v.rule == "ARCH902"], "层级越界未报 ARCH902"
+
+
+def t_relative_import_from_dot_import() -> None:
+    """`from . import mod` 应解析为子模块，而不是退化成包本身。"""
+    assert rules.resolve_import_from(
+        "app.api.v1.runs",
+        _fake_import_from(level=1, module=None, names=["cases"]),
+        None,
+    ) == [("app.api.v1.cases", 0)]
+
+
+def _fake_import_from(level: int, module: str | None, names: list[str]):
+    import ast as _ast
+
+    node = _ast.ImportFrom(module=module, names=[_ast.alias(name=n) for n in names], level=level)
+    node.lineno = 0
+    return node
+
+
+def t_resolve_import_from_levels() -> None:
+    """相对层级回溯的正确性（纯函数级验证）。"""
+    # level=1 从 app.services 回到 app.services
+    assert rules.resolve_import_from(
+        "app.services.review", _fake_import_from(1, "db", []), None
+    ) == [("app.services.db", 0)]
+    # level=2 从 app.services 回到 app
+    assert rules.resolve_import_from(
+        "app.services.review", _fake_import_from(2, "core.config", []), None
+    ) == [("app.core.config", 0)]
+    # level=3 从 app.api.v1 回到 app
+    assert rules.resolve_import_from(
+        "app.api.v1.runs", _fake_import_from(3, "services.review", []), None
+    ) == [("app.services.review", 0)]
+    # 绝对 import 原样返回
+    assert rules.resolve_import_from(
+        "app.api.v1.runs", _fake_import_from(0, "app.services.x", []), None
+    ) == [("app.services.x", 0)]
+
+
+
 def t_arch005() -> None:
     report = rules.run_checks(_fresh())
     hits = [v for v in report.violations if v.rule == "ARCH005"]
@@ -317,7 +473,8 @@ def main() -> int:
 
     # 自检用例数下限：把 t_ 改名或删掉用例会让自检"通过 0 / 0"并返回 0，
     # 那等于门禁被静默解除。宁可失败也不要假绿。
-    MIN_CASES = 14
+    # 当前 21 条：相对 import 修复新增 5 条，下限随之抬到 21。
+    MIN_CASES = 21
     if len(tests) < MIN_CASES:
         print(f"自检用例数 {len(tests)} < {MIN_CASES}，自检被削弱。")
         print("可执行用例：" + ", ".join(name for name, _ in tests))
