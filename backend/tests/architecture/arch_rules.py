@@ -696,6 +696,15 @@ def check_lock(path: Path) -> None:
     CI 里 lock 缺失必须失败：否则"删 lock + 改基线数字"会让本函数自动重建
     lock 并放行，指纹锁等于不存在。本地允许首次生成。
     """
+    # 先判存在：baseline_digest 对不存在的文件抛 FileNotFoundError，
+    # 那是未处理异常（traceback），不是 fail-closed 判定。
+    # 门禁失败必须是"判定为不可信"，不能是"程序崩了"——后者会被误读为拦截成功，
+    # 而且一旦有人给 main 加宽异常处理，崩溃消失、门禁同时失效。
+    if not path.is_file():
+        raise BaselineError(
+            f"基线文件不存在：{path}。"
+            "指纹无从校验，不能默认放行。"
+        )
     lock_path = path.with_name(path.name + LOCK_SUFFIX)
     actual = baseline_digest(path)
     in_ci = bool(os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS"))
