@@ -87,6 +87,7 @@ npm run dev
 
 - 配置见 `.env.example`：`DATABASE_URL`、`JWT_SECRET`、`SECRETS_KEY`、`ACCESS_LOG_*`、`AI_TICKET_TTL_MINUTES`
 - 访问日志为 JSONL，按天切分；`token` / `ticket` 等敏感参数会脱敏
+- 版本号唯一来源是 git tag；合并到 `main` 后 `Release Tag` 工作流自动递增 patch 并打 tag（如 `v0.2.1`），tag 之后的提交显示为 `0.2.1+N.sha`
 - 校验：
 
 ```bash
