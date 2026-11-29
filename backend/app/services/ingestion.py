@@ -317,7 +317,7 @@ def _upsert_analysis(
                 raise ApiError(
                     422,
                     "missing_evidence",
-                    f"finding {item.external_id} 缺少证据：请带 exchange_index，或先上传并解析 HAR 后再回写",
+                    f"finding {item.external_id} 缺少证据：请带 exchange_index，或等平台解析 HAR 后再回写",
                 )
         finding = db.scalar(
             select(Finding).where(
