@@ -51,10 +51,10 @@ def _to_exchange(entry: dict[str, Any], index: int) -> ExchangeIn:
     url = str(request.get("url") or "")
     return ExchangeIn(
         index=index,
-        method=str(request.get("method") or "GET").upper(),
+        method=str(request.get("method") or "GET").upper()[:10],
         url=url,
         status=response.get("status"),
-        elapsed_ms=int(entry.get("time") or 0),
+        elapsed_ms=min(max(int(entry.get("time") or 0), 0), 2_147_483_647),
         request=HttpPayload(
             headers=_headers(request.get("headers")),
             body=_text(request.get("postData", {}).get("text")),

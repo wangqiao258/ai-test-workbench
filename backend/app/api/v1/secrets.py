@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_membership, require_role
+from app.core.deps import require_role
 from app.core.errors import ApiError
 from app.core.secrets import encrypt_secret
 from app.core.time import utcnow
@@ -13,8 +13,7 @@ from app.db.models.identity import ProjectMember
 from app.db.models.project import ProjectSecret
 from app.db.session import get_db
 from app.schemas.secret import SecretOut, SecretUpsertIn, normalize_secret_key
-from app.services.audit import record_audit
-from app.services.projects import list_project_secret_outs
+from app.services.projects import list_project_secret_outs, record_audit
 
 router = APIRouter(prefix="/projects/{project_id}/secrets", tags=["secrets"])
 
@@ -36,7 +35,7 @@ def _out(item: ProjectSecret, now: datetime, value: str | None = None) -> Secret
 @router.get("", response_model=list[SecretOut])
 def list_secrets(
     project_id: UUID,
-    _: ProjectMember = Depends(get_membership),
+    _: ProjectMember = Depends(ADMIN_ONLY),
     db: Session = Depends(get_db),
 ) -> list[SecretOut]:
     return list_project_secret_outs(db, project_id, include_value=True)

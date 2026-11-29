@@ -21,14 +21,7 @@ from app.schemas.project import ProjectEntry
 ROLES = ("viewer", "tester", "reviewer", "admin")
 
 # 待下线端点：只做标记与统计，不改变业务行为。
-DEPRECATED_ROUTES: dict[tuple[str, str], str] = {
-    ("GET", "/projects/{project_id}/summary"): "前端未调用，待真实访问数据确认",
-    ("GET", "/projects/{project_id}/audit"): "前端未调用，待确认是否保留全局审计查询",
-    (
-        "GET",
-        "/projects/{project_id}/findings/{finding_id}",
-    ): "前端未调用，列表与 ingest bundle 已覆盖",
-}
+DEPRECATED_ROUTES: dict[tuple[str, str], str] = {}
 
 
 def _fail(message: str) -> None:

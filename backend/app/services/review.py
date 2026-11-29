@@ -15,9 +15,9 @@ from app.db.models.review import Defect, DefectEvent, Judgment
 from app.db.models.run import Exchange, Run, RunCase
 from app.schemas.agent import AiTicketOut
 from app.schemas.review import DefectDecisionOut, DefectOut, FindingOut, JudgeOut
-from app.services.audit import record_audit
 from app.services.lookups import load_by_external_id, load_by_number
 from app.services.operations import compile_path
+from app.services.projects import record_audit
 
 DEFECT_TRANSITIONS: dict[str, set[str]] = {
     "open": {"closed"},
@@ -68,7 +68,7 @@ def _ai_ticket(
     ttl = get_settings().ai_ticket_ttl_minutes
     ticket, expires_at = create_ai_ticket(
         project_id=project_id,
-        resource=f"{kind}:{resource_id}",
+        resource=f"{kind.removesuffix('s')}:{resource_id}",
         run_ref=run_ref,
         nodeid=nodeid,
         ttl_minutes=ttl,
@@ -112,14 +112,18 @@ def can_transition(from_status: str, to_status: str) -> bool:
 def match_operation_id(
     operations: list[Operation], method: str, path_norm: str
 ) -> str | None:
-    """按请求方法 + 归一化路径匹配接口契约。"""
-    for operation in operations:
-        if (
-            operation.method.upper() == method.upper()
-            and compile_path(operation.path).fullmatch(path_norm)
-        ):
-            return operation.external_id
-    return None
+    """按请求方法 + 归一化路径匹配接口契约；静态路径优先，歧义则不匹配。"""
+    matches = [
+        operation
+        for operation in operations
+        if operation.method.upper() == method.upper()
+        and compile_path(operation.path).fullmatch(path_norm)
+    ]
+    if not matches:
+        return None
+    best = min(operation.path.count("{") for operation in matches)
+    winners = [operation for operation in matches if operation.path.count("{") == best]
+    return winners[0].external_id if len(winners) == 1 else None
 
 
 def resolve_finding_operation_id(

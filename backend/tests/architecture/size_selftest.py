@@ -377,7 +377,7 @@ def _budget_repo() -> Path:
         "budget": metrics,
         "unused_endpoints": allow,
     }
-    budget.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    size.write_budget(budget, payload)
     return root
 
 
@@ -408,10 +408,22 @@ def t_cli_budget_growth_fails() -> None:
     path = root / "size_budget.json"
     data = json.loads(path.read_text(encoding="utf-8"))
     data["budget"]["backend_app_loc"] = 0
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    size.write_budget(path, data)
     rc, out = _run_cli(root, "--root", ".", "--budget", "size_budget.json")
     assert rc != 0, f"超预算应失败，实得 rc={rc}\n{out}"
     assert "SIZE001" in out, f"应报 SIZE001\n{out}"
+
+
+def t_lock_detects_hand_edit() -> None:
+    """手改预算数字必须被指纹拦下，不能只靠自觉。"""
+    root = _budget_repo()
+    path = root / "size_budget.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["budget"]["backend_app_loc"] = 999999
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    rc, out = _run_cli(root, "--root", ".", "--budget", "size_budget.json")
+    assert rc != 0, f"手改预算应失败，实得 rc={rc}\n{out}"
+    assert "SIZE015" in out, f"应报 SIZE015\n{out}"
 
 
 def t_async_test_counted() -> None:
@@ -447,7 +459,7 @@ def t_async_test_removal_blocked() -> None:
     budget = root / "size_budget.json"
     data = json.loads(budget.read_text(encoding="utf-8"))
     data["budget"]["test_functions"] = 5
-    budget.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    size.write_budget(budget, data)
     rc, out = _run_cli(root, "--root", ".", "--budget", "size_budget.json")
     assert rc != 0, f"测试数低于预算应失败，实得 rc={rc}\n{out}"
     assert "SIZE009" in out, f"应报 SIZE009\n{out}"
@@ -542,8 +554,8 @@ def main() -> int:
 
     # 自检用例数下限：把 t_ 改名或删掉用例会让自检"通过 0 / 0"并返回 0，
     # 那等于门禁被静默解除。宁可失败也不要假绿。
-    # 当前 28 条：fail-closed 端到端新增 8 条，下限随之抬到 28。
-    MIN_CASES = 28
+    # 当前 29 条：新增预算指纹校验用例后，下限随之抬到 29。
+    MIN_CASES = 29
     if len(tests) < MIN_CASES:
         print(f"自检用例数 {len(tests)} < {MIN_CASES}，自检被削弱。")
         print("可执行用例：" + ", ".join(name for name, _ in tests))

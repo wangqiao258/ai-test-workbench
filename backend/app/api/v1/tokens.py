@@ -18,7 +18,7 @@ from app.schemas.token import (
     TokenOut,
     TokenPurgeOut,
 )
-from app.services.audit import record_audit
+from app.services.projects import record_audit
 
 router = APIRouter(prefix="/projects/{project_id}/tokens", tags=["tokens"])
 

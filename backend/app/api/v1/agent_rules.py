@@ -9,8 +9,7 @@ from app.db.models.identity import ProjectMember
 from app.db.models.project import Project
 from app.db.session import get_db
 from app.schemas.project import AgentRulesIn, AgentRulesOut
-from app.services.audit import record_audit
-from app.services.projects import get_project_or_404
+from app.services.projects import get_project_or_404, record_audit
 
 router = APIRouter(prefix="/projects/{project_id}/agent-rules", tags=["projects"])
 

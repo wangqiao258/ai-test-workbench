@@ -77,6 +77,7 @@ class AccessLogMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         request_id = request.headers.get("x-request-id") or uuid.uuid4().hex
+        request.state.request_id = request_id
         started = time.perf_counter()
         response = None
         status = 500

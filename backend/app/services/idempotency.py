@@ -1,12 +1,14 @@
 import hashlib
+from datetime import timedelta
 from uuid import UUID
 
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
+from app.core.time import utcnow
 from app.db.models.ingest import IdempotencyRecord
 
 
@@ -33,6 +35,9 @@ def begin_idempotent(
     if not key:
         raise ApiError(422, "missing_idempotency_key", "Idempotency-Key 不能为空")
 
+    db.execute(
+        delete(IdempotencyRecord).where(IdempotencyRecord.created_at < utcnow() - timedelta(hours=24))
+    )
     existing = _find(db, project_id, endpoint, key)
     if existing is not None:
         return _replay(existing, request_digest)

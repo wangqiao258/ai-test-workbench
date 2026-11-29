@@ -6,17 +6,35 @@ from sqlalchemy.orm import Session
 from app.core.errors import ApiError
 from app.core.secrets import decrypt_secret
 from app.core.time import utcnow
-from app.db.models.analysis import Finding
-from app.db.models.case import TestCase
 from app.db.models.identity import ProjectMember
 from app.db.models.project import Project, ProjectSecret
-from app.db.models.review import Defect
-from app.db.models.run import Run
+from app.db.models.review import AuditLog
 from app.schemas.project import ProjectCreateIn, ProjectOut, ProjectUpdateIn
-from app.schemas.query import SummaryOut
 from app.schemas.secret import SecretOut
-from app.services.audit import record_audit
-from app.services.runs import run_out
+
+
+def record_audit(
+    db: Session,
+    project_id: uuid.UUID,
+    actor_user_id: uuid.UUID | None,
+    entity_type: str,
+    entity_id: str,
+    action: str,
+    *,
+    before: dict | None = None,
+    after: dict | None = None,
+) -> None:
+    db.add(
+        AuditLog(
+            project_id=project_id,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            action=action,
+            actor_user_id=actor_user_id,
+            before=before,
+            after=after,
+        )
+    )
 
 
 def get_project_or_404(db: Session, project_id: uuid.UUID) -> Project:
@@ -137,42 +155,3 @@ def list_project_secret_outs(
         )
         for item in items
     ]
-
-
-def project_summary(db: Session, project_id: uuid.UUID) -> SummaryOut:
-    pending_findings = (
-        db.scalar(
-            select(func.count(Finding.id)).where(
-                Finding.project_id == project_id, Finding.status == "pending"
-            )
-        )
-        or 0
-    )
-    case_count = (
-        db.scalar(select(func.count(TestCase.id)).where(TestCase.project_id == project_id))
-        or 0
-    )
-    open_defects = (
-        db.scalar(
-            select(func.count(Defect.id)).where(
-                Defect.project_id == project_id, Defect.status != "closed"
-            )
-        )
-        or 0
-    )
-    run_count = (
-        db.scalar(select(func.count(Run.id)).where(Run.project_id == project_id)) or 0
-    )
-    recent_runs = db.scalars(
-        select(Run)
-        .where(Run.project_id == project_id)
-        .order_by(Run.started_at.desc(), Run.created_at.desc())
-        .limit(5)
-    ).all()
-    return SummaryOut(
-        pending_findings=pending_findings,
-        open_defects=open_defects,
-        case_count=case_count,
-        run_count=run_count,
-        recent_runs=[run_out(run) for run in recent_runs],
-    )

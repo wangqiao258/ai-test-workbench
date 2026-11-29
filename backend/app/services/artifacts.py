@@ -1,4 +1,5 @@
 import uuid
+from pathlib import Path
 
 from sqlalchemy.orm import Session
 
@@ -21,6 +22,7 @@ def store_artifact(
     content_type: str,
     data: bytes,
 ) -> Artifact:
+    filename = (Path(filename).name or "artifact")[:255]
     storage_key, size, sha256 = storage.save(project_id, run.id, filename, data, content_type)
     artifact = Artifact(
         project_id=project_id,

@@ -19,11 +19,11 @@ HttpMethod = Literal[
 
 
 class RequirementIn(ApiModel):
-    external_id: str = Field(min_length=1)
-    title: str = ""
-    version: str = ""
+    external_id: str = Field(min_length=1, max_length=128)
+    title: str = Field(default="", max_length=255)
+    version: str = Field(default="", max_length=64)
     tags: list[str] = Field(default_factory=list)
-    owner: str = ""
+    owner: str = Field(default="", max_length=120)
     content_md: str = ""
     updated_at: datetime | None = None
 
@@ -63,11 +63,11 @@ class RequirementBatchIn(ApiModel):
 
 
 class OperationIn(ApiModel):
-    external_id: str = Field(min_length=1)
+    external_id: str = Field(min_length=1, max_length=128)
     method: HttpMethod
-    path: str = Field(min_length=1)
-    summary: str = ""
-    tag: str = ""
+    path: str = Field(min_length=1, max_length=512)
+    summary: str = Field(default="", max_length=255)
+    tag: str = Field(default="", max_length=64)
     description: str = ""
     params: list[dict] = Field(default_factory=list)
     request_body: list[dict] | None = None
@@ -76,10 +76,10 @@ class OperationIn(ApiModel):
 
 
 class OpenApiDocIn(ApiModel):
-    external_id: str = Field(min_length=1)
-    title: str = ""
-    version: str = ""
-    base_url: str = ""
+    external_id: str = Field(min_length=1, max_length=128)
+    title: str = Field(default="", max_length=255)
+    version: str = Field(default="", max_length=64)
+    base_url: str = Field(default="", max_length=255)
     description: str = ""
     updated_at: datetime | None = None
     operations: list[OperationIn] = Field(default_factory=list)
@@ -108,56 +108,21 @@ class OpenApiIngestOut(BaseModel):
 class RequirementUpdateIn(ApiModel):
     """需求局部更新。仅修改传入的字段，external_id 不可变更。"""
 
-    title: str | None = None
-    version: str | None = None
+    title: str | None = Field(default=None, max_length=255)
+    version: str | None = Field(default=None, max_length=64)
     tags: list[str] | None = None
-    owner: str | None = None
+    owner: str | None = Field(default=None, max_length=120)
     content_md: str | None = None
 
 
 class OpenApiImportIn(ApiModel):
     """接收原始 OpenAPI 3.x 文档（JSON 或 YAML 文本），由服务端解析入库。"""
 
-    model_config = ConfigDict(
-        alias_generator=to_camel,
-        populate_by_name=True,
-        from_attributes=True,
-        json_schema_extra={
-            "examples": [
-                {
-                    "externalId": "DOC-ORDER",
-                    "title": "订单服务接口",
-                    "version": "v1.4.0",
-                    "content": (
-                        "openapi: 3.0.3\n"
-                        "info:\n"
-                        "  title: 订单服务\n"
-                        "  version: 1.4.0\n"
-                        "paths:\n"
-                        "  /orders:\n"
-                        "    get:\n"
-                        "      operationId: listOrders\n"
-                        "      summary: 查询订单列表\n"
-                        "      responses:\n"
-                        "        '200':\n"
-                        "          description: ok\n"
-                        "    head:\n"
-                        "      operationId: probeOrders\n"
-                        "      summary: 健康探测\n"
-                        "      responses:\n"
-                        "        '200':\n"
-                        "          description: ok"
-                    ),
-                }
-            ]
-        },
-    )
-
-    external_id: str = Field(min_length=1)
+    external_id: str = Field(min_length=1, max_length=128)
     content: str = Field(min_length=1)
-    title: str = ""
-    version: str = ""
-    base_url: str = ""
+    title: str = Field(default="", max_length=255)
+    version: str = Field(default="", max_length=64)
+    base_url: str = Field(default="", max_length=255)
 
 
 class OpenApiDocUpdateIn(ApiModel):

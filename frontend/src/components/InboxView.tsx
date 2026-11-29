@@ -16,12 +16,16 @@ import {
   EmptyState,
   FindingTypeBadge,
   Icon,
+  LoadMore,
   SeverityBadge,
 } from './ui'
 
 interface Props {
   data: AppData
   navigate: Navigate
+  hasMore: boolean
+  loadingMore: boolean
+  onLoadMore: () => void
 }
 
 const SEVERITIES: Severity[] = ['blocker', 'critical', 'major', 'minor']
@@ -33,7 +37,13 @@ const FINDING_TYPES: FindingType[] = [
   'flaky',
 ]
 
-export function InboxView({ data, navigate }: Props) {
+export function InboxView({
+  data,
+  navigate,
+  hasMore,
+  loadingMore,
+  onLoadMore,
+}: Props) {
   const [severity, setSeverity] = useState<'all' | Severity>('all')
   const [type, setType] = useState<'all' | FindingType>('all')
   const [runFilter, setRunFilter] = useState('all')
@@ -258,6 +268,11 @@ export function InboxView({ data, navigate }: Props) {
                 }
               />
             )}
+            <LoadMore
+              show={hasMore}
+              loading={loadingMore}
+              onClick={onLoadMore}
+            />
           </div>
         </div>
       </div>

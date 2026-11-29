@@ -13,7 +13,7 @@ from app.core.time import utcnow
 from app.db.models.asset import CaseOperationMarker
 from app.db.models.case import CaseRequirementMarker, TestCase
 from app.schemas.query import CaseArchiveOut, CaseListOut, CaseOut
-from app.services.audit import record_audit
+from app.services.projects import record_audit
 from app.services.specs import relative_spec_path
 
 RunStatus = Literal["passed", "failed", "skipped", "error"]

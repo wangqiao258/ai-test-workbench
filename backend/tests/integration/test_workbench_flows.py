@@ -1,0 +1,472 @@
+import time
+from datetime import timedelta
+from urllib.parse import parse_qs, quote, urlparse
+from uuid import UUID
+
+from fastapi.testclient import TestClient
+
+from app.api.ingest import artifacts as artifact_api
+from app.core.config import get_settings
+from app.core.time import utcnow
+from app.db.models.ingest import IdempotencyRecord, IngestionJob
+from app.db.session import SessionLocal
+from app.services.idempotency import begin_idempotent
+from app.services.storage import get_storage
+
+
+def token_header(seed) -> dict[str, str]:
+    return {"X-Project-Token": seed.token}
+
+
+def jwt_header(seed, role: str = "admin") -> dict[str, str]:
+    value = {
+        "admin": seed.admin_jwt,
+        "viewer": seed.viewer_jwt,
+        "reviewer": seed.reviewer_jwt,
+    }[role]
+    return {"Authorization": f"Bearer {value}"}
+
+
+def finding(
+    external_id: str,
+    nodeid: str,
+    *,
+    ftype: str = "flaky",
+    exchange_index: int | None = None,
+    title: str = "集成测试发现",
+) -> dict:
+    return {
+        "external_id": external_id,
+        "nodeid": nodeid,
+        "exchange_index": exchange_index,
+        "type": ftype,
+        "title": title,
+        "severity": "major",
+        "summary": "summary",
+        "root_cause": "root",
+        "impact": "impact",
+        "requirement_id": None,
+    }
+
+
+def analysis(findings: list[dict]) -> dict:
+    return {
+        "analyzer": "integration",
+        "model": "integration",
+        "generated_at": "2026-11-29T10:00:00+08:00",
+        "summary": "integration",
+        "findings": findings,
+    }
+
+
+def case(nodeid: str, *, exchanges: list[dict] | None = None) -> dict:
+    return {
+        "nodeid": nodeid,
+        "status": "failed",
+        "duration_ms": 10,
+        "framework": "pytest",
+        "exchanges": exchanges or [],
+    }
+
+
+def run_body(
+    run_id: str,
+    cases: list[dict],
+    *,
+    findings: list[dict] | None = None,
+) -> dict:
+    body = {
+        "run": {
+            "external_id": run_id,
+            "started_at": "2026-11-29T10:00:00+08:00",
+            "duration_ms": 10,
+            "branch": "main",
+            "commit": "integration",
+            "environment": "integration",
+        },
+        "cases": cases,
+    }
+    if findings is not None:
+        body["analysis"] = analysis(findings)
+    return body
+
+
+def upload_run(
+    client: TestClient,
+    seed,
+    run_id: str,
+    cases: list[dict],
+    *,
+    findings: list[dict] | None = None,
+):
+    return client.post(
+        "/ingest/v1/runs",
+        headers={**token_header(seed), "Idempotency-Key": run_id},
+        json=run_body(run_id, cases, findings=findings),
+    )
+
+
+def test_secrets_are_admin_only(client: TestClient, seed) -> None:
+    url = f"/api/v1/projects/{seed.project_id}/secrets/SUT_TOKEN"
+    assert (
+        client.put(
+            url,
+            headers=jwt_header(seed, "admin"),
+            json={"value": "super-secret", "description": "integration"},
+        ).status_code
+        == 200
+    )
+    assert client.get(url.rsplit("/", 1)[0], headers=jwt_header(seed, "viewer")).status_code == 403
+    response = client.get(url.rsplit("/", 1)[0], headers=jwt_header(seed, "admin"))
+    assert response.status_code == 200
+    assert response.json()[0]["value"] == "super-secret"
+
+
+def test_viewer_cannot_review_but_reviewer_can(client: TestClient, seed) -> None:
+    nodeid = "tests/test_review.py::test_case"
+    response = upload_run(
+        client,
+        seed,
+        "RUN-REVIEW",
+        [case(nodeid)],
+        findings=[
+            finding("FND-REVIEW-1", nodeid),
+            finding("FND-REVIEW-2", nodeid),
+        ],
+    )
+    assert response.status_code == 200, response.text
+
+    url = f"/api/v1/projects/{seed.project_id}/findings/FND-REVIEW-1/judge"
+    assert (
+        client.post(
+            url,
+            headers=jwt_header(seed, "viewer"),
+            json={"verdict": "confirm", "note": "viewer"},
+        ).status_code
+        == 403
+    )
+    response = client.post(
+        url,
+        headers=jwt_header(seed, "reviewer"),
+        json={"verdict": "confirm", "note": "reviewer"},
+    )
+    assert response.status_code == 200, response.text
+    defect = response.json()["defect"]
+    assert defect["id"].startswith("DEF-")
+
+    defect_url = f"/api/v1/projects/{seed.project_id}/defects/{defect['id']}"
+    assert (
+        client.patch(
+            defect_url,
+            headers=jwt_header(seed, "viewer"),
+            json={"status": "closed", "version": defect["version"]},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.patch(
+            defect_url,
+            headers=jwt_header(seed, "reviewer"),
+            json={"status": "closed", "version": defect["version"]},
+        ).status_code
+        == 200
+    )
+
+
+def test_finding_ticket_roundtrip_and_scope(client: TestClient, seed) -> None:
+    node_a = "tests/test_ticket.py::test_a"
+    node_b = "tests/test_ticket.py::test_b"
+    response = upload_run(
+        client,
+        seed,
+        "RUN-TICKET",
+        [case(node_a), case(node_b)],
+        findings=[finding("FND-TICKET-1", node_a), finding("FND-TICKET-2", node_b)],
+    )
+    assert response.status_code == 200, response.text
+
+    response = client.post(
+        f"/api/v1/projects/{seed.project_id}/findings/FND-TICKET-1/ai-ticket",
+        headers=jwt_header(seed, "admin"),
+    )
+    assert response.status_code == 200, response.text
+    url = response.json()["url"]
+    ticket = parse_qs(urlparse(url).query)["ticket"][0]
+
+    assert client.get(url).status_code == 200
+    assert client.get("/ingest/v1/findings", params={"ticket": ticket}).status_code == 403
+    assert (
+        client.get("/ingest/v1/findings/FND-TICKET-2", params={"ticket": ticket}).status_code
+        == 403
+    )
+    assert (
+        client.get(
+            f"/ingest/v1/runs/RUN-TICKET/cases/{quote(node_a, safe='')}",
+            params={"ticket": ticket},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.get(
+            f"/ingest/v1/runs/RUN-TICKET/cases/{quote(node_b, safe='')}",
+            params={"ticket": ticket},
+        ).status_code
+        == 403
+    )
+
+
+def test_analysis_reconciliation_and_immutability(client: TestClient, seed) -> None:
+    nodeid = "tests/test_reconcile.py::test_case"
+    response = upload_run(
+        client,
+        seed,
+        "RUN-RECON",
+        [case(nodeid)],
+        findings=[finding("FND-RECON-1", nodeid), finding("FND-RECON-2", nodeid)],
+    )
+    assert response.status_code == 200, response.text
+    run_id = response.json()["run_id"]
+
+    one = analysis([finding("FND-RECON-1", nodeid)])
+    response = client.post(
+        f"/ingest/v1/runs/{run_id}/analysis",
+        headers={**token_header(seed), "Idempotency-Key": "reconcile-1"},
+        json=one,
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["finding_count"] == 1
+
+    listing = client.get(
+        f"/api/v1/projects/{seed.project_id}/findings?runId=RUN-RECON&page_size=100",
+        headers=jwt_header(seed, "admin"),
+    )
+    assert [item["id"] for item in listing.json()["items"]] == ["FND-RECON-1"]
+
+    judge = f"/api/v1/projects/{seed.project_id}/findings/FND-RECON-1/judge"
+    assert (
+        client.post(
+            judge, headers=jwt_header(seed, "admin"), json={"verdict": "confirm", "note": "ok"}
+        ).status_code
+        == 200
+    )
+    response = client.post(
+        f"/ingest/v1/runs/{run_id}/analysis",
+        headers={**token_header(seed), "Idempotency-Key": "reconcile-2"},
+        json=one,
+    )
+    assert response.status_code == 200, response.text
+
+    changed = analysis([finding("FND-RECON-1", nodeid, title="被 AI 改写")])
+    response = client.post(
+        f"/ingest/v1/runs/{run_id}/analysis",
+        headers={**token_header(seed), "Idempotency-Key": "reconcile-3"},
+        json=changed,
+    )
+    assert response.status_code == 409, response.text
+
+    detail = client.get("/ingest/v1/findings/FND-RECON-1", headers=token_header(seed))
+    assert detail.json()["finding"]["title"] == "集成测试发现"
+
+    response = upload_run(
+        client,
+        seed,
+        "RUN-RECON-B",
+        [case("tests/test_reconcile.py::test_other")],
+        findings=[finding("FND-RECON-1", "tests/test_reconcile.py::test_other")],
+    )
+    assert response.status_code == 409, response.text
+    runs = client.get(
+        f"/api/v1/projects/{seed.project_id}/runs?page_size=100",
+        headers=jwt_header(seed, "admin"),
+    )
+    assert all(item["externalId"] != "RUN-RECON-B" for item in runs.json()["items"])
+
+
+def test_validation_and_path_specificity(client: TestClient, seed) -> None:
+    response = client.post(
+        "/ingest/v1/openapi",
+        headers={**token_header(seed), "Idempotency-Key": "openapi-path"},
+        json={
+            "docs": [
+                {
+                    "externalId": "DOC-PATH",
+                    "title": "Path",
+                    "version": "v1",
+                    "baseUrl": "http://127.0.0.1:9100",
+                    "operations": [
+                        {"externalId": "get_me", "method": "GET", "path": "/users/me"},
+                        {"externalId": "get_user", "method": "GET", "path": "/users/{id}"},
+                    ],
+                }
+            ]
+        },
+    )
+    assert response.status_code == 200, response.text
+
+    nodeid = "tests/test_path.py::test_me"
+    exchange = {
+        "index": 0,
+        "method": "GET",
+        "url": "http://127.0.0.1:9100/users/me",
+        "status": 200,
+        "request": {"headers": [], "body": None},
+        "response": {"headers": [], "body": "{}"},
+    }
+    response = upload_run(
+        client,
+        seed,
+        "RUN-PATH",
+        [case(nodeid, exchanges=[exchange])],
+        findings=[finding("FND-PATH", nodeid, ftype="contract", exchange_index=0)],
+    )
+    assert response.status_code == 200, response.text
+    bundle = client.get("/ingest/v1/findings/FND-PATH", headers=token_header(seed))
+    assert [item["id"] for item in bundle.json()["relatedOperations"]] == ["get_me"]
+
+    duplicate = upload_run(
+        client,
+        seed,
+        "RUN-DUP-NODE",
+        [case("a::b"), case("a::b")],
+    )
+    assert duplicate.status_code == 422, duplicate.text
+
+    response = upload_run(
+        client,
+        seed,
+        "RUN-DUP-FINDING",
+        [case("c::d")],
+        findings=[finding("FND-DUP", "c::d"), finding("FND-DUP", "c::d")],
+    )
+    assert response.status_code == 422, response.text
+
+    response = upload_run(
+        client,
+        seed,
+        "RUN-LONG",
+        [case("e::f")],
+        findings=[finding("FND-LONG", "e::f", title="T" * 300)],
+    )
+    assert response.status_code == 422, response.text
+
+
+def test_stale_job_is_failed_on_poll(client: TestClient, seed) -> None:
+    with SessionLocal() as db:
+        job = IngestionJob(
+            project_id=UUID(seed.project_id),
+            status="running",
+            endpoint="artifacts",
+            updated_at=utcnow() - timedelta(minutes=11),
+        )
+        db.add(job)
+        db.commit()
+        job_id = str(job.id)
+
+    response = client.get(f"/ingest/v1/jobs/{job_id}", headers=token_header(seed))
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "failed"
+    assert response.json()["error"]
+
+
+def test_idempotency_in_progress_expires(seed) -> None:
+    with SessionLocal() as db:
+        db.add(
+            IdempotencyRecord(
+                project_id=UUID(seed.project_id),
+                endpoint="runs",
+                idempotency_key="stale",
+                request_sha256="old",
+                status="in_progress",
+                created_at=utcnow() - timedelta(hours=25),
+            )
+        )
+        db.commit()
+
+        record, replay = begin_idempotent(
+            db, UUID(seed.project_id), "runs", "stale", "new-digest"
+        )
+        assert replay is None
+        assert record is not None
+        assert record.status == "in_progress"
+        db.rollback()
+
+
+def test_artifact_size_limit(client: TestClient, seed, monkeypatch) -> None:
+    response = upload_run(
+        client, seed, "RUN-SIZE", [case("tests/test_size.py::test_size")]
+    )
+    assert response.status_code == 200, response.text
+    run_id = response.json()["run_id"]
+
+    monkeypatch.setattr(artifact_api, "MAX_ARTIFACT_BYTES", 10)
+    response = client.post(
+        f"/ingest/v1/runs/{run_id}/artifacts",
+        headers={**token_header(seed), "Idempotency-Key": "too-large"},
+        data={"kind": "screenshot"},
+        files={"file": ("x.bin", b"x" * 11, "application/octet-stream")},
+    )
+    assert response.status_code == 413, response.text
+
+
+def test_project_files_move_to_trash_then_purge(
+    client: TestClient, seed, monkeypatch, tmp_path
+) -> None:
+    monkeypatch.setattr(get_settings(), "storage_dir", str(tmp_path))
+    get_storage.cache_clear()
+    try:
+        artifacts = tmp_path / seed.project_id
+        artifacts.mkdir(parents=True)
+        (artifacts / "a.txt").write_text("artifact", encoding="utf-8")
+        specs = tmp_path / "specs" / seed.project_id
+        specs.mkdir(parents=True)
+        (specs / "b.yaml").write_text("spec", encoding="utf-8")
+
+        other = client.post(
+            "/api/v1/projects",
+            headers=jwt_header(seed, "admin"),
+            json={"name": "删除后的备用项目", "entries": []},
+        )
+        assert other.status_code == 201, other.text
+        response = client.delete(
+            f"/api/v1/projects/{seed.project_id}", headers=jwt_header(seed, "admin")
+        )
+        assert response.status_code == 204, response.text
+        assert not artifacts.exists()
+        assert not specs.exists()
+
+        trash = list((tmp_path / "_trash").iterdir())
+        assert len(trash) == 1
+        assert (trash[0] / "artifacts" / "a.txt").is_file()
+        assert (trash[0] / "specs" / "b.yaml").is_file()
+
+        assert get_storage().purge_expired_trash(now=time.time() + 11 * 86400) == 1
+        assert not trash[0].exists()
+    finally:
+        get_storage.cache_clear()
+
+
+def test_cross_project_isolation(client: TestClient, seed) -> None:
+    nodeid = "tests/test_isolation.py::test_case"
+    response = upload_run(client, seed, "RUN-ISOLATION", [case(nodeid)])
+    assert response.status_code == 200, response.text
+
+    other = client.post(
+        "/api/v1/projects",
+        headers=jwt_header(seed, "admin"),
+        json={"name": "其它项目", "entries": []},
+    )
+    assert other.status_code == 201, other.text
+    other_id = other.json()["id"]
+    token_response = client.post(
+        f"/api/v1/projects/{other_id}/tokens",
+        headers=jwt_header(seed, "admin"),
+        json={"name": "other", "scopes": ["runs:read"]},
+    )
+    assert token_response.status_code == 201, token_response.text
+    other_token = token_response.json()["token"]
+
+    response = client.get(
+        f"/ingest/v1/runs/RUN-ISOLATION/cases/{quote(nodeid, safe='')}",
+        headers={"X-Project-Token": other_token},
+    )
+    assert response.status_code == 404, response.text

@@ -1,1 +1,5 @@
 *.sh text eol=lf
+backend/arch_baseline.json text eol=lf
+backend/arch_baseline.json.lock text eol=lf
+backend/size_budget.json text eol=lf
+backend/size_budget.json.lock text eol=lf

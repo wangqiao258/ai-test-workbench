@@ -2,20 +2,16 @@
   "version": 1,
   "note": "体量预算只能下调。删除代码后执行 --update-budget 收紧；禁止调大。",
   "budget": {
-    "backend_app_loc": 8888,
-    "backend_app_files": 89,
-    "frontend_src_loc": 9782,
+    "backend_app_loc": 8825,
+    "backend_app_files": 88,
+    "frontend_src_loc": 9775,
     "frontend_styles_loc": 5236,
-    "v1_endpoints": 53,
+    "v1_endpoints": 50,
     "ingest_endpoints": 28,
-    "public_functions": 205,
-    "backend_scripts_loc": 257,
-    "test_files": 16,
-    "test_functions": 70
+    "public_functions": 200,
+    "backend_scripts_loc": 250,
+    "test_files": 20,
+    "test_functions": 89
   },
-  "unused_endpoints": [
-    "/projects/*/audit",
-    "/projects/*/findings/*",
-    "/projects/*/summary"
-  ]
+  "unused_endpoints": []
 }

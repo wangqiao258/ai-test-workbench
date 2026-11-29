@@ -87,14 +87,6 @@ class AnalysisQueryOut(ApiModel):
     finding_count: int
 
 
-class SummaryOut(ApiModel):
-    pending_findings: int
-    open_defects: int
-    case_count: int
-    run_count: int
-    recent_runs: list[RunOut]
-
-
 class CaseOut(ApiModel):
     nodeid: str
     name: str

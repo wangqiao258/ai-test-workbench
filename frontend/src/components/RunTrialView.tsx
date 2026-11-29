@@ -28,6 +28,9 @@ interface Props {
     note: string,
   ) => Promise<{ finding: Finding; defect?: Defect }>
   onToast: (text: string, tone?: ToastTone) => void
+  hasMoreRuns: boolean
+  loadingMoreRuns: boolean
+  onLoadMoreRuns: () => void
 }
 
 const STAT_ITEMS: Array<{ key: RunStatus; label: string }> = [
@@ -73,41 +76,41 @@ export function RunTrialView({
   navigate,
   onJudge,
   onToast,
+  hasMoreRuns,
+  loadingMoreRuns,
+  onLoadMoreRuns,
 }: Props) {
   const [onlyFailed, setOnlyFailed] = useState(false)
   const [trialOpen, setTrialOpen] = useState(false)
   const [caseDetails, setCaseDetails] = useState<Record<string, RunCase>>({})
+  const [casesByRun, setCasesByRun] = useState<Record<string, RunCase[]>>({})
   const [summary, setSummary] = useState<AiSummary | undefined>(undefined)
 
   const header = <RunHeader />
 
   const run = data.runs.find((item) => item.id === nav.runId) ?? data.runs[0]
-  const runCase = run
-    ? run.cases.find((item) => item.nodeid === nav.evidenceNodeid) ??
-      run.cases[0]
-    : undefined
+  const runCases = run ? (run.casesLoaded ? run.cases : casesByRun[run.id]) : undefined
+  const runCase = runCases?.find((item) => item.nodeid === nav.evidenceNodeid) ?? runCases?.[0]
   const detailKey = run && runCase ? `${run.id}::${runCase.nodeid}` : ''
   const detail = detailKey ? caseDetails[detailKey] : undefined
 
   useEffect(() => {
-    if (!run || !runCase || !detailKey || caseDetails[detailKey]) return
-    const projectId = nav.projectId
+    if (!run || run.casesLoaded || casesByRun[run.id]) return
     const { id: runId } = run
-    const { nodeid } = runCase
     let alive = true
-    api
-      .fetchRunCaseDetail(projectId, runId, nodeid)
-      .then((item) => {
-        if (!alive) return
-        setCaseDetails((prev) => ({ ...prev, [detailKey]: item }))
-      })
-      .catch(() => {
-        if (!alive) return
-        setCaseDetails((prev) => ({ ...prev, [detailKey]: runCase }))
-      })
-    return () => {
-      alive = false
-    }
+    api.fetchRunCases(nav.projectId, runId)
+      .then((items) => alive && setCasesByRun((prev) => ({ ...prev, [runId]: items })))
+      .catch(() => alive && setCasesByRun((prev) => ({ ...prev, [runId]: [] })))
+    return () => { alive = false }
+  }, [casesByRun, nav.projectId, run])
+
+  useEffect(() => {
+    if (!run || !runCase || !detailKey || caseDetails[detailKey]) return
+    let alive = true
+    api.fetchRunCaseDetail(nav.projectId, run.id, runCase.nodeid)
+      .then((item) => { if (alive) setCaseDetails((prev) => ({ ...prev, [detailKey]: item })) })
+      .catch(() => { if (alive) setCaseDetails((prev) => ({ ...prev, [detailKey]: runCase })) })
+    return () => { alive = false }
   }, [caseDetails, detailKey, nav.projectId, run, runCase])
 
   useEffect(() => {
@@ -116,21 +119,12 @@ export function RunTrialView({
       setSummary(data.summaries[run.id])
       return
     }
-    const projectId = nav.projectId
-    const runId = run.id
     let alive = true
     setSummary(undefined)
-    api
-      .fetchRunAnalysis(projectId, runId)
-      .then((item) => {
-        if (alive) setSummary(item)
-      })
-      .catch(() => {
-        if (alive) setSummary(undefined)
-      })
-    return () => {
-      alive = false
-    }
+    api.fetchRunAnalysis(nav.projectId, run.id)
+      .then((item) => { if (alive) setSummary(item) })
+      .catch(() => { if (alive) setSummary(undefined) })
+    return () => { alive = false }
   }, [data.summaries, nav.projectId, run])
 
   const pendingByRun = useMemo(() => {
@@ -186,13 +180,10 @@ export function RunTrialView({
     )
   }
   if (!runCase) {
-    return (
-      <RunEmpty
-        header={header}
-        title="本次运行没有用例"
-        description="重新上传运行结果后再查看证据与 AI 发现。"
-      />
-    )
+    if (!run.casesLoaded && !casesByRun[run.id]) {
+      return <RunEmpty header={header} title="用例加载中…" description="正在拉取该批次的用例列表。" />
+    }
+    return <RunEmpty header={header} title="本次运行没有用例" description="重新上传运行结果后再查看证据与 AI 发现。" />
   }
   const activeRunCase = detail ?? runCase
   const testCase = data.cases.find((item) => item.nodeid === runCase.nodeid)
@@ -204,11 +195,8 @@ export function RunTrialView({
     (item) => item.status === 'pending',
   ).length
 
-  const visibleCases = onlyFailed
-    ? run.cases.filter(
-        (item) => item.status === 'failed' || item.status === 'error',
-      )
-    : run.cases
+  const cases = runCases ?? []
+  const visibleCases = onlyFailed ? cases.filter((item) => item.status === 'failed' || item.status === 'error') : cases
 
   const openTrial = () => {
     const casePending = data.findings.filter(
@@ -240,10 +228,11 @@ export function RunTrialView({
     const nextPending = data.findings.find(
       (item) => item.runId === runId && item.status === 'pending',
     )
+    const nextCases = nextRun.casesLoaded ? nextRun.cases : casesByRun[nextRun.id] ?? []
     const fallbackCase =
-      nextRun.cases.find(
+      nextCases.find(
         (item) => item.status === 'failed' || item.status === 'error',
-      ) ?? nextRun.cases[0]
+      ) ?? nextCases[0]
     const targetNodeid = nextPending?.nodeid ?? fallbackCase?.nodeid ?? ''
     navigate({
       runId,
@@ -279,12 +268,7 @@ export function RunTrialView({
         <aside className="pane pane-left">
           <div className="run-switcher">
             <span className="run-select-label">RUN BATCH</span>
-            <RunBatchPicker
-              runs={data.runs}
-              activeRunId={run.id}
-              pendingByRun={pendingByRun}
-              onSelect={selectRun}
-            />
+            <RunBatchPicker runs={data.runs} activeRunId={run.id} pendingByRun={pendingByRun} onSelect={selectRun} hasMore={hasMoreRuns} loadingMore={loadingMoreRuns} onLoadMore={onLoadMoreRuns} />
             <div className="run-meta-line">
               <span>
                 <Icon name="clock" size={12} />

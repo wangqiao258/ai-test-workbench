@@ -1,160 +1,52 @@
+import { changePassword, fetchSession, hasToken, login, logout } from './api/client'
 import {
-  BASE_URL,
-  changePassword,
-  fetchSession,
-  getToken,
-  hasToken,
-  login,
-  logout,
-} from './api/client'
-import {
-  createProject,
-  createProjectToken,
-  deleteProject,
-  deleteProjectSecret,
-  fetchAgentRules,
-  fetchTokenMeta,
-  listProjectSecrets,
-  listProjectTokens,
-  purgeProjectToken,
-  purgeRevokedProjectTokens,
-  resetAgentRules,
-  revokeProjectToken,
-  saveAgentRules,
-  updateProject,
-  upsertProjectSecret,
+  createProject, createProjectToken, deleteProject, deleteProjectSecret,
+  fetchAgentRules, fetchTokenMeta, listProjectSecrets, listProjectTokens,
+  purgeProjectToken, purgeRevokedProjectTokens, resetAgentRules,
+  revokeProjectToken, saveAgentRules, updateProject, upsertProjectSecret,
 } from './api/projects'
 import {
-  deleteOpenApiDoc,
-  deleteRequirement,
-  deleteSpec,
-  fetchSpecContent,
-  importOpenApiDoc,
-  saveSpecContent,
-  updateOpenApiDoc,
-  updateOperation,
-  updateRequirement,
-  upsertRequirement,
+  deleteOpenApiDoc, deleteRequirement, deleteSpec, fetchSpecContent,
+  importOpenApiDoc, saveSpecContent, updateOpenApiDoc, updateOperation,
+  updateRequirement, upsertRequirement,
 } from './api/assets'
 import {
-  createDefectTicket,
-  createFindingTicket,
-  fetchRunAnalysis,
-  fetchRunCaseDetail,
-  judgeFinding,
-  setCaseArchived,
-  updateDefectStatus,
+  createDefectTicket, createFindingTicket, fetchRunAnalysis, fetchRunCaseDetail,
+  judgeFinding, setCaseArchived, updateDefectStatus,
 } from './api/runs'
-import { bootstrap, refreshProject } from './api/workspace'
+import {
+  bootstrap, fetchDefectsPage, fetchFindingsPage, fetchRunCases, fetchRunsPage,
+  refreshProject,
+} from './api/workspace'
 
 /**
  * 数据出入口门面：只对接真实后端。
- * 具体实现按域拆分在 ./api 目录，本文件保持原有公开导出不变。
+ * 具体实现按域拆分在 ./api 目录，组件层统一通过 api.xxx 调用。
  */
-export { BASE_URL, getToken, hasToken, logout, login, fetchSession, changePassword }
+
 export type { Session } from './api/client'
-
-export {
-  createProject,
-  updateProject,
-  deleteProject,
-  fetchAgentRules,
-  saveAgentRules,
-  resetAgentRules,
-  listProjectTokens,
-  fetchTokenMeta,
-  createProjectToken,
-  revokeProjectToken,
-  purgeProjectToken,
-  purgeRevokedProjectTokens,
-  listProjectSecrets,
-  upsertProjectSecret,
-  deleteProjectSecret,
-}
 export type {
-  CreateProjectInput,
-  UpdateProjectInput,
-  TokenScopeMeta,
-  TokenPresetMeta,
-  TokenMeta,
-  CreateTokenInput,
-  UpsertSecretInput,
-  AgentRules,
+  CreateProjectInput, UpdateProjectInput, AgentRules, TokenMeta,
 } from './api/projects'
-
-export {
-  upsertRequirement,
-  updateRequirement,
-  deleteRequirement,
-  importOpenApiDoc,
-  updateOpenApiDoc,
-  deleteOpenApiDoc,
-  updateOperation,
-  fetchSpecContent,
-  saveSpecContent,
-  deleteSpec,
-}
 export type {
-  RequirementInput,
-  OpenApiImportInput,
-  OperationInput,
-  SpecContent,
-  SaveSpecInput,
-  SpecSaveResult,
+  RequirementInput, OpenApiImportInput, OperationInput, SpecContent,
 } from './api/assets'
-
-export {
-  createDefectTicket,
-  createFindingTicket,
-  fetchRunCaseDetail,
-  fetchRunAnalysis,
-  setCaseArchived,
-  judgeFinding,
-  updateDefectStatus,
-} from './api/runs'
-
-export { bootstrap, refreshProject }
 export type { ProjectBundle } from './api/workspace'
-export type { AiTicket } from './api/runs'
+export { PAGE_SIZE } from './api/workspace'
+export type { ListKind } from './api/workspace'
 
 export const api = {
-  bootstrap,
-  refreshProject,
-  fetchRunCaseDetail,
-  fetchRunAnalysis,
-  login,
-  fetchSession,
-  hasToken,
-  logout,
-  changePassword,
-  createProject,
-  updateProject,
-  deleteProject,
-  fetchAgentRules,
-  saveAgentRules,
-  resetAgentRules,
-  listProjectTokens,
-  fetchTokenMeta,
-  createProjectToken,
-  revokeProjectToken,
-  purgeProjectToken,
-  purgeRevokedProjectTokens,
-  listProjectSecrets,
-  upsertProjectSecret,
-  deleteProjectSecret,
-  upsertRequirement,
-  updateRequirement,
-  deleteRequirement,
-  importOpenApiDoc,
-  updateOpenApiDoc,
-  deleteOpenApiDoc,
-  updateOperation,
-  fetchSpecContent,
-  saveSpecContent,
-  deleteSpec,
-  setCaseArchived,
-  judgeFinding,
-  updateDefectStatus,
-  createFindingTicket,
-  createDefectTicket,
+  bootstrap, refreshProject, fetchRunCaseDetail, fetchRunAnalysis, fetchRunCases,
+  fetchRunsPage, fetchFindingsPage, fetchDefectsPage,
+  login, fetchSession, hasToken, logout, changePassword,
+  createProject, updateProject, deleteProject,
+  fetchAgentRules, saveAgentRules, resetAgentRules,
+  listProjectTokens, fetchTokenMeta, createProjectToken, revokeProjectToken,
+  purgeProjectToken, purgeRevokedProjectTokens,
+  listProjectSecrets, upsertProjectSecret, deleteProjectSecret,
+  upsertRequirement, updateRequirement, deleteRequirement,
+  importOpenApiDoc, updateOpenApiDoc, deleteOpenApiDoc, updateOperation,
+  fetchSpecContent, saveSpecContent, deleteSpec,
+  setCaseArchived, judgeFinding, updateDefectStatus,
+  createFindingTicket, createDefectTicket,
 }
