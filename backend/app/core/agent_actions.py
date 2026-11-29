@@ -48,7 +48,7 @@ ACTIONS: tuple[dict[str, Any], ...] = (
         "method": "GET",
         "path": "/ingest/v1/requirements/{requirement_id}/associations",
         "scope": SCOPE_ASSETS_READ,
-        "description": "查看已测接口、用例数和置信度，优先复用",
+        "description": "查看已测接口和用例数，优先复用",
     },
     {
         "step": "find_operations",

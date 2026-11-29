@@ -1,4 +1,4 @@
-"""已测关联：需求与接口的对应关系由真实测试请求积累，测得多置信度越高。"""
+"""已测关联：需求与接口的对应关系由真实测试请求积累，测得多关联越可靠。"""
 
 from collections import defaultdict
 from uuid import UUID
@@ -11,14 +11,6 @@ from app.db.models.case import CaseRequirementMarker, TestCase
 from app.schemas.query import RequirementAssociationsOut, RequirementOperationOut
 
 STATUS_RANK = {"error": 4, "failed": 3, "skipped": 2, "passed": 1}
-
-
-def _confidence(case_count: int) -> str:
-    if case_count >= 3:
-        return "high"
-    if case_count == 2:
-        return "medium"
-    return "low"
 
 
 def requirement_associations(
@@ -88,7 +80,6 @@ def requirement_associations(
                 case_count=case_count,
                 last_status=bucket["worst"],
                 last_run_at=bucket["last"],
-                confidence=_confidence(case_count),
             )
         )
     items.sort(key=lambda item: (-item.case_count, item.path, item.id))
