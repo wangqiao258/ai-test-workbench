@@ -2,7 +2,7 @@
 
 .empty-state {
   flex: 1;
-  min-height: 180px;
+  min-height: 180px; height: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;

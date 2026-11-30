@@ -794,12 +794,6 @@
   overflow: auto;
 }
 
-/* 空状态靠 flex:1 撑满，普通块级滚动容器会退化成 min-height，点阵只铺顶部一条 */
-.table-scroll:has(> .empty-state) {
-  display: flex;
-  flex-direction: column;
-}
-
 .data-table {
   width: 100%;
   border-collapse: separate;

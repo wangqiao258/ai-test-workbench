@@ -1599,13 +1599,6 @@
   padding: 6px;
 }
 
-/* 空状态需要撑满列表区，去掉内边距避免点阵四周留白 */
-.defect-list-scroll:has(> .empty-state) {
-  display: flex;
-  flex-direction: column;
-  padding: 0;
-}
-
 .defect-row {
   width: 100%;
   display: flex;
