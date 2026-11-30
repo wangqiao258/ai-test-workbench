@@ -39,7 +39,7 @@
   width: var(--rail-left);
   flex: 0 0 var(--rail-left);
   border-right: 1px solid var(--line);
-  background: var(--surface-2);
+  background: var(--surface);
 }
 
 .pane-center {
@@ -52,7 +52,7 @@
   width: var(--rail-trial);
   flex: 0 0 var(--rail-trial);
   border-left: 1px solid var(--line);
-  background: var(--surface-2);
+  background: var(--surface);
 }
 
 .run-switcher {
@@ -468,7 +468,7 @@
 }
 
 .case-row:hover {
-  background: var(--surface);
+  background: var(--surface-2);
 }
 
 .case-row.is-active {
@@ -1557,7 +1557,7 @@
   border: 0;
   border-right: 1px solid var(--line);
   border-radius: 0;
-  background: var(--surface-2);
+  background: var(--surface);
 }
 
 .list-pane-head {
@@ -1611,7 +1611,7 @@
 }
 
 .defect-row:hover {
-  background: var(--surface);
+  background: var(--surface-2);
 }
 
 .defect-row.is-active {
