@@ -47,14 +47,14 @@ def cmd_create_user(args: argparse.Namespace) -> None:
     password = args.password or getpass.getpass("密码：")
     if len(password) < 8:
         _fail("密码至少 8 位")
-    email = args.email.strip().lower()
+    username = args.username.strip().lower()
     with SessionLocal() as db:
-        if db.scalar(select(AppUser).where(AppUser.email == email)) is not None:
-            _fail(f"用户 {email} 已存在")
-        user = AppUser(email=email, display_name=args.name, password_hash=hash_password(password))
+        if db.scalar(select(AppUser).where(AppUser.username == username)) is not None:
+            _fail(f"用户 {username} 已存在")
+        user = AppUser(username=username, display_name=args.name, password_hash=hash_password(password))
         db.add(user)
         db.commit()
-        print(f"已创建用户 {user.email}，id={user.id}")
+        print(f"已创建用户 {user.username}，id={user.id}")
 
 
 def _parse_entries(raw_entries: list[str]) -> list[dict]:
@@ -88,10 +88,10 @@ def cmd_add_member(args: argparse.Namespace) -> None:
         project = _resolve_project(db, args.project)
         if project is None:
             _fail(f"项目 {args.project} 不存在")
-        email = args.email.strip().lower()
-        user = db.scalar(select(AppUser).where(AppUser.email == email))
+        username = args.username.strip().lower()
+        user = db.scalar(select(AppUser).where(AppUser.username == username))
         if user is None:
-            _fail(f"用户 {email} 不存在")
+            _fail(f"用户 {username} 不存在")
         member = db.get(ProjectMember, (project.id, user.id))
         if member is None:
             member = ProjectMember(project_id=project.id, user_id=user.id, role=args.role)
@@ -99,7 +99,7 @@ def cmd_add_member(args: argparse.Namespace) -> None:
         else:
             member.role = args.role
         db.commit()
-        print(f"已将 {email} 加入 {project.name}，角色 {args.role}")
+        print(f"已将 {username} 加入 {project.name}，角色 {args.role}")
 
 
 def cmd_create_token(args: argparse.Namespace) -> None:
@@ -193,7 +193,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("create-user", help="创建登录用户")
-    p.add_argument("--email", required=True)
+    p.add_argument("--username", required=True)
     p.add_argument("--name", required=True)
     p.add_argument("--password", help="不填则交互输入")
     p.set_defaults(func=cmd_create_user)
@@ -211,7 +211,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("add-member", help="把用户加入项目")
     p.add_argument("--project", required=True, help="项目 id 或名称")
-    p.add_argument("--email", required=True)
+    p.add_argument("--username", required=True)
     p.add_argument("--role", choices=ROLES, default="viewer")
     p.set_defaults(func=cmd_add_member)
 

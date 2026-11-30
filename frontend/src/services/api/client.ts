@@ -78,12 +78,12 @@ export async function download(path: string, filename: string): Promise<void> {
 }
 
 export async function login(
-  email: string,
+  username: string,
   password: string,
 ): Promise<Session> {
   const result = await fetchJson<LoginResponse>('/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ username, password }),
   })
   localStorage.setItem(TOKEN_KEY, result.accessToken)
   return { user: result.user }

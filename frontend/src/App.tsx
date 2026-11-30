@@ -240,11 +240,11 @@ export default function App() {
   }, [])
 
   const handleLogin = useCallback(
-    async (email: string, password: string) => {
+    async (username: string, password: string) => {
       setLoginLoading(true)
       setLoginError('')
       try {
-        const current = await api.login(email, password)
+        const current = await api.login(username, password)
         setSession(current)
         const result = await api.bootstrap()
         const nextNav = defaultNav(result, readStoredProject(), readStoredModule())
@@ -635,8 +635,8 @@ export default function App() {
         <div className="topbar-actions">
           {session && (
             <>
-              <span className="topbar-user" title={session.user.email}>
-                {session.user.displayName || session.user.email}
+              <span className="topbar-user" title={session.user.username}>
+                {session.user.displayName || session.user.username}
               </span>
               <button
                 type="button"
