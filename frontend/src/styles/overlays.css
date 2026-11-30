@@ -9,8 +9,8 @@
   justify-content: center;
   gap: 6px;
   padding: 28px;
-  background-image: radial-gradient(#dfe4ec 1px, transparent 1px);
-  background-size: 14px 14px;
+  background-image: radial-gradient(#d7dce6 1px, transparent 1px);
+  background-size: 16px 16px;
   background-position: 0 0;
   color: var(--ink-3);
   text-align: center;

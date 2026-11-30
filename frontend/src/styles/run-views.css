@@ -387,7 +387,7 @@
   padding: 7px 10px;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
-  background: var(--surface-2);
+  background: #f4f4ee;
 }
 
 .case-list-title {
@@ -973,7 +973,7 @@
   overflow-x: auto;
   border: 1px solid var(--line);
   border-radius: 2px;
-  background: var(--surface-2);
+  background: #f4f4ee;
   color: var(--ink-2);
   font-family: var(--mono);
   font-size: 13px;
@@ -1032,7 +1032,7 @@
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 2px;
-  background: var(--surface-2);
+  background: #f4f4ee;
 }
 
 .log-line {
