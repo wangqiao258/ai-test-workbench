@@ -41,7 +41,7 @@ ACTIONS: tuple[dict[str, Any], ...] = (
         "method": "GET",
         "path": "/ingest/v1/requirements/{requirement_id}",
         "scope": SCOPE_ASSETS_READ,
-        "description": "读取需求正文、已测接口与用例",
+        "description": "读取需求正文、已测接口与用例；生成前先复用已有用例，只补未覆盖场景",
     },
     {
         "step": "requirement_associations",

@@ -42,20 +42,25 @@ def _case_stats(db: Session, project_id: UUID) -> dict[str, dict]:
             CaseRequirementMarker.requirement_external_id,
             TestCase.last_status,
             TestCase.last_run_at,
+            TestCase.file, TestCase.name, TestCase.archived_at, TestCase.nodeid,
         )
         .join(TestCase, TestCase.id == CaseRequirementMarker.case_id)
         .where(CaseRequirementMarker.project_id == project_id)
     ).all()
     stats: dict[str, dict] = defaultdict(
-        lambda: {"count": 0, "worst": None, "last": None}
+        lambda: {"keys": set(), "worst": None, "last": None}
     )
-    for requirement_id, status, last_run_at in rows:
+    for requirement_id, status, last_run_at, file, name, archived_at, nodeid in rows:
+        if archived_at is not None:
+            continue
         bucket = stats[requirement_id]
-        bucket["count"] += 1
+        bucket["keys"].add(f"{file.replace(chr(92), '/').rsplit('/', 1)[-1]}::{name}" if name else nodeid)
         if status and STATUS_RANK.get(status, 0) > STATUS_RANK.get(bucket["worst"], 0):
             bucket["worst"] = status
         if last_run_at and (bucket["last"] is None or last_run_at > bucket["last"]):
             bucket["last"] = last_run_at
+    for bucket in stats.values():
+        bucket["count"] = len(bucket.pop("keys"))
     return stats
 
 
