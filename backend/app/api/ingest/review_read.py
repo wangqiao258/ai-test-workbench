@@ -162,7 +162,7 @@ def get_exchange(
     _ensure_case_ticket(context, run, nodeid)
     run_case = resolve_run_case(db, run, nodeid)
     exchange = load_exchange(db, run_case, index)
-    return exchange_detail(db, exchange, body_limit, redact_sensitive=True)
+    return exchange_detail(db, exchange, body_limit)
 
 
 @router.get("/runs/{run_ref}/cases/{nodeid:path}", response_model=RunCaseDetailOut)

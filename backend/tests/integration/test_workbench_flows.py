@@ -1,3 +1,4 @@
+import json
 import time
 from datetime import timedelta
 from urllib.parse import parse_qs, quote, urlparse
@@ -419,6 +420,41 @@ def test_artifact_size_limit(client: TestClient, seed, monkeypatch) -> None:
         files={"file": ("x.bin", b"x" * 11, "application/octet-stream")},
     )
     assert response.status_code == 413, response.text
+
+
+def test_har_with_masked_headers_is_rejected(client: TestClient, seed) -> None:
+    nodeid = "tests/test_masked_har.py::test_mask"
+    response = upload_run(client, seed, "RUN-HAR-MASK", [case(nodeid)])
+    assert response.status_code == 200, response.text
+    run_id = response.json()["run_id"]
+    har = {
+        "log": {
+            "version": "1.2",
+            "entries": [
+                {
+                    "request": {
+                        "method": "GET",
+                        "url": "https://example.com/api/orders",
+                        "headers": [
+                            {"name": "Authorization", "value": "Bearer ***"}
+                        ],
+                    },
+                    "response": {"status": 200},
+                }
+            ],
+        }
+    }
+
+    response = client.post(
+        f"/ingest/v1/runs/{run_id}/artifacts",
+        headers={**token_header(seed), "Idempotency-Key": "masked-har"},
+        data={"kind": "har", "nodeid": nodeid},
+        files={
+            "file": ("masked.har", json.dumps(har).encode(), "application/json")
+        },
+    )
+    assert response.status_code == 422, response.text
+    assert response.json()["error"]["code"] == "invalid_har"
 
 
 def test_project_files_move_to_trash_then_purge(
