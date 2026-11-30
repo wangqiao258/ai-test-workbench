@@ -45,7 +45,7 @@
 .pane-center {
   flex: 1;
   min-width: 0;
-  background: var(--bg);
+  background: var(--surface);
 }
 
 .pane-right {
@@ -1557,7 +1557,7 @@
   border: 0;
   border-right: 1px solid var(--line);
   border-radius: 0;
-  background: var(--surface);
+  background: var(--surface-2);
 }
 
 .list-pane-head {
@@ -1611,7 +1611,7 @@
 }
 
 .defect-row:hover {
-  background: var(--surface-2);
+  background: var(--surface);
 }
 
 .defect-row.is-active {
