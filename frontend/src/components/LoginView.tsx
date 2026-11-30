@@ -3,17 +3,17 @@ import { useState, type FormEvent } from 'react'
 interface Props {
   loading: boolean
   error?: string
-  onSubmit: (email: string, password: string) => Promise<void>
+  onSubmit: (username: string, password: string) => Promise<void>
 }
 
 export function LoginView({ loading, error, onSubmit }: Props) {
-  const [email, setEmail] = useState('tester@local')
+  const [username, setUsername] = useState('tester')
   const [password, setPassword] = useState('')
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (loading || !email.trim() || !password) return
-    void onSubmit(email.trim(), password)
+    if (loading || !username.trim() || !password) return
+    void onSubmit(username.trim(), password)
   }
 
   return (
@@ -27,13 +27,13 @@ export function LoginView({ loading, error, onSubmit }: Props) {
         </div>
 
         <label className="login-field">
-          <span>邮箱</span>
+          <span>账号</span>
           <input
-            type="email"
-            value={email}
+            type="text"
+            value={username}
             autoComplete="username"
-            placeholder="tester@local"
-            onChange={(event) => setEmail(event.target.value)}
+            placeholder="tester"
+            onChange={(event) => setUsername(event.target.value)}
           />
         </label>
 
@@ -53,7 +53,7 @@ export function LoginView({ loading, error, onSubmit }: Props) {
         <button
           type="submit"
           className="btn btn-primary btn-block"
-          disabled={loading || !email.trim() || !password}
+          disabled={loading || !username.trim() || !password}
         >
           {loading ? '登录中…' : '登录'}
         </button>

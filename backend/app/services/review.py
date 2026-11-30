@@ -31,8 +31,8 @@ VERDICT_STATUS = {
 }
 
 
-def actor_name(display_name: str | None, email: str | None) -> str:
-    return display_name or email or "系统"
+def actor_name(display_name: str | None, username: str | None) -> str:
+    return display_name or username or "系统"
 
 
 def load_finding(db: Session, project_id: uuid.UUID, finding_id: str) -> Finding:

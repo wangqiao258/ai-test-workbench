@@ -13,7 +13,7 @@ import type {
 
 export interface BackendUser {
   id: string
-  email: string
+  username: string
   displayName: string
 }
 

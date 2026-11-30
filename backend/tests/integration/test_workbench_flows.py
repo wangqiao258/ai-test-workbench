@@ -110,6 +110,15 @@ def upload_run(
     )
 
 
+def test_login_uses_username(client: TestClient, seed) -> None:
+    response = client.post(
+        "/api/v1/auth/login",
+        json={"username": "admin", "password": "AdminPass123"},
+    )
+    assert response.status_code == 200
+    assert response.json()["user"]["username"] == "admin"
+
+
 def test_secrets_are_admin_only(client: TestClient, seed) -> None:
     url = f"/api/v1/projects/{seed.project_id}/secrets/SUT_TOKEN"
     assert (

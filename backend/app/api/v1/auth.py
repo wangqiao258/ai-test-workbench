@@ -15,10 +15,10 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 @router.post("/login", response_model=LoginOut)
 def login(payload: LoginIn, db: Session = Depends(get_db)) -> LoginOut:
-    email = payload.email.strip().lower()
-    user = db.scalar(select(AppUser).where(AppUser.email == email))
+    username = payload.username.strip().lower()
+    user = db.scalar(select(AppUser).where(AppUser.username == username))
     if user is None or not verify_password(payload.password, user.password_hash):
-        raise ApiError(401, "invalid_credentials", "邮箱或密码不正确")
+        raise ApiError(401, "invalid_credentials", "账号或密码不正确")
     if user.status != "active":
         raise ApiError(403, "user_disabled", "账号已停用")
     return LoginOut(

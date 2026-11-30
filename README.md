@@ -20,9 +20,9 @@ uvicorn app.main:app --reload --port 8000
 初始化账号与项目：
 
 ```bash
-python -m scripts.manage create-user --email you@example.com --name 你的名字
+python -m scripts.manage create-user --username tester --name 你的名字
 python -m scripts.manage create-project --name 商城接口 --entry 商城前端=http://127.0.0.1:8080
-python -m scripts.manage add-member --project 商城接口 --email you@example.com --role admin
+python -m scripts.manage add-member --project 商城接口 --username tester --role admin
 ```
 
 ### 前端

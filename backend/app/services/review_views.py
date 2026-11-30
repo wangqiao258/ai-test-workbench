@@ -50,7 +50,7 @@ def finding_detail(
         defect_number=defect.number if defect is not None else None,
     )
     rows = db.execute(
-        select(Judgment, AppUser.display_name, AppUser.email)
+        select(Judgment, AppUser.display_name, AppUser.username)
         .outerjoin(AppUser, AppUser.id == Judgment.actor_user_id)
         .where(Judgment.finding_id == finding.id)
         .order_by(Judgment.created_at)
@@ -61,7 +61,7 @@ def finding_detail(
             JudgmentOut(
                 verdict=judgment.verdict,
                 note=judgment.note,
-                actor=actor_name(display_name, email),
+                actor=actor_name(display_name, username),
                 defect_id=(
                     defect.number
                     if judgment.defect_id is not None and defect is not None
@@ -69,7 +69,7 @@ def finding_detail(
                 ),
                 created_at=judgment.created_at,
             )
-            for judgment, display_name, email in rows
+            for judgment, display_name, username in rows
         ],
     )
 
@@ -95,7 +95,7 @@ def defect_out(db: Session, defect: Defect) -> DefectOut:
 def defect_detail(db: Session, defect: Defect) -> DefectDetailOut:
     base = defect_out(db, defect)
     rows = db.execute(
-        select(DefectEvent, AppUser.display_name, AppUser.email)
+        select(DefectEvent, AppUser.display_name, AppUser.username)
         .outerjoin(AppUser, AppUser.id == DefectEvent.actor_user_id)
         .where(DefectEvent.defect_id == defect.id)
         .order_by(DefectEvent.created_at)
@@ -107,10 +107,10 @@ def defect_detail(db: Session, defect: Defect) -> DefectDetailOut:
                 from_status=event.from_status,
                 to_status=event.to_status,
                 note=event.note,
-                actor=actor_name(display_name, email),
+                actor=actor_name(display_name, username),
                 created_at=event.created_at,
             )
-            for event, display_name, email in rows
+            for event, display_name, username in rows
         ],
     )
 

@@ -7,7 +7,7 @@ from app.schemas.project import ProjectOut
 
 
 class LoginIn(ApiModel):
-    email: str
+    username: str
     password: str
 
 
@@ -18,7 +18,7 @@ class ChangePasswordIn(ApiModel):
 
 class UserOut(ApiModel):
     id: UUID
-    email: str
+    username: str
     display_name: str
 
 

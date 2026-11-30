@@ -72,17 +72,17 @@ def seed() -> Seed:
         db.flush()
 
         admin = AppUser(
-            email="admin@integration.local",
+            username="admin",
             display_name="Admin",
             password_hash=hash_password("AdminPass123"),
         )
         viewer = AppUser(
-            email="viewer@integration.local",
+            username="viewer",
             display_name="Viewer",
             password_hash=hash_password("ViewerPass123"),
         )
         reviewer = AppUser(
-            email="reviewer@integration.local",
+            username="reviewer",
             display_name="Reviewer",
             password_hash=hash_password("ReviewerPass123"),
         )
