@@ -12,6 +12,7 @@ from app.db.models.run import RunCase
 from app.db.session import get_db
 from app.schemas.ingest import ArtifactOut
 from app.services.artifacts import process_har_job, store_artifact
+from app.services.har import parse_har
 from app.services.idempotency import begin_idempotent, digest_bytes, finish_idempotent
 from app.services.runs import resolve_run
 from app.services.storage import get_storage
@@ -69,6 +70,11 @@ async def upload_artifact(
             "missing_nodeid",
             "上传 HAR 必须提供 nodeid，用于把交换记录挂到具体用例",
         )
+    if kind == "har":
+        try:
+            parse_har(data)
+        except ValueError as exc:
+            raise ApiError(422, "invalid_har", str(exc)) from exc
 
     filename = file.filename or f"{kind}-upload"
     artifact = store_artifact(

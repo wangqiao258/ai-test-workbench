@@ -13,6 +13,22 @@ from urllib.parse import urlparse
 
 from app.schemas.ingest import ExchangeIn, HeaderItem, HttpPayload
 
+_SENSITIVE_HEADERS = {"authorization", "cookie", "set-cookie", "x-api-key", "x-project-token"}
+_MASKED_MARKERS = ("***", "redacted", "<redacted>", "[redacted]")
+
+
+def _assert_raw_sensitive_headers(exchanges: list[ExchangeIn]) -> None:
+    for exchange in exchanges:
+        for header in exchange.request.headers + exchange.response.headers:
+            value = header.value.strip()
+            if header.name.lower() in _SENSITIVE_HEADERS and (
+                not value or any(marker in value.lower() for marker in _MASKED_MARKERS)
+            ):
+                raise ValueError(
+                    f"HAR 第 {exchange.index + 1} 条请求的 {header.name} "
+                    "已被脱敏或为空，请重新上传原始 HAR"
+                )
+
 
 def parse_har(data: bytes) -> list[ExchangeIn]:
     try:
@@ -32,6 +48,7 @@ def parse_har(data: bytes) -> list[ExchangeIn]:
         exchanges.append(_to_exchange(entry, index=len(exchanges)))
     if not exchanges:
         raise ValueError("HAR 中没有可用的接口请求：需要包含 http(s) 的 XHR/Fetch 记录")
+    _assert_raw_sensitive_headers(exchanges)
     return exchanges
 
 

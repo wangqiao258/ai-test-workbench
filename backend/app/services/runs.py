@@ -21,14 +21,6 @@ from app.schemas.query import (
 )
 from app.services.storage import get_storage
 
-SENSITIVE_HEADERS = {
-    "authorization",
-    "cookie",
-    "set-cookie",
-    "x-api-key",
-    "x-project-token",
-}
-
 
 def run_out(run: Run) -> RunOut:
     return RunOut(
@@ -63,17 +55,6 @@ def truncate_text(text: str | None, limit: int) -> str | None:
     if text is None or limit <= 0 or len(text) <= limit:
         return text
     return f"{text[:limit]}\n…（已截断，原文 {len(text)} 字符）"
-
-
-def redact_sensitive_headers(headers: list[dict] | None) -> list[dict]:
-    items: list[dict] = []
-    for header in headers or []:
-        name = str(header.get("name") or "")
-        value = str(header.get("value") or "")
-        if name.lower() in SENSITIVE_HEADERS:
-            value = "***"
-        items.append({"name": name, "value": value})
-    return items
 
 
 def artifact_body(db: Session, artifact_id: uuid.UUID | None) -> str | None:
@@ -213,8 +194,6 @@ def exchange_detail(
     db: Session,
     exchange: Exchange,
     body_limit: int = 0,
-    *,
-    redact_sensitive: bool = False,
 ) -> ExchangeDetailOut:
     request_body = exchange.request_body
     if request_body is None:
@@ -229,21 +208,13 @@ def exchange_detail(
         status=exchange.status_code,
         elapsed_ms=exchange.elapsed_ms,
         request=ExchangeRequestOut(
-            headers=(
-                redact_sensitive_headers(exchange.request_headers)
-                if redact_sensitive
-                else exchange.request_headers
-            ),
+            headers=exchange.request_headers,
             body=truncate_text(request_body, body_limit),
             body_artifact_id=exchange.request_body_artifact_id,
         ),
         response=ExchangeResponseOut(
             status=exchange.status_code,
-            headers=(
-                redact_sensitive_headers(exchange.response_headers)
-                if redact_sensitive
-                else exchange.response_headers
-            ),
+            headers=exchange.response_headers,
             body=truncate_text(response_body, body_limit),
             body_artifact_id=exchange.response_body_artifact_id,
         ),

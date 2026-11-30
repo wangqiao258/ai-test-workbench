@@ -109,7 +109,7 @@ def _case_har(
         .order_by(Exchange.exchange_index)
     ).all()
     return [
-        exchange_detail(db, item, body_limit, redact_sensitive=True)
+        exchange_detail(db, item, body_limit)
         for item in exchanges
     ]
 
@@ -173,7 +173,7 @@ def _case_context(
     har = _case_har(db, run_case, body_limit)
     picked = pick_exchange(db, run_case, exchange_index)
     exchange = (
-        exchange_detail(db, picked, body_limit, redact_sensitive=True)
+        exchange_detail(db, picked, body_limit)
         if picked is not None
         else None
     )

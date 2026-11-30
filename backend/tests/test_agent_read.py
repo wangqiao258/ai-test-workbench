@@ -11,9 +11,10 @@ from app.core.security import (
     decode_ai_ticket,
 )
 from app.db.models.asset import Operation
+from app.db.models.run import Exchange
 from app.main import app
 from app.services.review import match_operation_id
-from app.services.runs import redact_sensitive_headers, truncate_text
+from app.services.runs import exchange_detail, truncate_text
 
 
 def test_agent_review_paths_are_read_only_and_token_protected() -> None:
@@ -33,16 +34,21 @@ def test_agent_review_paths_are_read_only_and_token_protected() -> None:
         assert spec["paths"][path]["get"].get("security") == [{"ProjectToken": []}]
 
 
-def test_agent_body_truncation_and_header_redaction() -> None:
+def test_agent_body_truncation_and_raw_headers() -> None:
     assert truncate_text("abcdef", 3) == "abc\n…（已截断，原文 6 字符）"
-    headers = redact_sensitive_headers(
-        [
-            {"name": "Authorization", "value": "Bearer secret"},
-            {"name": "Accept", "value": "application/json"},
-        ]
+    exchange = Exchange(
+        exchange_index=0,
+        method="GET",
+        url="https://example.com/api",
+        status_code=200,
+        elapsed_ms=1,
+        request_headers=[{"name": "Authorization", "value": "Bearer secret"}],
+        response_headers=[],
+        request_body="",
+        response_body="",
     )
-    assert headers[0] == {"name": "Authorization", "value": "***"}
-    assert headers[1] == {"name": "Accept", "value": "application/json"}
+    detail = exchange_detail(None, exchange, 100)
+    assert detail.request.headers == [{"name": "Authorization", "value": "Bearer secret"}]
 
 
 def test_match_operation_id_uses_method_and_path() -> None:
