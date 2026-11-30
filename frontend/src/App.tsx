@@ -288,7 +288,7 @@ export default function App() {
     })
   }, [])
 
-  const refreshProjectData = useCallback(async (projectId: string) => {
+  const refreshProjectData = useCallback(async (projectId: string, key: string) => {
     const seq = refreshSeq.current + 1
     refreshSeq.current = seq
     try {
@@ -300,8 +300,9 @@ export default function App() {
         delete next[projectId]
         return next
       })
+      lastRefreshKey.current = key
     } catch {
-      // 后台刷新失败时保留现有数据，不打断当前页面。
+      if (refreshSeq.current === seq) lastRefreshKey.current = ''
     }
   }, [])
 
@@ -309,11 +310,7 @@ export default function App() {
     if (!nav.projectId) return
     const key = `${nav.projectId}:${nav.module}`
     if (lastRefreshKey.current === key) return
-    const timer = window.setTimeout(() => {
-      lastRefreshKey.current = key
-      void refreshProjectData(nav.projectId)
-    }, 250)
-    return () => window.clearTimeout(timer)
+    void refreshProjectData(nav.projectId, key)
   }, [nav.module, nav.projectId, refreshProjectData])
 
   // 刷新非首屏项目后补选当前 finding，避免运行证据页没有默认重点。
