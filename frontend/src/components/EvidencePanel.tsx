@@ -1,23 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type {
-  AppData,
-  Exchange,
-  Navigate,
-  NavState,
-  RunCase,
-  TestCase,
-  ToastTone,
-} from '../types'
+import type { AppData, Exchange, Navigate, NavState, RunCase, TestCase, ToastTone } from '../types'
 import { formatDuration, logLevel, severityLabel } from '../utils/format'
-import {
-  CopyButton,
-  EmptyState,
-  Icon,
-  MethodTag,
-  RunStatusBadge,
-  SeverityBadge,
-  TicketCopyButton,
-} from './ui'
+import { CopyButton, EmptyState, Icon, MethodTag, RunStatusBadge, SeverityBadge, TicketCopyButton } from './ui'
 import { api } from '../services/api'
 import { download } from '../services/api/client'
 
@@ -56,9 +40,7 @@ function rawRequest(exchange: Exchange): string {
   return [
     `${exchange.method} ${target} HTTP/1.1`,
     ...(host ? [`Host: ${host}`] : []),
-    ...exchange.request.headers.map(
-      (header) => `${header.name}: ${header.value}`,
-    ),
+    ...exchange.request.headers.map((header) => `${header.name}: ${header.value}`),
     '',
     exchange.request.body,
   ].join('\n')
@@ -67,9 +49,7 @@ function rawRequest(exchange: Exchange): string {
 function rawResponse(exchange: Exchange): string {
   return [
     `HTTP/1.1 ${exchange.status}`,
-    ...exchange.response.headers.map(
-      (header) => `${header.name}: ${header.value}`,
-    ),
+    ...exchange.response.headers.map((header) => `${header.name}: ${header.value}`),
     '',
     exchange.response.body,
   ].join('\n')
@@ -94,9 +74,7 @@ export function EvidencePanel({
   onOpenTrial,
   onToast,
 }: Props) {
-  const exchange =
-    runCase.exchanges.find((item) => item.index === nav.exchangeIndex) ??
-    runCase.exchanges[0]
+  const exchange = runCase.exchanges.find((item) => item.index === nav.exchangeIndex) ?? runCase.exchanges[0]
   const exchangeTotal = runCase.exchanges.length || runCase.exchangeCount
 
   const [focusFlash, setFocusFlash] = useState(false)
@@ -105,19 +83,18 @@ export function EvidencePanel({
   const lastFocusRef = useRef('')
 
   const activeFinding = nav.findingId
-    ? data.findings.find(
-        (item) =>
-          item.id === nav.findingId &&
-          item.runId === runId &&
-          item.nodeid === runCase.nodeid,
-      )
+    ? data.findings.find((item) => item.id === nav.findingId && item.runId === runId && item.nodeid === runCase.nodeid)
     : undefined
   const findingExchangeIndex = activeFinding?.exchangeIndex
 
   const evidenceSteps = useMemo(() => {
     const map = new Map<number, number>()
     if (!activeFinding) return map
-    const indexes = activeFinding.evidence?.length ? activeFinding.evidence : typeof activeFinding.exchangeIndex === 'number' ? [activeFinding.exchangeIndex] : []
+    const indexes = activeFinding.evidence?.length
+      ? activeFinding.evidence
+      : typeof activeFinding.exchangeIndex === 'number'
+        ? [activeFinding.exchangeIndex]
+        : []
     indexes.forEach((index, position) => map.set(index, position + 1))
     return map
   }, [activeFinding])
@@ -130,17 +107,22 @@ export function EvidencePanel({
       return
     }
     const key = `${nav.findingId}::${nav.exchangeIndex}::${runCase.nodeid}`
-    if (lastFocusRef.current === key) return; lastFocusRef.current = key
-    detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); setFocusFlash(true)
+    if (lastFocusRef.current === key) return
+    lastFocusRef.current = key
+    detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    setFocusFlash(true)
     const timer = window.setTimeout(() => setFocusFlash(false), 1500)
     return () => window.clearTimeout(timer)
   }, [exchange, loading, nav.exchangeIndex, nav.findingId, runCase.nodeid])
 
-  const requestRaw = exchange ? rawRequest(exchange) : ''; const responseRaw = exchange ? rawResponse(exchange) : ''
+  const requestRaw = exchange ? rawRequest(exchange) : ''
+  const responseRaw = exchange ? rawResponse(exchange) : ''
   const findingRef = activeFinding?.id ?? nav.findingId
 
   const requirement = data.requirements.find((item) => testCase?.requirementIds.includes(item.id))
-  const operation = data.openapi.flatMap((item) => item.operations).find((item) => testCase?.operationIds.includes(item.id))
+  const operation = data.openapi
+    .flatMap((item) => item.operations)
+    .find((item) => testCase?.operationIds.includes(item.id))
 
   return (
     <section className="pane pane-center">
@@ -154,48 +136,29 @@ export function EvidencePanel({
               <Icon name="chevronRight" size={11} />
               <span className="crumb-finding" title={activeFinding?.title}>
                 <span className="mono-id">{findingRef}</span>
-                {activeFinding
-                  ? ` · ${severityLabel[activeFinding.suggestedSeverity]} · ${
-                      activeFinding.title
-                    }`
-                  : ''}
+                {activeFinding ? ` · ${severityLabel[activeFinding.suggestedSeverity]} · ${activeFinding.title}` : ''}
               </span>
             </>
           )}
         </div>
         <div className="evidence-title-row">
           <RunStatusBadge status={runCase.status} />
-          <h2 className="evidence-title">
-            {testCase?.name ?? runCase.nodeid.split('::')[1]}
-          </h2>
+          <h2 className="evidence-title">{testCase?.name ?? runCase.nodeid.split('::')[1]}</h2>
           <span className="time-chip">{formatDuration(runCase.durationMs)}</span>
           <div className="toolbar-spacer" />
           {findingRef && (
             <TicketCopyButton
               build={async () => {
-                const ticket = await api.createFindingTicket(
-                  nav.projectId,
-                  findingRef,
-                )
-                const expires = new Date(ticket.expiresAt).toLocaleTimeString(
-                  'zh-CN',
-                  { hour12: false },
-                )
+                const ticket = await api.createFindingTicket(nav.projectId, findingRef)
+                const expires = new Date(ticket.expiresAt).toLocaleTimeString('zh-CN', { hour12: false })
                 return [
                   `请分析工作台发现 ${findingRef}：`,
                   `curl -s '${window.location.origin}${ticket.url}'`,
                   `# 票据有效至 ${expires}`,
                 ].join('\n')
               }}
-              onCopied={() =>
-                onToast(`已复制 ${findingRef} 查询指令`, 'success')
-              }
-              onError={(error) =>
-                onToast(
-                  error instanceof Error ? error.message : '票据生成失败',
-                  'danger',
-                )
-              }
+              onCopied={() => onToast(`已复制 ${findingRef} 查询指令`, 'success')}
+              onError={(error) => onToast(error instanceof Error ? error.message : '票据生成失败', 'danger')}
             />
           )}
           <button
@@ -204,18 +167,14 @@ export function EvidencePanel({
             onClick={() =>
               void download(
                 `/projects/${nav.projectId}/runs/${runId}/cases/${runCase.nodeid}/har`,
-                'evidence.har',
+                'evidence.har'
               ).catch(() => onToast('下载 HAR 失败', 'danger'))
             }
           >
             <Icon name="file" size={14} />
             原始 HAR
           </button>
-          <button
-            type="button"
-            className="btn btn-soft trial-trigger"
-            onClick={onOpenTrial}
-          >
+          <button type="button" className="btn btn-soft trial-trigger" onClick={onOpenTrial}>
             <Icon name="spark" size={14} />
             AI 评审
             {pendingCount > 0 && <span className="btn-badge">{pendingCount}</span>}
@@ -309,26 +268,18 @@ export function EvidencePanel({
                   >
                     <span className="exchange-index">#{item.index + 1}</span>
                     <MethodTag method={item.method} />
-                    <span className="exchange-path">
-                      {shortUrl(item.url)}
-                    </span>
+                    <span className="exchange-path">{shortUrl(item.url)}</span>
                     {step && activeFinding && (
                       <span
-                        className={`exchange-ai ${
-                          activeFinding.status === 'pending' ? 'is-pending' : ''
-                        }`}
+                        className={`exchange-ai ${activeFinding.status === 'pending' ? 'is-pending' : ''}`}
                         title={`证据步骤 ${step}：${activeFinding.title}`}
                       >
                         <Icon name="spark" size={11} />
                         {step === 1 ? '关键' : step === (activeFinding.evidence?.length ?? 0) ? '验证' : step}
                       </span>
                     )}
-                    <span className={`http-status ${statusClass(item.status)}`}>
-                      {item.status}
-                    </span>
-                    <span className="exchange-time">
-                      {formatDuration(item.elapsedMs)}
-                    </span>
+                    <span className={`http-status ${statusClass(item.status)}`}>{item.status}</span>
+                    <span className="exchange-time">{formatDuration(item.elapsedMs)}</span>
                     {item.error && (
                       <span className="exchange-error">
                         <Icon name="alert" size={12} />
@@ -347,18 +298,13 @@ export function EvidencePanel({
           )}
         </section>
 
-        <section
-          className={`panel ${focusFlash ? 'is-focus' : ''}`}
-          ref={detailRef}
-        >
+        <section className={`panel ${focusFlash ? 'is-focus' : ''}`} ref={detailRef}>
           <div className="panel-head">
             <h3>
               交换详情
               <span className="count-pill">{exchangeTotal}</span>
             </h3>
-            {exchange && (
-              <span className="panel-hint">第 {exchange.index + 1} 次交换</span>
-            )}
+            {exchange && <span className="panel-hint">第 {exchange.index + 1} 次交换</span>}
           </div>
 
           {activeFinding && (
@@ -367,10 +313,7 @@ export function EvidencePanel({
                 <Icon name="spark" size={12} />
                 当前发现
               </span>
-              <span
-                className="evidence-finding-title"
-                title={activeFinding.title}
-              >
+              <span className="evidence-finding-title" title={activeFinding.title}>
                 {activeFinding.title}
               </span>
               <span className="evidence-finding-meta">
@@ -378,18 +321,15 @@ export function EvidencePanel({
                 {!!activeFinding.evidence?.length && activeFinding.evidence.length > 1 && (
                   <span className="panel-hint">最小验证链 {activeFinding.evidence.length} 步</span>
                 )}
-                {typeof findingExchangeIndex === 'number' &&
-                  findingExchangeIndex !== exchange?.index && (
-                    <button
-                      type="button"
-                      className="inline-link"
-                      onClick={() =>
-                        navigate({ exchangeIndex: findingExchangeIndex })
-                      }
-                    >
-                      定位第 {findingExchangeIndex + 1} 次交换
-                    </button>
-                  )}
+                {typeof findingExchangeIndex === 'number' && findingExchangeIndex !== exchange?.index && (
+                  <button
+                    type="button"
+                    className="inline-link"
+                    onClick={() => navigate({ exchangeIndex: findingExchangeIndex })}
+                  >
+                    定位第 {findingExchangeIndex + 1} 次交换
+                  </button>
+                )}
               </span>
             </div>
           )}
@@ -431,13 +371,8 @@ export function EvidencePanel({
                 {runCase.logs.length ? (
                   <div className="log-view">
                     {runCase.logs.map((line, index) => (
-                      <div
-                        className={`log-line log-${logLevel(line)}`}
-                        key={index}
-                      >
-                        <span className="log-no">
-                          {String(index + 1).padStart(2, '0')}
-                        </span>
+                      <div className={`log-line log-${logLevel(line)}`} key={index}>
+                        <span className="log-no">{String(index + 1).padStart(2, '0')}</span>
                         <code>{line}</code>
                       </div>
                     ))}

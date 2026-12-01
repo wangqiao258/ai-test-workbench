@@ -13,7 +13,6 @@ from app.core.time import utcnow
 from app.db.models.asset import CaseOperationMarker
 from app.db.models.case import CaseRequirementMarker, TestCase
 from app.schemas.query import CaseArchiveOut, CaseListOut, CaseOut
-from app.services.projects import record_audit
 from app.services.specs import relative_spec_path
 
 RunStatus = Literal["passed", "failed", "skipped", "error"]
@@ -96,6 +95,7 @@ def cases_page(
         items=[
             CaseOut(
                 nodeid=case.nodeid,
+                fingerprint=case.fingerprint or "",
                 name=case.name,
                 file=case.file,
                 spec_path=(
@@ -126,7 +126,6 @@ def set_case_archived(
     project_id: UUID,
     nodeid: str,
     archived: bool,
-    actor_user_id: UUID,
 ) -> CaseArchiveOut:
     test_case = db.scalar(
         select(TestCase).where(
@@ -136,13 +135,4 @@ def set_case_archived(
     if test_case is None:
         raise ApiError(404, "case_not_found", "用例不存在")
     test_case.archived_at = utcnow() if archived else None
-    record_audit(
-        db,
-        project_id,
-        actor_user_id,
-        "case",
-        test_case.nodeid,
-        "archive" if archived else "restore",
-        after={"archived": archived},
-    )
     return CaseArchiveOut(nodeid=test_case.nodeid, archived=archived)

@@ -333,22 +333,6 @@ export function EmptyState({
   )
 }
 
-export function SkeletonRows({ rows = 4 }: { rows?: number }) {
-  return (
-    <div className="skeleton-list" aria-hidden="true">
-      {Array.from({ length: rows }).map((_, index) => (
-        <div className="skeleton-row" key={index}>
-          <span className="skeleton skeleton-dot" />
-          <div>
-            <span className="skeleton skeleton-line" style={{ width: `${58 + index * 7}%` }} />
-            <span className="skeleton skeleton-line skeleton-line-sm" style={{ width: `${36 + index * 4}%` }} />
-          </div>
-        </div>
-      ))}
-    </div>
-  )
-}
-
 export function Toast({
   text,
   tone,

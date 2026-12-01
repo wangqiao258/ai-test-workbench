@@ -42,9 +42,7 @@ function buildCards(secrets: ProjectSecret[]): SecretCard[] {
   const cards = new Map<string, SecretCard>()
   for (const secret of secrets) {
     const matched = GROUP_SUFFIXES.find(
-      (item) =>
-        secret.key.endsWith(item.suffix) &&
-        secret.key.length > item.suffix.length,
+      (item) => secret.key.endsWith(item.suffix) && secret.key.length > item.suffix.length
     )
     const id = matched ? secret.key.slice(0, -matched.suffix.length) : secret.key
     const label = matched ? matched.label : '值'
@@ -167,7 +165,7 @@ export function ProjectSecretsSection({ projectId, canEdit }: Props) {
           await api.upsertProjectSecret(projectId, row.key, {
             value: row.value,
             description,
-          }),
+          })
         )
       }
       setSecrets((prev) => {
@@ -231,8 +229,8 @@ export function ProjectSecretsSection({ projectId, canEdit }: Props) {
         <div>
           <h4>测试凭据</h4>
           <p>
-            被测系统的账号、密码或 Token。按凭据卡片录入，值加密保存，
-            卡片内直接显示并可复制；AI 可在运行时读取并注入环境变量。
+            被测系统的账号、密码或 Token。按凭据卡片录入，值加密保存， 卡片内直接显示并可复制；AI
+            可在运行时读取并注入环境变量。
           </p>
         </div>
         <span className="token-count">{cards.length} 项</span>
@@ -242,10 +240,7 @@ export function ProjectSecretsSection({ projectId, canEdit }: Props) {
         <div className="form-grid">
           <label className="form-field">
             <span>类型</span>
-            <select
-              value={kind}
-              onChange={(event) => setKind(event.target.value as SecretKind)}
-            >
+            <select value={kind} onChange={(event) => setKind(event.target.value as SecretKind)}>
               {KIND_OPTIONS.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.label}
@@ -334,12 +329,7 @@ export function ProjectSecretsSection({ projectId, canEdit }: Props) {
       )}
       {canEdit && (
         <div className="token-create">
-          <button
-            type="button"
-            className="btn btn-primary btn-xs"
-            onClick={() => void save()}
-            disabled={saving}
-          >
+          <button type="button" className="btn btn-primary btn-xs" onClick={() => void save()} disabled={saving}>
             <Icon name="check" size={13} />
             {saving ? '保存中…' : '保存凭据'}
           </button>
@@ -378,16 +368,12 @@ export function ProjectSecretsSection({ projectId, canEdit }: Props) {
                   <div className="token-meta">
                     <span className="token-title">
                       <strong>{card.id}</strong>
-                      {card.description && (
-                        <span className="token-scopes">{card.description}</span>
-                      )}
+                      {card.description && <span className="token-scopes">{card.description}</span>}
                       {expired && <span className="warn-chip">已过期</span>}
                     </span>
                     <span className="token-dates">
                       更新 {formatDateTime(updatedAt ?? '')}
-                      {lastUsed
-                        ? ` · 最近读取 ${formatDateTime(lastUsed)}`
-                        : ' · 尚未读取'}
+                      {lastUsed ? ` · 最近读取 ${formatDateTime(lastUsed)}` : ' · 尚未读取'}
                     </span>
                   </div>
                   {canEdit && (
@@ -414,14 +400,9 @@ export function ProjectSecretsSection({ projectId, canEdit }: Props) {
                           <button
                             type="button"
                             className="btn btn-ghost btn-xs"
-                            onClick={() =>
-                              void copyValue(field.secret.key, field.secret.value ?? '')
-                            }
+                            onClick={() => void copyValue(field.secret.key, field.secret.value ?? '')}
                           >
-                            <Icon
-                              name={copiedKey === field.secret.key ? 'check' : 'copy'}
-                              size={12}
-                            />
+                            <Icon name={copiedKey === field.secret.key ? 'check' : 'copy'} size={12} />
                             {copiedKey === field.secret.key ? '已复制' : '复制'}
                           </button>
                         </>

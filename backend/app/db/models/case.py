@@ -20,6 +20,7 @@ class TestCase(Base):
         UUID(as_uuid=True), ForeignKey("project.id", ondelete="CASCADE"), nullable=False, index=True
     )
     nodeid: Mapped[str] = mapped_column(String(512), nullable=False)
+    fingerprint: Mapped[str | None] = mapped_column(String(64), index=True)
     file: Mapped[str] = mapped_column(String(512), nullable=False, default="")
     name: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     tags: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)

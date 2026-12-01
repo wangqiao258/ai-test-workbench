@@ -76,6 +76,7 @@ def whoami(
                 if context.project.test_repo_url
                 else None
             ),
+            "casePolicy": context.project.case_policy,
         },
         "token": {"scopes": scopes},
         "start": workflow[0]["step"] if workflow else None,

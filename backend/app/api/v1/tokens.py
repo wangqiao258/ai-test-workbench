@@ -18,7 +18,6 @@ from app.schemas.token import (
     TokenOut,
     TokenPurgeOut,
 )
-from app.services.projects import record_audit
 
 router = APIRouter(prefix="/projects/{project_id}/tokens", tags=["tokens"])
 
@@ -87,7 +86,7 @@ def list_tokens(
 def create_token(
     project_id: UUID,
     payload: TokenCreateIn,
-    member: ProjectMember = Depends(ADMIN_ONLY),
+    _: ProjectMember = Depends(ADMIN_ONLY),
     db: Session = Depends(get_db),
 ) -> TokenOut:
     invalid = sorted(set(payload.scopes) - set(ISSUABLE_TOKEN_SCOPES))
@@ -112,15 +111,6 @@ def create_token(
     )
     db.add(token)
     db.flush()
-    record_audit(
-        db,
-        project_id,
-        member.user_id,
-        "api_token",
-        str(token.id),
-        "create",
-        after={"name": token.name, "prefix": prefix, "scopes": token.scopes},
-    )
     db.commit()
     db.refresh(token)
     return _token_out(token, now)
@@ -129,7 +119,7 @@ def create_token(
 @router.post("/purge-revoked", response_model=TokenPurgeOut)
 def purge_revoked_tokens(
     project_id: UUID,
-    member: ProjectMember = Depends(ADMIN_ONLY),
+    _: ProjectMember = Depends(ADMIN_ONLY),
     db: Session = Depends(get_db),
 ) -> TokenPurgeOut:
     now = utcnow()
@@ -149,15 +139,6 @@ def purge_revoked_tokens(
     )
     for token in tokens:
         db.delete(token)
-    record_audit(
-        db,
-        project_id,
-        member.user_id,
-        "api_token",
-        "purge-revoked",
-        "purge",
-        before={"count": len(tokens)},
-    )
     db.commit()
     return TokenPurgeOut(deleted=len(tokens))
 
@@ -166,7 +147,7 @@ def purge_revoked_tokens(
 def revoke_token(
     project_id: UUID,
     token_id: UUID,
-    member: ProjectMember = Depends(ADMIN_ONLY),
+    _: ProjectMember = Depends(ADMIN_ONLY),
     db: Session = Depends(get_db),
 ) -> None:
     token = _load_token(db, project_id, token_id)
@@ -174,15 +155,6 @@ def revoke_token(
         return
 
     token.revoked_at = utcnow()
-    record_audit(
-        db,
-        project_id,
-        member.user_id,
-        "api_token",
-        str(token.id),
-        "revoke",
-        before={"name": token.name, "prefix": token.token_prefix},
-    )
     db.commit()
 
 
@@ -190,21 +162,12 @@ def revoke_token(
 def purge_token(
     project_id: UUID,
     token_id: UUID,
-    member: ProjectMember = Depends(ADMIN_ONLY),
+    _: ProjectMember = Depends(ADMIN_ONLY),
     db: Session = Depends(get_db),
 ) -> None:
     token = _load_token(db, project_id, token_id)
     if _status(token, utcnow()) == "active":
         raise ApiError(409, "token_active", "有效令牌需先吊销后再删除")
 
-    record_audit(
-        db,
-        project_id,
-        member.user_id,
-        "api_token",
-        str(token.id),
-        "purge",
-        before={"name": token.name, "prefix": token.token_prefix},
-    )
     db.delete(token)
     db.commit()

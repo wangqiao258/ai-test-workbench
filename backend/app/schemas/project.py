@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import Field, field_validator
@@ -111,6 +112,7 @@ class ProjectOut(ApiModel):
     entries: list[ProjectEntry]
     test_repo_url: str
     test_repo_ref: str
+    case_policy: str = "advisory"
     updated_at: datetime
     role: str
 
@@ -124,6 +126,7 @@ class ProjectUpdateIn(ApiModel):
     )
     test_repo_url: str | None = None
     test_repo_ref: str | None = None
+    case_policy: Literal["advisory", "strict"] | None = None
 
     @field_validator("name")
     @classmethod

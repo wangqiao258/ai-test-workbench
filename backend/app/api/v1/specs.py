@@ -15,7 +15,6 @@ from app.schemas.specs import (
     SpecFileOut,
     SpecSaveOut,
 )
-from app.services.projects import record_audit
 from app.services.specs import (
     archive_spec_cases,
     delete_spec_file,
@@ -57,26 +56,13 @@ def get_spec_content(
 def save_spec(
     project_id: UUID,
     payload: SpecContentIn,
-    member: ProjectMember = Depends(EDITOR),
+    _: ProjectMember = Depends(EDITOR),
     db: Session = Depends(get_db),
 ) -> SpecSaveOut:
     relative, sha, parsed = save_spec_content(
         project_id, payload.path, payload.content, payload.expected_sha256
     )
-    case_count, archived_count = sync_spec_cases(db, project_id, relative, parsed)
-    record_audit(
-        db,
-        project_id,
-        member.user_id,
-        "spec",
-        relative.as_posix(),
-        "upsert",
-        after={
-            "sha256": sha,
-            "caseCount": case_count,
-            "archivedCount": archived_count,
-        },
-    )
+    case_count, _ = sync_spec_cases(db, project_id, relative, parsed)
     db.commit()
     return SpecSaveOut(
         path=relative.as_posix(), sha256=sha, case_count=case_count
@@ -87,20 +73,11 @@ def save_spec(
 def delete_spec(
     project_id: UUID,
     path: str = Query(min_length=1),
-    member: ProjectMember = Depends(EDITOR),
+    _: ProjectMember = Depends(EDITOR),
     db: Session = Depends(get_db),
 ) -> SpecDeleteOut:
     relative, file_ref = delete_spec_file(project_id, path)
     archived_count = archive_spec_cases(db, project_id, file_ref)
-    record_audit(
-        db,
-        project_id,
-        member.user_id,
-        "spec",
-        relative.as_posix(),
-        "delete",
-        after={"archivedCaseCount": archived_count},
-    )
     db.commit()
     return SpecDeleteOut(
         path=relative.as_posix(), archived_case_count=archived_count

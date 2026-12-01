@@ -3,6 +3,7 @@ from datetime import datetime
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     DateTime,
     ForeignKey,
     Integer,
@@ -59,6 +60,11 @@ class Finding(Base):
     )
     nodeid: Mapped[str] = mapped_column(String(512), nullable=False)
     external_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    cluster_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
+    is_cluster_root: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    related_finding_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("finding.id", ondelete="SET NULL"), index=True
+    )
     exchange_index: Mapped[int | None] = mapped_column(Integer)
     evidence: Mapped[list[int]] = mapped_column(JSON, nullable=False, default=list)
     type: Mapped[str] = mapped_column(String(32), nullable=False)

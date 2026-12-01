@@ -20,6 +20,7 @@ export interface UpdateProjectInput {
   entries?: ProjectEntry[]
   testRepoUrl?: string
   testRepoRef?: string
+  casePolicy?: 'advisory' | 'strict'
 }
 
 export interface TokenScopeMeta {
@@ -64,6 +65,7 @@ export function mapProject(project: BackendProject): Project {
     entries: project.entries ?? [],
     testRepoUrl: project.testRepoUrl ?? '',
     testRepoRef: project.testRepoRef ?? '',
+    casePolicy: project.casePolicy === 'strict' ? 'strict' : 'advisory',
     updatedAt: project.updatedAt,
     role: project.role,
   }

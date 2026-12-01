@@ -1,7 +1,11 @@
+import hashlib
+import json
+import re
+import unicodedata
 import uuid
 from datetime import datetime
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
@@ -9,14 +13,17 @@ from app.core.frameworks import AD_HOC_FRAMEWORK
 from app.core.time import utcnow
 from app.db.models.analysis import Analysis, Finding
 from app.db.models.case import TestCase
+from app.db.models.project import Project
 from app.db.models.run import Artifact, Exchange, Run, RunCase
 from app.schemas.ingest import (
     AnalysisIn,
     AnalysisOut,
     CaseBase,
+    CaseClaimOut,
     CaseIn,
     CatalogIn,
     CatalogOut,
+    DuplicateCaseOut,
     ExchangeIn,
     RunIngestIn,
     RunIngestOut,
@@ -26,10 +33,31 @@ from app.services.operations import (
     rebuild_case_operation_markers,
     replace_requirement_markers,
 )
+from app.services.review import reopen_defect_on_regression
 from app.services.storage import LocalStorage
 
 BODY_INLINE_LIMIT = 64 * 1024
 _EVIDENCE_REQUIRED_TYPES = frozenset({"contract", "regression", "spec-mismatch"})
+_REGRESSION_TYPES = frozenset({"regression", "duplicate"})
+_NORMALIZE_RE = re.compile(r"[\W_]+", re.UNICODE)
+
+
+def _normalize_case_text(value: str) -> str:
+    normalized = unicodedata.normalize("NFKC", value or "").casefold()
+    return _NORMALIZE_RE.sub("", normalized)
+
+
+def _case_fingerprint(tags: list[str], name: str | None, nodeid: str) -> str:
+    label = name or nodeid.rsplit("::", 1)[-1]
+    normalized = _normalize_case_text(label) or _normalize_case_text(nodeid)
+    tag_key = sorted({_normalize_case_text(tag) for tag in tags if tag})
+    payload = json.dumps(
+        {"name": normalized, "tags": tag_key},
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def _evidence_missing(exchange_index: int | None, indices: set[int]) -> bool:
@@ -39,6 +67,8 @@ def _evidence_missing(exchange_index: int | None, indices: set[int]) -> bool:
 def ingest_run(
     db: Session, project_id: uuid.UUID, payload: RunIngestIn, storage: LocalStorage
 ) -> RunIngestOut:
+    project = db.get(Project, project_id)
+    strict_cases = project is not None and project.case_policy == "strict"
     run = db.scalar(
         select(Run).where(Run.project_id == project_id, Run.external_id == payload.run.external_id)
     )
@@ -64,13 +94,48 @@ def ingest_run(
 
     stats = {"total": 0, "passed": 0, "failed": 0, "skipped": 0, "error": 0}
     exchange_count = 0
+    duplicate_case_count = 0
     seen_nodeids: list[str] = []
     affected_case_ids: list[uuid.UUID] = []
 
     for case in payload.cases:
         ad_hoc = case.framework == AD_HOC_FRAMEWORK
+        fingerprint = _case_fingerprint(case.tags, case.name, case.nodeid)
+        if strict_cases:
+            if ad_hoc:
+                raise ApiError(
+                    422,
+                    "script_case_not_allowed",
+                    "严格用例策略不允许 script 用例，请先通过 catalog 登记并复用已有用例",
+                )
+            registered = db.scalar(
+                select(TestCase).where(
+                    TestCase.project_id == project_id, TestCase.nodeid == case.nodeid
+                )
+            )
+            if registered is None:
+                duplicate = db.scalar(
+                    select(TestCase).where(
+                        TestCase.project_id == project_id,
+                        TestCase.fingerprint == fingerprint,
+                    )
+                )
+                if duplicate is not None:
+                    raise ApiError(
+                        409,
+                        "duplicate_case",
+                        f"用例已存在：{duplicate.nodeid}",
+                        details={"existingNodeid": duplicate.nodeid},
+                    )
+                raise ApiError(
+                    422,
+                    "case_not_registered",
+                    f"用例 {case.nodeid} 未登记，请先通过 catalog 登记",
+                )
         test_case = None if ad_hoc else _upsert_test_case(db, project_id, case, run)
         if test_case is not None:
+            if test_case.nodeid != case.nodeid:
+                duplicate_case_count += 1
             if case.framework:
                 test_case.framework = case.framework
             affected_case_ids.append(test_case.id)
@@ -79,6 +144,7 @@ def ingest_run(
             run_case = RunCase(run_id=run.id, project_id=project_id, nodeid=case.nodeid)
             db.add(run_case)
         run_case.case_id = test_case.id if test_case is not None else None
+        run_case.fingerprint = fingerprint
         run_case.status = case.status
         run_case.duration_ms = case.duration_ms
         run_case.error_text = case.error
@@ -87,6 +153,7 @@ def ingest_run(
 
         if test_case is not None:
             replace_requirement_markers(db, project_id, test_case.id, case.requirements)
+            db.flush()
         exchange_count += replace_exchanges(db, storage, project_id, run.id, run_case.id, case.exchanges)
 
         seen_nodeids.append(case.nodeid)
@@ -111,6 +178,7 @@ def ingest_run(
     return RunIngestOut(
         run_id=run.id, external_id=run.external_id, case_count=len(payload.cases),
         exchange_count=exchange_count, finding_count=finding_count,
+        duplicate_case_count=duplicate_case_count,
     )
 
 
@@ -125,15 +193,27 @@ def ingest_analysis(
 def _upsert_case(
     db: Session, project_id: uuid.UUID, case: CaseBase, now: datetime
 ) -> TestCase:
+    fingerprint = _case_fingerprint(case.tags, case.name, case.nodeid)
     test_case = db.scalar(
         select(TestCase).where(
             TestCase.project_id == project_id, TestCase.nodeid == case.nodeid
         )
     )
     if test_case is None:
+        test_case = db.scalar(
+            select(TestCase)
+            .where(
+                TestCase.project_id == project_id,
+                TestCase.fingerprint == fingerprint,
+                TestCase.nodeid != case.nodeid,
+            )
+            .order_by(TestCase.first_seen_at)
+        )
+    if test_case is None:
         test_case = TestCase(
             project_id=project_id,
             nodeid=case.nodeid,
+            fingerprint=fingerprint,
             file=case.file or case.nodeid.split("::", 1)[0],
             name=case.name or case.nodeid.split("::")[-1],
             tags=case.tags,
@@ -143,32 +223,68 @@ def _upsert_case(
         db.add(test_case)
         db.flush()
     else:
-        test_case.file = case.file or test_case.file
-        test_case.name = case.name or test_case.name
-        test_case.tags = case.tags
+        if test_case.nodeid == case.nodeid:
+            test_case.file = case.file or test_case.file
+            test_case.name = case.name or test_case.name
+            test_case.tags = case.tags
+        test_case.fingerprint = fingerprint
         test_case.last_seen_at = now
     return test_case
 
 
 def upsert_catalog(db: Session, project_id: uuid.UUID, payload: CatalogIn) -> CatalogOut:
+    if payload.mode == "claim":
+        claims: list[CaseClaimOut] = []
+        for case in payload.cases:
+            fingerprint = _case_fingerprint(case.tags, case.name, case.nodeid)
+            existing = db.scalar(
+                select(TestCase).where(
+                    TestCase.project_id == project_id,
+                    or_(
+                        TestCase.nodeid == case.nodeid,
+                        TestCase.fingerprint == fingerprint,
+                    ),
+                )
+            )
+            claims.append(
+                CaseClaimOut(action="reuse" if existing is not None else "new", existing_nodeid=existing.nodeid if existing is not None else None)  # noqa: E501
+            )
+        return CatalogOut(case_count=len(payload.cases), marker_count=0, claims=claims)
+
     now = utcnow()
     marker_count = 0
     affected_case_ids: list[uuid.UUID] = []
+    duplicates: list[DuplicateCaseOut] = []
     source = payload.source
     for case in payload.cases:
         test_case = _upsert_case(db, project_id, case, now)
-        test_case.framework = case.framework
-        test_case.metadata_source = "catalog"
-        if source is not None:
-            test_case.source_repo = source.repo
-            test_case.source_ref = source.ref
-            test_case.source_commit = source.commit
+        if test_case.nodeid != case.nodeid:
+            duplicates.append(
+                DuplicateCaseOut(
+                    nodeid=case.nodeid,
+                    existing_nodeid=test_case.nodeid,
+                    fingerprint=test_case.fingerprint or "",
+                )
+            )
+        else:
+            test_case.framework = case.framework
+            test_case.metadata_source = "catalog"
+            if source is not None:
+                test_case.source_repo = source.repo
+                test_case.source_ref = source.ref
+                test_case.source_commit = source.commit
         affected_case_ids.append(test_case.id)
         marker_count += replace_requirement_markers(
             db, project_id, test_case.id, case.requirements
         )
+        db.flush()
     rebuild_case_operation_markers(db, project_id, affected_case_ids)
-    return CatalogOut(case_count=len(payload.cases), marker_count=marker_count)
+    return CatalogOut(
+        case_count=len(payload.cases),
+        marker_count=marker_count,
+        duplicate_count=len(duplicates),
+        duplicates=duplicates,
+    )
 
 
 def _upsert_test_case(
@@ -303,6 +419,62 @@ def _upsert_analysis(
                 Finding.project_id == project_id, Finding.external_id == item.external_id
             )
         )
+        related = None
+        root = None
+        if item.related_finding_id:
+            if item.type not in _REGRESSION_TYPES:
+                raise ApiError(
+                    422,
+                    "relation_not_allowed",
+                    f"finding {item.external_id} 的类型 {item.type} 不能关联既有发现",
+                )
+            if item.related_finding_id == item.external_id:
+                raise ApiError(
+                    422,
+                    "invalid_related_finding",
+                    f"finding {item.external_id} 不能关联自身",
+                )
+            related = db.scalar(
+                select(Finding).where(
+                    Finding.project_id == project_id,
+                    Finding.external_id == item.related_finding_id,
+                )
+            )
+            if related is None:
+                raise ApiError(
+                    422,
+                    "related_finding_not_found",
+                    f"finding {item.external_id} 关联的 {item.related_finding_id} 不存在",
+                )
+            root = related if related.is_cluster_root else db.get(Finding, related.cluster_id)
+            if root is None:
+                raise ApiError(
+                    422,
+                    "related_finding_not_found",
+                    f"finding {item.external_id} 的聚类根不存在",
+                )
+        elif item.type in _REGRESSION_TYPES:
+            raise ApiError(
+                422,
+                "missing_related_finding",
+                f"finding {item.external_id} 类型为 {item.type}，必须带 related_finding_id",
+            )
+        title = (item.title or "").strip() or (root.title if root is not None else "")
+        if not title:
+            raise ApiError(
+                422,
+                "missing_title",
+                f"finding {item.external_id} 缺少 title",
+            )
+        summary = item.summary or (root.summary if root is not None else "")
+        root_cause = item.root_cause or (root.root_cause if root is not None else "")
+        impact = item.impact or (root.impact if root is not None else "")
+        severity = item.severity or (
+            root.suggested_severity if root is not None else "major"
+        )
+        requirement_id = item.requirement_id or (
+            root.requirement_external_id if root is not None else None
+        )
         evidence = list(dict.fromkeys(item.evidence)) or (
             [item.exchange_index] if item.exchange_index is not None else []
         )
@@ -321,6 +493,15 @@ def _upsert_analysis(
                 "finding_run_mismatch",
                 f"finding {item.external_id} 已属于其它运行，不能跨运行复用",
             )
+        if finding is not None:
+            if finding.is_cluster_root != (root is None) or (
+                root is not None and finding.cluster_id != root.id
+            ):
+                raise ApiError(
+                    409,
+                    "finding_cluster_mismatch",
+                    f"finding {item.external_id} 的聚类归属不能改写；重复复现请使用新的 external_id",
+                )
         primary = item.exchange_index if item.exchange_index is not None else (evidence[0] if evidence else None)  # noqa: E501
         if finding is not None and finding.status != "pending":
             current = (
@@ -331,8 +512,7 @@ def _upsert_analysis(
             )
             incoming = (
                 run_case.id, item.nodeid, primary, tuple(evidence), item.type,
-                item.title, item.summary, item.root_cause, item.impact, item.severity,
-                item.requirement_id,
+                title, summary, root_cause, impact, severity, requirement_id,
             )
             if current != incoming:
                 raise ApiError(
@@ -351,8 +531,18 @@ def _upsert_analysis(
                 "missing_evidence",
                 f"finding {item.external_id} 缺少证据：请带 exchange_index/evidence，或等平台解析 HAR 后再回写",  # noqa: E501
             )
+        is_new = finding is None
         if finding is None:
-            finding = Finding(project_id=project_id, external_id=item.external_id)
+            finding_id = uuid.uuid4()
+            finding = Finding(
+                id=finding_id,
+                project_id=project_id,
+                external_id=item.external_id,
+                cluster_id=root.id if root is not None else finding_id,
+                is_cluster_root=root is None,
+                related_finding_id=related.id if related is not None else None,
+                status="linked" if root is not None else "pending",
+            )
             db.add(finding)
         finding.run_id = run.id
         finding.run_case_id = run_case.id
@@ -360,15 +550,24 @@ def _upsert_analysis(
         finding.exchange_index = primary
         finding.evidence = evidence
         finding.type = item.type
-        finding.title = item.title
-        finding.summary = item.summary
-        finding.root_cause = item.root_cause
-        finding.impact = item.impact
-        finding.suggested_severity = item.severity
-        finding.requirement_external_id = item.requirement_id
+        finding.title = title
+        finding.summary = summary
+        finding.root_cause = root_cause
+        finding.impact = impact
+        finding.suggested_severity = severity
+        finding.requirement_external_id = requirement_id
+        if is_new and root is not None:
+            db.flush()
+            reopen_defect_on_regression(db, project_id, root.id)
 
     db.flush()
-    stale = delete(Finding).where(Finding.run_id == run.id, Finding.status == "pending")
+    linked_clusters = select(Finding.cluster_id).where(Finding.is_cluster_root.is_(False))
+    stale = delete(Finding).where(
+        Finding.run_id == run.id,
+        Finding.status == "pending",
+        Finding.is_cluster_root.is_(True),
+        Finding.id.notin_(linked_clusters),
+    )
     if seen:
         stale = stale.where(Finding.external_id.notin_(seen))
     db.execute(stale)

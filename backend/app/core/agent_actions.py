@@ -85,7 +85,10 @@ ACTIONS: tuple[dict[str, Any], ...] = (
         "method": "POST",
         "path": "/ingest/v1/runs/{run_id}/analysis",
         "scope": SCOPE_ANALYSIS_WRITE,
-        "description": "回写分析结果，需 Idempotency-Key；contract/regression/spec-mismatch 需带证据",
+        "description": (
+            "回写分析结果，需 Idempotency-Key；contract/regression/spec-mismatch 需带证据；"
+            "regression/duplicate 需带 related_finding_id，其余文本字段可省略并继承根 finding"
+        ),
     },
     {
         "step": "list_pending_findings",
@@ -142,8 +145,9 @@ ACTIONS: tuple[dict[str, Any], ...] = (
         "method": "POST",
         "path": "/ingest/v1/catalog",
         "scope": SCOPE_CATALOG_WRITE,
-        "description": "写入用例索引；正文先 commit 并 push 到项目测试仓库，再上报实际 "
-        "source(repo/ref/commit) 与 framework",
+        "description": "写入用例索引；mode=claim 仅预检并返回 reuse/new，不落库；"
+        "mode=catalog 才登记正文索引。平台按 name + tags 计算 fingerprint，"
+        "返回 duplicate 时复用 existing_nodeid",
     },
     {
         "step": "upload_run",

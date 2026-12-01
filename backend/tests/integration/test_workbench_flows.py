@@ -74,6 +74,23 @@ def case(nodeid: str, *, exchanges: list[dict] | None = None) -> dict:
     }
 
 
+def catalog_case(
+    nodeid: str,
+    name: str,
+    *,
+    tags: list[str] | None = None,
+    requirements: list[str] | None = None,
+) -> dict:
+    return {
+        "nodeid": nodeid,
+        "name": name,
+        "file": nodeid.split("::")[0],
+        "tags": tags or ["dedupe"],
+        "requirements": requirements or ["REQ-DEDUPE"],
+        "framework": "pytest",
+    }
+
+
 def run_body(
     run_id: str,
     cases: list[dict],
@@ -362,6 +379,341 @@ def test_validation_and_path_specificity(client: TestClient, seed) -> None:
         findings=[finding("FND-LONG", "e::f", title="T" * 300)],
     )
     assert response.status_code == 422, response.text
+
+
+def exchange(index: int = 0, path: str = "/cluster") -> dict:
+    return {
+        "index": index,
+        "method": "GET",
+        "url": f"http://127.0.0.1:9100{path}",
+        "status": 500,
+        "request": {"headers": [], "body": None},
+        "response": {"headers": [], "body": "{}"},
+    }
+
+
+def test_finding_cluster_regression_and_reopen(client: TestClient, seed) -> None:
+    root_node = "tests/test_cluster.py::test_root"
+    response = upload_run(
+        client,
+        seed,
+        "RUN-CLUSTER-ROOT",
+        [case(root_node, exchanges=[exchange()])],
+        findings=[
+            finding(
+                "FND-CLUSTER-ROOT",
+                root_node,
+                ftype="spec-mismatch",
+                exchange_index=0,
+                evidence=[0],
+                title="根因发现",
+            )
+        ],
+    )
+    assert response.status_code == 200, response.text
+
+    bad = finding(
+        "FND-CLUSTER-BAD",
+        "tests/test_cluster.py::test_bad",
+        ftype="regression",
+        exchange_index=0,
+        evidence=[0],
+    )
+    response = upload_run(
+        client,
+        seed,
+        "RUN-CLUSTER-BAD",
+        [case("tests/test_cluster.py::test_bad", exchanges=[exchange()])],
+        findings=[bad],
+    )
+    assert response.status_code == 422, response.text
+    assert response.json()["error"]["code"] == "missing_related_finding"
+
+    regression = finding(
+        "FND-CLUSTER-REG",
+        "tests/test_cluster.py::test_reg",
+        ftype="regression",
+        exchange_index=0,
+        evidence=[0],
+        title="回归复现",
+    )
+    regression["related_finding_id"] = "FND-CLUSTER-ROOT"
+    response = upload_run(
+        client,
+        seed,
+        "RUN-CLUSTER-REG",
+        [case("tests/test_cluster.py::test_reg", exchanges=[exchange()])],
+        findings=[regression],
+    )
+    assert response.status_code == 200, response.text
+
+    listing = client.get(
+        f"/api/v1/projects/{seed.project_id}/findings?page_size=100",
+        headers=jwt_header(seed),
+    ).json()
+    assert [item["id"] for item in listing["items"]] == ["FND-CLUSTER-ROOT"]
+    root = listing["items"][0]
+    assert root["occurrenceCount"] == 2
+    assert [item["id"] for item in root["occurrences"]] == [
+        "FND-CLUSTER-ROOT",
+        "FND-CLUSTER-REG",
+    ]
+    assert root["occurrences"][1]["status"] == "linked"
+
+    confirm = client.post(
+        f"/api/v1/projects/{seed.project_id}/findings/FND-CLUSTER-ROOT/judge",
+        headers=jwt_header(seed, "reviewer"),
+        json={"verdict": "confirm", "note": "确认"},
+    )
+    assert confirm.status_code == 200, confirm.text
+    defect_id = confirm.json()["defect"]["id"]
+
+    close = client.patch(
+        f"/api/v1/projects/{seed.project_id}/defects/{defect_id}",
+        headers=jwt_header(seed, "reviewer"),
+        json={"status": "closed", "version": 1},
+    )
+    assert close.status_code == 200, close.text
+
+    third = finding(
+        "FND-CLUSTER-REG-2",
+        "tests/test_cluster.py::test_reg_2",
+        ftype="regression",
+        exchange_index=0,
+        evidence=[0],
+        title="再次回归",
+    )
+    third["related_finding_id"] = "FND-CLUSTER-REG"
+    response = upload_run(
+        client,
+        seed,
+        "RUN-CLUSTER-REG-2",
+        [case("tests/test_cluster.py::test_reg_2", exchanges=[exchange()])],
+        findings=[third],
+    )
+    assert response.status_code == 200, response.text
+
+    defect = client.get(
+        f"/api/v1/projects/{seed.project_id}/defects/{defect_id}",
+        headers=jwt_header(seed),
+    )
+    assert defect.status_code == 200, defect.text
+    assert defect.json()["status"] == "open"
+
+    listing = client.get(
+        f"/api/v1/projects/{seed.project_id}/findings?page_size=100",
+        headers=jwt_header(seed),
+    ).json()
+    assert listing["total"] == 1
+    assert listing["items"][0]["occurrenceCount"] == 3
+    assert listing["items"][0]["status"] == "confirmed"
+    defects = client.get(
+        f"/api/v1/projects/{seed.project_id}/defects?page_size=100",
+        headers=jwt_header(seed),
+    ).json()
+    assert defects["total"] == 1
+
+
+def test_case_fingerprint_dedupes_catalog_and_run(client: TestClient, seed) -> None:
+    response = client.post(
+        "/ingest/v1/catalog",
+        headers={**token_header(seed), "Idempotency-Key": "catalog-dedupe"},
+        json={
+            "source": None,
+            "cases": [
+                catalog_case("tests/test_dedupe_a.py::test_login", "登录成功"),
+                catalog_case("tests/test_dedupe_b.py::test_login_copy", "登录成功"),
+            ],
+        },
+    )
+    assert response.status_code == 200, response.text
+    catalog = response.json()
+    assert catalog["duplicate_count"] == 1
+    assert catalog["duplicates"][0]["existing_nodeid"] == "tests/test_dedupe_a.py::test_login"
+
+    cases = client.get(
+        f"/api/v1/projects/{seed.project_id}/cases?page_size=100",
+        headers=jwt_header(seed),
+    ).json()
+    assert cases["total"] == 1
+    assert cases["items"][0]["nodeid"] == "tests/test_dedupe_a.py::test_login"
+    assert cases["items"][0]["fingerprint"]
+
+    duplicate_case = {
+        "nodeid": "tests/test_dedupe_b.py::test_login_copy",
+        "name": "登录成功",
+        "file": "tests/test_dedupe_b.py",
+        "tags": ["dedupe"],
+        "requirements": ["REQ-DEDUPE"],
+        "status": "passed",
+        "duration_ms": 5,
+        "framework": "pytest",
+    }
+    response = upload_run(
+        client, seed, "RUN-DEDUPE", [duplicate_case]
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["duplicate_case_count"] == 1
+    cases = client.get(
+        f"/api/v1/projects/{seed.project_id}/cases?page_size=100",
+        headers=jwt_header(seed),
+    ).json()
+    assert cases["total"] == 1
+
+
+def test_minimal_regression_payload_inherits_root(client: TestClient, seed) -> None:
+    root_node = "tests/test_minimal.py::test_root"
+    root = finding(
+        "FND-MIN-ROOT",
+        root_node,
+        ftype="spec-mismatch",
+        exchange_index=0,
+        evidence=[0],
+        title="根发现",
+    )
+    root.update(
+        {
+            "severity": "critical",
+            "summary": "根摘要",
+            "root_cause": "根因",
+            "impact": "根影响",
+            "requirement_id": "REQ-MIN",
+        }
+    )
+    response = upload_run(
+        client,
+        seed,
+        "RUN-MIN-ROOT",
+        [case(root_node, exchanges=[exchange()])],
+        findings=[root],
+    )
+    assert response.status_code == 200, response.text
+
+    minimal = {
+        "external_id": "FND-MIN-REG",
+        "nodeid": "tests/test_minimal.py::test_reg",
+        "exchange_index": 0,
+        "evidence": [0],
+        "type": "regression",
+        "related_finding_id": "FND-MIN-ROOT",
+    }
+    response = upload_run(
+        client,
+        seed,
+        "RUN-MIN-REG",
+        [case("tests/test_minimal.py::test_reg", exchanges=[exchange()])],
+        findings=[minimal],
+    )
+    assert response.status_code == 200, response.text
+
+    listing = client.get(
+        f"/api/v1/projects/{seed.project_id}/findings?page_size=100",
+        headers=jwt_header(seed),
+    ).json()
+    occurrence = listing["items"][0]["occurrences"][-1]
+    assert occurrence["id"] == "FND-MIN-REG"
+    assert occurrence["title"] == "根发现"
+    assert occurrence["suggestedSeverity"] == "critical"
+    assert occurrence["summary"] == "根摘要"
+    assert occurrence["rootCause"] == "根因"
+    assert occurrence["impact"] == "根影响"
+    assert occurrence["requirementId"] == "REQ-MIN"
+
+    bad = {
+        "external_id": "FND-MIN-BAD",
+        "nodeid": "tests/test_minimal.py::test_bad",
+        "exchange_index": 0,
+        "evidence": [0],
+        "type": "spec-mismatch",
+    }
+    response = upload_run(
+        client,
+        seed,
+        "RUN-MIN-BAD",
+        [case("tests/test_minimal.py::test_bad", exchanges=[exchange()])],
+        findings=[bad],
+    )
+    assert response.status_code == 422, response.text
+    assert response.json()["error"]["code"] == "missing_title"
+
+
+def test_strict_case_policy_and_claim(client: TestClient, seed) -> None:
+    claim = client.post(
+        "/ingest/v1/catalog",
+        headers={**token_header(seed), "Idempotency-Key": "claim-strict"},
+        json={
+            "mode": "claim",
+            "cases": [catalog_case("tests/test_strict.py::test_login", "登录成功")],
+        },
+    )
+    assert claim.status_code == 200, claim.text
+    assert claim.json()["claims"][0]["action"] == "new"
+
+    cases = client.get(
+        f"/api/v1/projects/{seed.project_id}/cases?page_size=100",
+        headers=jwt_header(seed),
+    ).json()
+    assert cases["total"] == 0
+
+    register = client.post(
+        "/ingest/v1/catalog",
+        headers={**token_header(seed), "Idempotency-Key": "register-strict"},
+        json={"cases": [catalog_case("tests/test_strict.py::test_login", "登录成功")]},
+    )
+    assert register.status_code == 200, register.text
+
+    patch = client.patch(
+        f"/api/v1/projects/{seed.project_id}",
+        headers=jwt_header(seed, "admin"),
+        json={"casePolicy": "strict"},
+    )
+    assert patch.status_code == 200, patch.text
+    assert patch.json()["casePolicy"] == "strict"
+
+    unregistered = {
+        "nodeid": "tests/test_strict.py::test_new",
+        "name": "新场景",
+        "tags": ["strict"],
+        "status": "passed",
+        "duration_ms": 1,
+        "framework": "pytest",
+    }
+    response = upload_run(client, seed, "RUN-STRICT-NEW", [unregistered])
+    assert response.status_code == 422, response.text
+    assert response.json()["error"]["code"] == "case_not_registered"
+
+    duplicate = {
+        "nodeid": "tests/test_strict.py::test_login_v2",
+        "name": "登录成功",
+        "tags": ["dedupe"],
+        "status": "passed",
+        "duration_ms": 1,
+        "framework": "pytest",
+    }
+    response = upload_run(client, seed, "RUN-STRICT-DUP", [duplicate])
+    assert response.status_code == 409, response.text
+    assert response.json()["error"]["code"] == "duplicate_case"
+
+    registered = {
+        "nodeid": "tests/test_strict.py::test_login",
+        "name": "登录成功",
+        "tags": ["dedupe"],
+        "status": "passed",
+        "duration_ms": 1,
+        "framework": "pytest",
+    }
+    response = upload_run(client, seed, "RUN-STRICT-OK", [registered])
+    assert response.status_code == 200, response.text
+
+    script = {
+        "nodeid": "tests/test_strict.py::test_script",
+        "status": "passed",
+        "duration_ms": 1,
+        "framework": "script",
+    }
+    response = upload_run(client, seed, "RUN-STRICT-SCRIPT", [script])
+    assert response.status_code == 422, response.text
+    assert response.json()["error"]["code"] == "script_case_not_allowed"
 
 
 def test_stale_job_is_failed_on_poll(client: TestClient, seed) -> None:

@@ -21,9 +21,16 @@ DEFAULT_RULES: tuple[str, ...] = (
     "平台不执行测试：AI 自行选择框架（pytest、Tavern、Postman、Playwright、Cypress）"
     "在本机或外部环境执行，执行后通过 /ingest/v1/runs 上传结果与证据",
     "失败用例先归因再回写：findings 需含 nodeid、type、severity、root_cause、impact；"
+    "regression/duplicate 只需 external_id、nodeid、related_finding_id 和证据，"
+    "title/severity/summary/root_cause/impact/requirement_id 可省略，平台继承根 finding；"
+    "平台会把它挂到原 finding 作为回归证据，不再生成新的待评审项；"
     "contract/regression/spec-mismatch 需带有效 exchange_index 或该用例已有 HAR，否则拒绝；"
     "先传不含 analysis 的 run、再传 HAR、等平台解析任务 succeeded 后再回写；"
     "type 仅 5 类：regression/spec-mismatch/contract/duplicate/flaky",
+    "用例指纹由平台按 name + tags 计算；catalog 返回 duplicate 时直接复用 existing_nodeid，"
+    "不要为新 nodeid 重复建用例；生成前读取 requirement_detail 的 cases.fingerprint/name 复用已有场景",
+    "生成用例前先用 POST /ingest/v1/catalog mode=claim 预检：reuse 时复用 existing_nodeid，"
+    "new 时才生成并登记；strict 项目 run 只接受已登记且非 script 用例",
     "证据优先上传原始 HAR（浏览器、Playwright、代理工具导出的均可）；"
     "无法抓包时随 run 内联 cases[].exchanges",
     "有效 HAR：合法 JSON，至少一条 http(s) 的 XHR/Fetch 请求，能按 path 关联到被测接口；"

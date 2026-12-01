@@ -45,11 +45,9 @@ def list_cases(
 def set_case_archived(
     project_id: UUID,
     payload: CaseArchiveIn,
-    member: ProjectMember = Depends(EDITOR),
+    _: ProjectMember = Depends(EDITOR),
     db: Session = Depends(get_db),
 ) -> CaseArchiveOut:
-    result = archive_case(
-        db, project_id, payload.nodeid, payload.archived, member.user_id
-    )
+    result = archive_case(db, project_id, payload.nodeid, payload.archived)
     db.commit()
     return result

@@ -7,8 +7,10 @@ import type {
   Severity,
 } from '../types'
 import {
+  findingTarget,
   findingTypeLabel,
   formatDateTime,
+  latestOccurrence,
   severityLabel,
   severityRank,
 } from '../utils/format'
@@ -51,14 +53,20 @@ export function InboxView({
   const [sort, setSort] = useState<'severity' | 'newest' | 'oldest'>('severity')
 
   const pending = useMemo(
-    () => data.findings.filter((item) => item.status === 'pending'),
+    () => data.findings.filter((item) => item.isClusterRoot && item.status === 'pending'),
     [data.findings],
   )
 
   const pendingByRun = useMemo(() => {
     const counts = new Map<string, number>()
+    const seen = new Set<string>()
     for (const item of pending) {
-      counts.set(item.runId, (counts.get(item.runId) ?? 0) + 1)
+      for (const occurrence of item.occurrences) {
+        const key = `${item.id}:${occurrence.runId}`
+        if (seen.has(key)) continue
+        seen.add(key)
+        counts.set(occurrence.runId, (counts.get(occurrence.runId) ?? 0) + 1)
+      }
     }
     return counts
   }, [pending])
@@ -75,7 +83,11 @@ export function InboxView({
         (item) => severity === 'all' || item.suggestedSeverity === severity,
       )
       .filter((item) => type === 'all' || item.type === type)
-      .filter((item) => runFilter === 'all' || item.runId === runFilter)
+      .filter(
+        (item) =>
+          runFilter === 'all' ||
+          item.occurrences.some((occurrence) => occurrence.runId === runFilter),
+      )
       .filter((item) => {
         if (!lower) return true
         return `${item.id} ${item.title} ${item.summary} ${item.nodeid}`
@@ -97,10 +109,7 @@ export function InboxView({
   const openFinding = (finding: Finding) => {
     navigate({
       module: 'runs',
-      runId: finding.runId,
-      evidenceNodeid: finding.nodeid,
-      exchangeIndex: finding.exchangeIndex ?? 0,
-      findingId: finding.id,
+      ...findingTarget(finding),
     })
   }
 
@@ -190,11 +199,15 @@ export function InboxView({
                 </thead>
                 <tbody>
                   {visible.map((finding) => {
+                    const latest = latestOccurrence(finding)
+                    const runId = latest?.runId ?? finding.runId
+                    const nodeid = latest?.nodeid ?? finding.nodeid
+                    const createdAt = latest?.createdAt ?? finding.createdAt
                     const run = data.runs.find(
-                      (item) => item.id === finding.runId,
+                      (item) => item.id === runId,
                     )
                     const testCase = data.cases.find(
-                      (item) => item.nodeid === finding.nodeid,
+                      (item) => item.nodeid === nodeid,
                     )
                     return (
                       <tr
@@ -211,21 +224,26 @@ export function InboxView({
                           <div className="case-name">{finding.title}</div>
                           <div className="case-row-meta">
                             <FindingTypeBadge type={finding.type} />
+                            {finding.occurrenceCount > 1 && (
+                              <span className="warn-chip">
+                                {finding.occurrenceCount} 次复现
+                              </span>
+                            )}
                             <code className="case-nodeid">{finding.id}</code>
                           </div>
                         </td>
                         <td>
                           <div className="case-name">
                             {testCase?.name ??
-                              finding.nodeid.split('::')[1] ??
-                              finding.nodeid}
+                              nodeid.split('::')[1] ??
+                              nodeid}
                           </div>
-                          <code className="case-nodeid">{finding.nodeid}</code>
+                          <code className="case-nodeid">{nodeid}</code>
                         </td>
                         <td>
                           <div className="status-stack">
-                            <code>{finding.runId}</code>
-                            <span className="cell-sub">运行 {formatDateTime(run?.startedAt ?? finding.createdAt)} · 发现 {formatDateTime(finding.createdAt)}</span>
+                            <code>{runId}</code>
+                            <span className="cell-sub">运行 {formatDateTime(run?.startedAt ?? createdAt)} · 发现 {formatDateTime(createdAt)}</span>
                           </div>
                         </td>
                         <td>

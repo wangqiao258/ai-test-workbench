@@ -13,7 +13,7 @@ from app.db.models.identity import ProjectMember
 from app.db.models.project import ProjectSecret
 from app.db.session import get_db
 from app.schemas.secret import SecretOut, SecretUpsertIn, normalize_secret_key
-from app.services.projects import list_project_secret_outs, record_audit
+from app.services.projects import list_project_secret_outs
 
 router = APIRouter(prefix="/projects/{project_id}/secrets", tags=["secrets"])
 
@@ -46,7 +46,7 @@ def upsert_secret(
     project_id: UUID,
     key: str,
     payload: SecretUpsertIn,
-    member: ProjectMember = Depends(ADMIN_ONLY),
+    _: ProjectMember = Depends(ADMIN_ONLY),
     db: Session = Depends(get_db),
 ) -> SecretOut:
     try:
@@ -59,7 +59,6 @@ def upsert_secret(
             ProjectSecret.project_id == project_id, ProjectSecret.key == normalized
         )
     )
-    before = None
     if item is None:
         item = ProjectSecret(
             project_id=project_id,
@@ -70,28 +69,10 @@ def upsert_secret(
         )
         db.add(item)
     else:
-        before = {
-            "description": item.description,
-            "expiresAt": item.expires_at.isoformat() if item.expires_at else None,
-        }
         item.value_ciphertext = encrypt_secret(payload.value)
         item.description = payload.description
         item.expires_at = payload.expires_at
 
-    db.flush()
-    record_audit(
-        db,
-        project_id,
-        member.user_id,
-        "project_secret",
-        normalized,
-        "upsert",
-        before=before,
-        after={
-            "description": item.description,
-            "expiresAt": item.expires_at.isoformat() if item.expires_at else None,
-        },
-    )
     db.commit()
     db.refresh(item)
     return _out(item, utcnow(), payload.value)
@@ -101,7 +82,7 @@ def upsert_secret(
 def delete_secret(
     project_id: UUID,
     key: str,
-    member: ProjectMember = Depends(ADMIN_ONLY),
+    _: ProjectMember = Depends(ADMIN_ONLY),
     db: Session = Depends(get_db),
 ) -> None:
     try:
@@ -118,13 +99,4 @@ def delete_secret(
         raise ApiError(404, "secret_not_found", "测试凭据不存在")
 
     db.delete(item)
-    record_audit(
-        db,
-        project_id,
-        member.user_id,
-        "project_secret",
-        normalized,
-        "delete",
-        before={"description": item.description},
-    )
     db.commit()

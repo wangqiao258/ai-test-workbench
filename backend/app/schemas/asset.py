@@ -1,8 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
-from pydantic.alias_generators import to_camel
+from pydantic import BaseModel, Field, field_validator
 
 from app.schemas.common import ApiModel
 
@@ -36,29 +35,6 @@ class RequirementIn(ApiModel):
 
 
 class RequirementBatchIn(ApiModel):
-    model_config = ConfigDict(
-        alias_generator=to_camel,
-        populate_by_name=True,
-        from_attributes=True,
-        json_schema_extra={
-            "examples": [
-                {
-                    "requirements": [
-                        {
-                            "externalId": "REQ-ORDER-01",
-                            "title": "订单创建与库存锁定",
-                            "version": "v1.2",
-                            "tags": ["order", "inventory"],
-                            "owner": "交易产品组",
-                            "contentMd": "# 背景\n\n## 验收标准\n\n- 库存不足时返回 409",
-                            "updatedAt": "2026-11-25T20:00:00+08:00",
-                        }
-                    ]
-                }
-            ]
-        },
-    )
-
     requirements: list[RequirementIn] = Field(default_factory=list)
 
 

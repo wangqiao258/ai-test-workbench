@@ -36,6 +36,7 @@ export interface BackendProject {
   entries: BackendProjectEntry[]
   testRepoUrl: string
   testRepoRef: string
+  casePolicy?: string
   updatedAt: string
   role: string
 }
@@ -188,6 +189,26 @@ export interface BackendDoc {
   operations: BackendOperation[]
 }
 
+export interface BackendFindingOccurrence {
+  id: string
+  runId: string
+  runExternalId: string
+  nodeid: string
+  type: string
+  title: string
+  summary: string
+  rootCause: string
+  impact: string
+  suggestedSeverity: string
+  exchangeIndex?: number | null
+  evidence?: number[] | null
+  requirementId?: string | null
+  status: string
+  defectId?: string | null
+  relatedFindingId?: string | null
+  createdAt: string
+}
+
 export interface BackendFinding {
   id: string
   runId: string
@@ -207,6 +228,13 @@ export interface BackendFinding {
   note?: string | null
   judgedAt?: string | null
   defectId?: string | null
+  clusterId: string
+  isClusterRoot: boolean
+  occurrenceCount: number
+  firstSeenAt: string
+  lastSeenAt: string
+  relatedFindingId?: string | null
+  occurrences?: BackendFindingOccurrence[] | null
   createdAt: string
 }
 

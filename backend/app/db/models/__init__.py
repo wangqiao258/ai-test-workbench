@@ -4,7 +4,7 @@ from app.db.models.case import CaseRequirementMarker, TestCase
 from app.db.models.identity import AppUser, ProjectMember
 from app.db.models.ingest import IdempotencyRecord, IngestionJob
 from app.db.models.project import ApiToken, Project, ProjectSecret
-from app.db.models.review import AuditLog, Defect, DefectEvent, Judgment
+from app.db.models.review import Defect, DefectEvent, Judgment
 from app.db.models.run import Artifact, Exchange, Run, RunCase
 
 __all__ = [
@@ -12,7 +12,6 @@ __all__ = [
     "ApiToken",
     "AppUser",
     "Artifact",
-    "AuditLog",
     "CaseOperationMarker",
     "CaseRequirementMarker",
     "Defect",

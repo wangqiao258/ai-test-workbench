@@ -36,7 +36,6 @@ from app.services.assets import (
     upsert_requirements,
 )
 from app.services.openapi_import import OpenApiParseError, parse_openapi_document
-from app.services.projects import record_audit
 
 router = APIRouter(prefix="/projects/{project_id}", tags=["assets"])
 
@@ -89,22 +88,13 @@ def get_openapi_doc(
 def upsert_requirement(
     project_id: UUID,
     payload: RequirementIn,
-    member: ProjectMember = Depends(
+    _: ProjectMember = Depends(
         require_role("admin", "tester", message="当前角色无权修改需求与接口资产")
     ),
     db: Session = Depends(get_db),
 ) -> RequirementOut:
     upsert_requirements(db, project_id, RequirementBatchIn(requirements=[payload]))
     requirement = load_requirement(db, project_id, payload.external_id)
-    record_audit(
-        db,
-        project_id,
-        member.user_id,
-        "requirement",
-        requirement.external_id,
-        "upsert",
-        after={"title": requirement.title, "version": requirement.version},
-    )
     db.commit()
     db.refresh(requirement)
     return requirement_out_one(db, project_id, requirement)
@@ -115,7 +105,7 @@ def update_requirement(
     project_id: UUID,
     requirement_id: str,
     payload: RequirementUpdateIn,
-    member: ProjectMember = Depends(
+    _: ProjectMember = Depends(
         require_role("admin", "tester", message="当前角色无权修改需求与接口资产")
     ),
     db: Session = Depends(get_db),
@@ -124,20 +114,9 @@ def update_requirement(
     updates = payload.model_dump(exclude_unset=True, exclude_none=True)
     if "title" in updates and not str(updates["title"]).strip():
         raise ApiError(422, "invalid_title", "需求标题不能为空")
-    before = {key: getattr(requirement, key) for key in updates}
     for key, value in updates.items():
         setattr(requirement, key, value)
     requirement.updated_at = utcnow()
-    record_audit(
-        db,
-        project_id,
-        member.user_id,
-        "requirement",
-        requirement.external_id,
-        "update",
-        before=before,
-        after=updates,
-    )
     db.commit()
     db.refresh(requirement)
     return requirement_out_one(db, project_id, requirement)
@@ -147,7 +126,7 @@ def update_requirement(
 def delete_requirement(
     project_id: UUID,
     requirement_id: str,
-    member: ProjectMember = Depends(
+    _: ProjectMember = Depends(
         require_role("admin", "tester", message="当前角色无权修改需求与接口资产")
     ),
     db: Session = Depends(get_db),
@@ -158,15 +137,6 @@ def delete_requirement(
             CaseRequirementMarker.project_id == project_id,
             CaseRequirementMarker.requirement_external_id == requirement.external_id,
         )
-    )
-    record_audit(
-        db,
-        project_id,
-        member.user_id,
-        "requirement",
-        requirement.external_id,
-        "delete",
-        before={"title": requirement.title},
     )
     db.delete(requirement)
     db.commit()
@@ -179,25 +149,15 @@ def delete_requirement(
 def upsert_openapi_doc(
     project_id: UUID,
     payload: OpenApiBatchIn,
-    member: ProjectMember = Depends(
+    _: ProjectMember = Depends(
         require_role("admin", "tester", message="当前角色无权修改需求与接口资产")
     ),
     db: Session = Depends(get_db),
 ) -> OpenApiDocOut:
     if not payload.docs:
         raise ApiError(422, "empty_docs", "至少导入一份 OpenAPI 文档")
-    result = upsert_openapi(db, project_id, payload)
-    last = payload.docs[-1].external_id
-    doc = load_openapi_doc(db, project_id, last)
-    record_audit(
-        db,
-        project_id,
-        member.user_id,
-        "openapi_doc",
-        doc.external_id,
-        "upsert",
-        after={"docCount": result.doc_count, "operationCount": result.operation_count},
-    )
+    upsert_openapi(db, project_id, payload)
+    doc = load_openapi_doc(db, project_id, payload.docs[-1].external_id)
     db.commit()
     return openapi_doc_out_one(db, project_id, doc)
 
@@ -206,7 +166,7 @@ def upsert_openapi_doc(
 def import_openapi_doc(
     project_id: UUID,
     payload: OpenApiImportIn,
-    member: ProjectMember = Depends(
+    _: ProjectMember = Depends(
         require_role("admin", "tester", message="当前角色无权修改需求与接口资产")
     ),
     db: Session = Depends(get_db),
@@ -222,17 +182,8 @@ def import_openapi_doc(
     except (OpenApiParseError, ValidationError) as exc:
         raise ApiError(422, "openapi_parse_failed", str(exc)) from exc
 
-    result = upsert_openapi(db, project_id, OpenApiBatchIn(docs=[doc_in]))
+    upsert_openapi(db, project_id, OpenApiBatchIn(docs=[doc_in]))
     doc = load_openapi_doc(db, project_id, doc_in.external_id)
-    record_audit(
-        db,
-        project_id,
-        member.user_id,
-        "openapi_doc",
-        doc.external_id,
-        "import",
-        after={"operationCount": result.operation_count},
-    )
     db.commit()
     return openapi_doc_out_one(db, project_id, doc)
 
@@ -242,7 +193,7 @@ def update_operation(
     project_id: UUID,
     operation_id: str,
     payload: OperationUpdateIn,
-    member: ProjectMember = Depends(
+    _: ProjectMember = Depends(
         require_role("admin", "tester", message="当前角色无权修改需求与接口资产")
     ),
     db: Session = Depends(get_db),
@@ -251,20 +202,9 @@ def update_operation(
     updates = payload.model_dump(exclude_unset=True, exclude_none=True)
     if "path" in updates and not str(updates["path"]).strip():
         raise ApiError(422, "invalid_path", "接口 path 不能为空")
-    before = {key: getattr(operation, key) for key in updates}
     for key, value in updates.items():
         setattr(operation, key, value)
     operation.updated_at = utcnow()
-    record_audit(
-        db,
-        project_id,
-        member.user_id,
-        "operation",
-        operation.external_id,
-        "update",
-        before=before,
-        after=updates,
-    )
     db.commit()
     db.refresh(operation)
     doc = db.get(OpenApiDoc, operation.doc_id)
@@ -282,7 +222,7 @@ def update_openapi_doc(
     project_id: UUID,
     doc_id: str,
     payload: OpenApiDocUpdateIn,
-    member: ProjectMember = Depends(
+    _: ProjectMember = Depends(
         require_role("admin", "tester", message="当前角色无权修改需求与接口资产")
     ),
     db: Session = Depends(get_db),
@@ -291,20 +231,9 @@ def update_openapi_doc(
     updates = payload.model_dump(exclude_unset=True, exclude_none=True)
     if "title" in updates and not str(updates["title"]).strip():
         raise ApiError(422, "invalid_title", "文档标题不能为空")
-    before = {key: getattr(doc, key) for key in updates}
     for key, value in updates.items():
         setattr(doc, key, value)
     doc.updated_at = utcnow()
-    record_audit(
-        db,
-        project_id,
-        member.user_id,
-        "openapi_doc",
-        doc.external_id,
-        "update",
-        before=before,
-        after=updates,
-    )
     db.commit()
     db.refresh(doc)
     return openapi_doc_out_one(db, project_id, doc)
@@ -314,7 +243,7 @@ def update_openapi_doc(
 def delete_openapi_doc(
     project_id: UUID,
     doc_id: str,
-    member: ProjectMember = Depends(
+    _: ProjectMember = Depends(
         require_role("admin", "tester", message="当前角色无权修改需求与接口资产")
     ),
     db: Session = Depends(get_db),
@@ -330,14 +259,5 @@ def delete_openapi_doc(
                 CaseOperationMarker.operation_external_id.in_(operation_ids),
             )
         )
-    record_audit(
-        db,
-        project_id,
-        member.user_id,
-        "openapi_doc",
-        doc.external_id,
-        "delete",
-        before={"title": doc.title, "operationCount": len(operation_ids)},
-    )
     db.delete(doc)
     db.commit()
