@@ -1,4 +1,4 @@
-/* ---------- Empty / skeleton / boot ---------- */
+/* ---------- Empty / boot ---------- */
 
 .empty-state {
   flex: 1;
@@ -45,65 +45,10 @@
   margin-top: 8px;
 }
 
-.skeleton {
-  display: block;
-  border-radius: 4px;
-  background: linear-gradient(90deg, #f0f0ea 25%, #f7f7f2 37%, #f0f0ea 63%);
-  background-size: 400% 100%;
-  animation: shimmer 1.4s ease infinite;
-}
-
-.skeleton-line {
-  height: 10px;
-  margin: 6px 0;
-}
-
-.skeleton-line-sm {
-  height: 8px;
-}
-
-.skeleton-dot {
-  width: 18px;
-  height: 18px;
-  flex: 0 0 18px;
-  border-radius: 50%;
-}
-
-.skeleton-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 14px;
-}
-
-.skeleton-row {
-  display: flex;
-  gap: 10px;
-}
-
-.skeleton-row > div {
-  flex: 1;
-}
-
-@keyframes shimmer {
-  0% {
-    background-position: 100% 0;
-  }
-  100% {
-    background-position: 0 0;
-  }
-}
-
 .boot-layout {
   flex: 1;
   min-height: 0;
   display: flex;
-}
-
-.boot-side {
-  width: 300px;
-  padding: 24px;
-  border-right: 1px solid var(--line);
 }
 
 .boot-main {
