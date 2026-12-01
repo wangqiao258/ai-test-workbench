@@ -13,7 +13,6 @@
   --primary-strong: #0b5340;
   --primary-weak: #e8f3ed;
   --primary-line: #c3ddd2;
-  --link: #0f6b4f;
   --success: #1a7f37;
   --success-weak: #e6f4ea;
   --warning: #9a6700;
@@ -23,15 +22,12 @@
   --ai: #0f5132;
   --ai-weak: #eef5f0;
   --ai-line: #cfe3d8;
-  --lime: #c6e05a;
   --radius: 3px;
   --radius-lg: 6px;
   --rail-left: 360px;
   --rail-right: 392px;
   --shadow-sm: 0 1px 0 rgba(31, 35, 40, 0.03);
   --shadow-md: 0 14px 36px rgba(31, 35, 40, 0.12);
-  --font-display: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
-    'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
   --mono: 'Cascadia Code', 'Cascadia Mono', ui-monospace, 'SFMono-Regular',
     Consolas, 'Liberation Mono', 'Courier New', monospace;
 }
