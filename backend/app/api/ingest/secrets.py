@@ -8,7 +8,7 @@ from app.core.time import utcnow
 from app.db.models.project import Project, ProjectSecret
 from app.db.session import get_db
 from app.schemas.secret import SecretOut, SecretResolveIn, SecretResolveOut
-from app.services.projects import list_project_secret_outs, record_audit
+from app.services.projects import list_project_secret_outs
 
 router = APIRouter(prefix="/secrets", tags=["ingest"])
 
@@ -42,16 +42,6 @@ def resolve_secrets(
             continue
         values[item.key] = decrypt_secret(item.value_ciphertext)
         item.last_used_at = now
-    if values:
-        record_audit(
-            db,
-            project.id,
-            None,
-            "project_secret",
-            ",".join(sorted(values)),
-            "resolve",
-            after={"keys": sorted(values)},
-        )
     missing.extend(key for key in payload.keys if key not in values and key not in missing)
     db.commit()
     return SecretResolveOut(values=values, missing=sorted(set(missing)))

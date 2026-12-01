@@ -37,6 +37,7 @@ export function ProjectSettingsDialog({
   const [entries, setEntries] = useState<ProjectEntry[]>([emptyEntry()])
   const [testRepoUrl, setTestRepoUrl] = useState('')
   const [testRepoRef, setTestRepoRef] = useState('')
+  const [casePolicy, setCasePolicy] = useState<'advisory' | 'strict'>('advisory')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -52,6 +53,7 @@ export function ProjectSettingsDialog({
     )
     setTestRepoUrl(project.testRepoUrl ?? '')
     setTestRepoRef(project.testRepoRef ?? '')
+    setCasePolicy(project.casePolicy ?? 'advisory')
     setError('')
     setBusy(false)
     setConfirmDelete(false)
@@ -82,6 +84,7 @@ export function ProjectSettingsDialog({
         entries: checked.entries,
         testRepoUrl: testRepoUrl.trim(),
         testRepoRef: testRepoRef.trim(),
+        casePolicy,
       })
     } catch (err) {
       setError(err instanceof Error ? err.message : '保存项目失败')
@@ -200,6 +203,19 @@ export function ProjectSettingsDialog({
                 spellCheck={false}
                 onChange={(event) => setTestRepoRef(event.target.value)}
               />
+            </label>
+            <label className="form-field">
+              <span>用例策略</span>
+              <select
+                className="select"
+                value={casePolicy}
+                onChange={(event) =>
+                  setCasePolicy(event.target.value as 'advisory' | 'strict')
+                }
+              >
+                <option value="advisory">宽松：重复用例自动合并</option>
+                <option value="strict">严格：只接受已登记用例</option>
+              </select>
             </label>
             <p className="dialog-note form-field-wide">
               AI 生成用例后先 commit 并 push 到该仓库，再上报用例索引；平台只存索引与证据，

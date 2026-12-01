@@ -8,33 +8,8 @@ from app.core.secrets import decrypt_secret
 from app.core.time import utcnow
 from app.db.models.identity import ProjectMember
 from app.db.models.project import Project, ProjectSecret
-from app.db.models.review import AuditLog
 from app.schemas.project import ProjectCreateIn, ProjectOut, ProjectUpdateIn
 from app.schemas.secret import SecretOut
-
-
-def record_audit(
-    db: Session,
-    project_id: uuid.UUID,
-    actor_user_id: uuid.UUID | None,
-    entity_type: str,
-    entity_id: str,
-    action: str,
-    *,
-    before: dict | None = None,
-    after: dict | None = None,
-) -> None:
-    db.add(
-        AuditLog(
-            project_id=project_id,
-            entity_type=entity_type,
-            entity_id=entity_id,
-            action=action,
-            actor_user_id=actor_user_id,
-            before=before,
-            after=after,
-        )
-    )
 
 
 def get_project_or_404(db: Session, project_id: uuid.UUID) -> Project:
@@ -51,6 +26,7 @@ def project_out(project: Project, role: str) -> ProjectOut:
         entries=project.entries or [],
         test_repo_url=project.test_repo_url,
         test_repo_ref=project.test_repo_ref,
+        case_policy=project.case_policy,
         updated_at=project.updated_at,
         role=role,
     )
@@ -82,35 +58,13 @@ def create_project(db: Session, user_id: uuid.UUID, payload: ProjectCreateIn) ->
     db.add(project)
     db.flush()
     db.add(ProjectMember(project_id=project.id, user_id=user_id, role="admin"))
-    record_audit(
-        db,
-        project.id,
-        user_id,
-        "project",
-        str(project.id),
-        "create",
-        after={"name": project.name, "entries": project.entries},
-    )
     return project
 
 
-def update_project(
-    db: Session, project: Project, payload: ProjectUpdateIn, actor_user_id: uuid.UUID
-) -> Project:
+def update_project(db: Session, project: Project, payload: ProjectUpdateIn) -> Project:
     updates = payload.model_dump(exclude_unset=True, exclude_none=True)
-    before = {key: getattr(project, key) for key in updates}
     for key, value in updates.items():
         setattr(project, key, value)
-    record_audit(
-        db,
-        project.id,
-        actor_user_id,
-        "project",
-        str(project.id),
-        "update",
-        before=before,
-        after=updates,
-    )
     return project
 
 

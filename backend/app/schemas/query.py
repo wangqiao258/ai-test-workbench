@@ -1,6 +1,8 @@
 from datetime import datetime
 from uuid import UUID
 
+from pydantic import Field
+
 from app.schemas.common import ApiModel
 
 
@@ -89,6 +91,7 @@ class AnalysisQueryOut(ApiModel):
 
 class CaseOut(ApiModel):
     nodeid: str
+    fingerprint: str = ""
     name: str
     file: str
     spec_path: str | None = None
@@ -120,6 +123,13 @@ class CaseArchiveOut(ApiModel):
     archived: bool
 
 
+class RequirementCaseOut(ApiModel):
+    nodeid: str
+    name: str
+    fingerprint: str = ""
+    last_status: str | None = None
+
+
 class RequirementOut(ApiModel):
     id: str
     title: str
@@ -130,6 +140,7 @@ class RequirementOut(ApiModel):
     content_md: str
     operation_ids: list[str]
     case_nodeids: list[str]
+    cases: list[RequirementCaseOut] = Field(default_factory=list)
 
 
 class RequirementQueueItem(ApiModel):

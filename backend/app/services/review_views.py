@@ -23,6 +23,7 @@ from app.schemas.review import (
     JudgmentOut,
 )
 from app.services.review import (
+    _load_cluster_occurrences,
     actor_name,
     build_defect_out,
     build_finding_out,
@@ -37,22 +38,29 @@ def finding_detail(
     finding: Finding,
     operations: list[Operation] | None = None,
 ) -> FindingDetailOut:
-    run = db.get(Run, finding.run_id)
     if operations is None:
         operations = list(
             db.scalars(select(Operation).where(Operation.project_id == project_id))
         )
-    defect = db.scalar(select(Defect).where(Defect.finding_id == finding.id))
+    root = finding
+    if not finding.is_cluster_root:
+        resolved = db.get(Finding, finding.cluster_id)
+        if resolved is not None:
+            root = resolved
+    run = db.get(Run, root.run_id)
+    defect = db.scalar(select(Defect).where(Defect.finding_id == root.id))
+    occurrences = _load_cluster_occurrences(db, project_id, [root]).get(root.id)
     base = build_finding_out(
-        finding,
+        root,
         run_external_id=run.external_id if run is not None else "",
-        operation_id=resolve_finding_operation_id(db, finding, operations),
+        operation_id=resolve_finding_operation_id(db, root, operations),
         defect_number=defect.number if defect is not None else None,
+        occurrences=occurrences,
     )
     rows = db.execute(
         select(Judgment, AppUser.display_name, AppUser.username)
         .outerjoin(AppUser, AppUser.id == Judgment.actor_user_id)
-        .where(Judgment.finding_id == finding.id)
+        .where(Judgment.finding_id == root.id)
         .order_by(Judgment.created_at)
     ).all()
     return FindingDetailOut(
@@ -124,10 +132,16 @@ def findings_page(
     page: int = 1,
     page_size: int = 20,
 ) -> FindingListOut:
-    conditions = [Finding.project_id == project_id]
+    conditions = [Finding.project_id == project_id, Finding.is_cluster_root.is_(True)]
     if run_id:
         run = resolve_run(db, project_id, run_id)
-        conditions.append(Finding.run_id == run.id)
+        conditions.append(
+            Finding.cluster_id.in_(
+                select(Finding.cluster_id).where(
+                    Finding.project_id == project_id, Finding.run_id == run.id
+                )
+            )
+        )
     if status is not None:
         conditions.append(Finding.status == status)
 
@@ -161,6 +175,7 @@ def findings_page(
     operations = list(
         db.scalars(select(Operation).where(Operation.project_id == project_id))
     )
+    occurrences_map = _load_cluster_occurrences(db, project_id, findings)
     return FindingListOut(
         items=[
             build_finding_out(
@@ -170,6 +185,7 @@ def findings_page(
                 ),
                 operation_id=resolve_finding_operation_id(db, item, operations),
                 defect_number=defect_map.get(item.id),
+                occurrences=occurrences_map.get(item.id),
             )
             for item in findings
         ],

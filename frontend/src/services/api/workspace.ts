@@ -27,7 +27,7 @@ import { mapProject } from './projects'
 import {
   mapCase,
   mapDefect,
-  mapFinding,
+  mapFindingCluster,
   mapRunCaseMeta,
   mapRunMeta,
 } from './runs'
@@ -91,7 +91,7 @@ async function loadProject(project: BackendProject): Promise<ProjectBundle> {
       cases: preloaded.get(item.id) ?? [],
       casesLoaded: preloaded.has(item.id),
     })),
-    findings: findingsPage.items.map((item) => mapFinding(projectId, item)),
+    findings: findingsPage.items.flatMap((item) => mapFindingCluster(projectId, item)),
     defects: defectsPage.items.map((item) => mapDefect(projectId, item)),
     summaries: {},
   }
@@ -137,11 +137,18 @@ export const fetchRunsPage = (projectId: string, page: number) =>
     (item) => mapRunMeta(projectId, item),
   )
 
-export const fetchFindingsPage = (projectId: string, page: number) =>
-  fetchPage<BackendFinding, Finding>(
+export const fetchFindingsPage = async (
+  projectId: string,
+  page: number,
+): Promise<PageResult<Finding>> => {
+  const result = await fetchJson<Page<BackendFinding>>(
     `/projects/${projectId}/findings?page=${page}&page_size=${PAGE_SIZE.findings}`,
-    (item) => mapFinding(projectId, item),
   )
+  return {
+    items: result.items.flatMap((item) => mapFindingCluster(projectId, item)),
+    total: result.total,
+  }
+}
 
 export const fetchDefectsPage = (projectId: string, page: number) =>
   fetchPage<BackendDefect, Defect>(

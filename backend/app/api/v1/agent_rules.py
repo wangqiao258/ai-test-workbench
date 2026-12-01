@@ -9,7 +9,7 @@ from app.db.models.identity import ProjectMember
 from app.db.models.project import Project
 from app.db.session import get_db
 from app.schemas.project import AgentRulesIn, AgentRulesOut
-from app.services.projects import get_project_or_404, record_audit
+from app.services.projects import get_project_or_404
 
 router = APIRouter(prefix="/projects/{project_id}/agent-rules", tags=["projects"])
 
@@ -38,22 +38,11 @@ def get_agent_rules(
 def save_agent_rules(
     project_id: UUID,
     payload: AgentRulesIn,
-    member: ProjectMember = Depends(ADMIN_ONLY),
+    _: ProjectMember = Depends(ADMIN_ONLY),
     db: Session = Depends(get_db),
 ) -> AgentRulesOut:
     project = get_project_or_404(db, project_id)
-    before = project.agent_rules
     project.agent_rules = payload.rules
-    record_audit(
-        db,
-        project_id,
-        member.user_id,
-        "project_agent_rules",
-        str(project_id),
-        "update",
-        before={"rules": before},
-        after={"rules": payload.rules},
-    )
     db.commit()
     return _out(project)
 
@@ -61,21 +50,10 @@ def save_agent_rules(
 @router.delete("", response_model=AgentRulesOut)
 def reset_agent_rules(
     project_id: UUID,
-    member: ProjectMember = Depends(ADMIN_ONLY),
+    _: ProjectMember = Depends(ADMIN_ONLY),
     db: Session = Depends(get_db),
 ) -> AgentRulesOut:
     project = get_project_or_404(db, project_id)
-    before = project.agent_rules
     project.agent_rules = None
-    record_audit(
-        db,
-        project_id,
-        member.user_id,
-        "project_agent_rules",
-        str(project_id),
-        "reset",
-        before={"rules": before},
-        after={"rules": None},
-    )
     db.commit()
     return _out(project)

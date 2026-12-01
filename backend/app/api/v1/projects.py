@@ -7,20 +7,7 @@ from app.core.deps import get_current_user, require_role
 from app.db.models.identity import AppUser, ProjectMember
 from app.db.session import get_db
 from app.schemas.project import ProjectCreateIn, ProjectOut, ProjectUpdateIn
-from app.services.projects import (
-    create_project as create_project_service,
-)
-from app.services.projects import (
-    delete_project as delete_project_service,
-)
-from app.services.projects import (
-    get_project_or_404,
-    list_project_outs,
-    project_out,
-)
-from app.services.projects import (
-    update_project as update_project_service,
-)
+from app.services import projects as project_service
 from app.services.storage import get_storage
 
 router = APIRouter(prefix="/projects", tags=["projects"])
@@ -32,7 +19,7 @@ def list_projects(
     db: Session = Depends(get_db),
 ) -> list[ProjectOut]:
     get_storage().purge_expired_trash()
-    return list_project_outs(db, user.id)
+    return project_service.list_project_outs(db, user.id)
 
 
 @router.post("", response_model=ProjectOut, status_code=201)
@@ -41,10 +28,10 @@ def create_project(
     user: AppUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ProjectOut:
-    project = create_project_service(db, user.id, payload)
+    project = project_service.create_project(db, user.id, payload)
     db.commit()
     db.refresh(project)
-    return project_out(project, "admin")
+    return project_service.project_out(project, "admin")
 
 
 @router.patch("/{project_id}", response_model=ProjectOut)
@@ -56,11 +43,11 @@ def update_project(
     ),
     db: Session = Depends(get_db),
 ) -> ProjectOut:
-    project = get_project_or_404(db, project_id)
-    update_project_service(db, project, payload, member.user_id)
+    project = project_service.get_project_or_404(db, project_id)
+    project_service.update_project(db, project, payload)
     db.commit()
     db.refresh(project)
-    return project_out(project, member.role)
+    return project_service.project_out(project, member.role)
 
 
 @router.delete("/{project_id}", status_code=204)
@@ -71,7 +58,7 @@ def delete_project(
     ),
     db: Session = Depends(get_db),
 ) -> None:
-    project = get_project_or_404(db, project_id)
-    delete_project_service(db, project, member.user_id)
+    project = project_service.get_project_or_404(db, project_id)
+    project_service.delete_project(db, project, member.user_id)
     db.commit()
     get_storage().move_project_to_trash(project_id)

@@ -1,10 +1,6 @@
 import { useEffect, useState, type ChangeEvent } from 'react'
 import type { HttpMethod, OpenApiDoc, Operation, Requirement } from '../types'
-import type {
-  OpenApiImportInput,
-  OperationInput,
-  RequirementInput,
-} from '../services/api'
+import type { OpenApiImportInput, OperationInput, RequirementInput } from '../services/api'
 import { DialogShell } from './ui'
 
 const splitTags = (value: string) =>
@@ -20,12 +16,7 @@ interface RequirementDialogProps {
   onSubmit: (input: RequirementInput) => Promise<void>
 }
 
-export function RequirementDialog({
-  open,
-  initial,
-  onCancel,
-  onSubmit,
-}: RequirementDialogProps) {
+export function RequirementDialog({ open, initial, onCancel, onSubmit }: RequirementDialogProps) {
   const editing = Boolean(initial)
   const [externalId, setExternalId] = useState('')
   const [title, setTitle] = useState('')
@@ -101,35 +92,19 @@ export function RequirementDialog({
         </label>
         <label className="form-field">
           <span>标题</span>
-          <input
-            value={title}
-            placeholder="订单创建与库存锁定"
-            onChange={(event) => setTitle(event.target.value)}
-          />
+          <input value={title} placeholder="订单创建与库存锁定" onChange={(event) => setTitle(event.target.value)} />
         </label>
         <label className="form-field">
           <span>版本</span>
-          <input
-            value={version}
-            placeholder="v1.2"
-            onChange={(event) => setVersion(event.target.value)}
-          />
+          <input value={version} placeholder="v1.2" onChange={(event) => setVersion(event.target.value)} />
         </label>
         <label className="form-field">
           <span>负责人</span>
-          <input
-            value={owner}
-            placeholder="交易产品组"
-            onChange={(event) => setOwner(event.target.value)}
-          />
+          <input value={owner} placeholder="交易产品组" onChange={(event) => setOwner(event.target.value)} />
         </label>
         <label className="form-field form-field-wide">
           <span>标签</span>
-          <input
-            value={tags}
-            placeholder="订单, 库存, 核心链路"
-            onChange={(event) => setTags(event.target.value)}
-          />
+          <input value={tags} placeholder="订单, 库存, 核心链路" onChange={(event) => setTags(event.target.value)} />
         </label>
         <label className="form-field form-field-wide">
           <span>需求正文（Markdown）</span>
@@ -153,11 +128,7 @@ interface OpenApiImportDialogProps {
   onSubmit: (input: OpenApiImportInput) => Promise<void>
 }
 
-export function OpenApiImportDialog({
-  open,
-  onCancel,
-  onSubmit,
-}: OpenApiImportDialogProps) {
+export function OpenApiImportDialog({ open, onCancel, onSubmit }: OpenApiImportDialogProps) {
   const [externalId, setExternalId] = useState('')
   const [title, setTitle] = useState('')
   const [version, setVersion] = useState('')
@@ -247,28 +218,16 @@ export function OpenApiImportDialog({
         </label>
         <label className="form-field">
           <span>文档标题</span>
-          <input
-            value={title}
-            placeholder="订单服务接口"
-            onChange={(event) => setTitle(event.target.value)}
-          />
+          <input value={title} placeholder="订单服务接口" onChange={(event) => setTitle(event.target.value)} />
         </label>
         <label className="form-field">
           <span>版本</span>
-          <input
-            value={version}
-            placeholder="v1.4"
-            onChange={(event) => setVersion(event.target.value)}
-          />
+          <input value={version} placeholder="v1.4" onChange={(event) => setVersion(event.target.value)} />
         </label>
         <label className="form-field">
           <span>从文件读取</span>
           <span className="file-pick">
-            <input
-              type="file"
-              accept=".json,.yaml,.yml,application/json,text/yaml"
-              onChange={pickFile}
-            />
+            <input type="file" accept=".json,.yaml,.yml,application/json,text/yaml" onChange={pickFile} />
             <em>{filename || '选择 .json / .yaml / .yml'}</em>
           </span>
         </label>
@@ -278,7 +237,9 @@ export function OpenApiImportDialog({
             className="textarea textarea-code"
             rows={14}
             value={content}
-            placeholder={'openapi: 3.0.3\ninfo:\n  title: 订单服务\n  version: 1.4.0\npaths:\n  /orders:\n    head: ...'}
+            placeholder={
+              'openapi: 3.0.3\ninfo:\n  title: 订单服务\n  version: 1.4.0\npaths:\n  /orders:\n    head: ...'
+            }
             spellCheck={false}
             onChange={(event) => setContent(event.target.value)}
           />
@@ -295,12 +256,7 @@ interface DocSettingsDialogProps {
   onSubmit: (input: { title?: string; version?: string; baseUrl?: string; description?: string }) => Promise<void>
 }
 
-export function DocSettingsDialog({
-  open,
-  initial,
-  onCancel,
-  onSubmit,
-}: DocSettingsDialogProps) {
+export function DocSettingsDialog({ open, initial, onCancel, onSubmit }: DocSettingsDialogProps) {
   const [title, setTitle] = useState('')
   const [version, setVersion] = useState('')
   const [baseUrl, setBaseUrl] = useState('')
@@ -385,16 +341,7 @@ export function DocSettingsDialog({
   )
 }
 
-const METHOD_OPTIONS: HttpMethod[] = [
-  'GET',
-  'POST',
-  'PUT',
-  'PATCH',
-  'DELETE',
-  'HEAD',
-  'OPTIONS',
-  'TRACE',
-]
+const METHOD_OPTIONS: HttpMethod[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', 'TRACE']
 
 interface OperationDialogProps {
   open: boolean
@@ -403,12 +350,7 @@ interface OperationDialogProps {
   onSubmit: (input: OperationInput) => Promise<void>
 }
 
-export function OperationDialog({
-  open,
-  initial,
-  onCancel,
-  onSubmit,
-}: OperationDialogProps) {
+export function OperationDialog({ open, initial, onCancel, onSubmit }: OperationDialogProps) {
   const [method, setMethod] = useState<HttpMethod>('GET')
   const [path, setPath] = useState('')
   const [summary, setSummary] = useState('')
@@ -467,10 +409,7 @@ export function OperationDialog({
       <div className="form-grid">
         <label className="form-field">
           <span>请求方法</span>
-          <select
-            value={method}
-            onChange={(event) => setMethod(event.target.value as HttpMethod)}
-          >
+          <select value={method} onChange={(event) => setMethod(event.target.value as HttpMethod)}>
             {METHOD_OPTIONS.map((item) => (
               <option key={item} value={item}>
                 {item}
@@ -480,18 +419,11 @@ export function OperationDialog({
         </label>
         <label className="form-field">
           <span>Path *</span>
-          <input
-            value={path}
-            spellCheck={false}
-            onChange={(event) => setPath(event.target.value)}
-          />
+          <input value={path} spellCheck={false} onChange={(event) => setPath(event.target.value)} />
         </label>
         <label className="form-field form-field-wide">
           <span>摘要</span>
-          <input
-            value={summary}
-            onChange={(event) => setSummary(event.target.value)}
-          />
+          <input value={summary} onChange={(event) => setSummary(event.target.value)} />
         </label>
         <label className="form-field">
           <span>分组</span>

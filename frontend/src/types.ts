@@ -10,7 +10,7 @@ export type FindingType =
   | 'duplicate'
   | 'flaky'
 export type Verdict = 'confirm' | 'reject' | 'false-positive'
-export type FindingStatus = 'pending' | 'confirmed' | 'rejected' | 'false-positive'
+export type FindingStatus = 'pending' | 'confirmed' | 'rejected' | 'false-positive' | 'linked'
 export type HttpMethod =
   | 'GET'
   | 'POST'
@@ -34,6 +34,7 @@ export interface Project {
   entries: ProjectEntry[]
   testRepoUrl: string
   testRepoRef: string
+  casePolicy: 'advisory' | 'strict'
   updatedAt: string
   /** 当前用户在该项目中的角色，仅真实后端返回 */
   role?: string
@@ -196,6 +197,26 @@ export interface Run {
   casesLoaded?: boolean
 }
 
+export interface FindingOccurrence {
+  id: string
+  runId: string
+  runExternalId: string
+  nodeid: string
+  type: FindingType
+  title: string
+  summary: string
+  rootCause: string
+  impact: string
+  suggestedSeverity: Severity
+  exchangeIndex?: number
+  evidence: number[]
+  requirementId?: string
+  status: FindingStatus
+  defectId?: string
+  relatedFindingId?: string
+  createdAt: string
+}
+
 export interface Finding {
   projectId: string
   id: string
@@ -217,6 +238,13 @@ export interface Finding {
   judgedAt?: string
   defectId?: string
   createdAt: string
+  clusterId: string
+  isClusterRoot: boolean
+  occurrenceCount: number
+  firstSeenAt: string
+  lastSeenAt: string
+  relatedFindingId?: string
+  occurrences: FindingOccurrence[]
 }
 
 export interface Defect {

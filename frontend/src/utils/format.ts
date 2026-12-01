@@ -1,5 +1,7 @@
 import type {
   DefectStatus,
+  Finding,
+  FindingOccurrence,
   FindingType,
   RunStatus,
   Severity,
@@ -53,6 +55,45 @@ export function formatDateTime(iso: string): string {
   return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(
     date.getHours(),
   )}:${pad(date.getMinutes())}`
+}
+
+export function latestOccurrence(finding: Finding): FindingOccurrence | undefined {
+  return finding.occurrences[finding.occurrences.length - 1]
+}
+
+export function occurrenceForCase(
+  finding: Finding,
+  runId: string,
+  nodeid: string,
+): FindingOccurrence | undefined {
+  return finding.occurrences.find(
+    (item) => item.runId === runId && item.nodeid === nodeid,
+  )
+}
+
+export function occurrenceForRun(
+  finding: Finding,
+  runId: string,
+): FindingOccurrence | undefined {
+  return finding.occurrences.find((item) => item.runId === runId)
+}
+
+export function findingTarget(
+  finding: Finding,
+  occurrence?: FindingOccurrence,
+): {
+  findingId: string
+  runId: string
+  evidenceNodeid: string
+  exchangeIndex: number
+} {
+  const target = occurrence ?? latestOccurrence(finding)
+  return {
+    findingId: target?.id ?? finding.id,
+    runId: target?.runId ?? finding.runId,
+    evidenceNodeid: target?.nodeid ?? finding.nodeid,
+    exchangeIndex: target?.exchangeIndex ?? finding.exchangeIndex ?? 0,
+  }
 }
 
 export function formatFullTime(iso: string): string {

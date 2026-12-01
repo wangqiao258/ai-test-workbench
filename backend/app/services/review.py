@@ -14,10 +14,15 @@ from app.db.models.project import Project
 from app.db.models.review import Defect, DefectEvent, Judgment
 from app.db.models.run import Exchange, Run, RunCase
 from app.schemas.agent import AiTicketOut
-from app.schemas.review import DefectDecisionOut, DefectOut, FindingOut, JudgeOut
+from app.schemas.review import (
+    DefectDecisionOut,
+    DefectOut,
+    FindingOccurrenceOut,
+    FindingOut,
+    JudgeOut,
+)
 from app.services.lookups import load_by_external_id, load_by_number
 from app.services.operations import compile_path
-from app.services.projects import record_audit
 
 DEFECT_TRANSITIONS: dict[str, set[str]] = {
     "open": {"closed"},
@@ -84,13 +89,19 @@ def _ai_ticket(
 
 
 def finding_ai_ticket(db: Session, finding: Finding) -> AiTicketOut:
-    run = db.get(Run, finding.run_id)
+    latest = db.scalar(
+        select(Finding)
+        .where(Finding.project_id == finding.project_id, Finding.cluster_id == finding.cluster_id)
+        .order_by(Finding.created_at.desc(), Finding.external_id.desc())
+    )
+    target = latest or finding
+    run = db.get(Run, target.run_id)
     return _ai_ticket(
         finding.project_id,
         kind="findings",
         resource_id=finding.external_id,
         run_ref=run.external_id if run is not None else None,
-        nodeid=finding.nodeid,
+        nodeid=target.nodeid,
     )
 
 
@@ -170,13 +181,90 @@ def resolve_finding_operation_id(
     return None
 
 
+def _load_cluster_occurrences(
+    db: Session,
+    project_id: uuid.UUID,
+    roots: list[Finding],
+) -> dict[uuid.UUID, list[FindingOccurrenceOut]]:
+    if not roots:
+        return {}
+    root_ids = [root.id for root in roots]
+    members = list(
+        db.scalars(
+            select(Finding)
+            .where(Finding.project_id == project_id, Finding.cluster_id.in_(root_ids))
+            .order_by(Finding.created_at, Finding.external_id)
+        )
+    )
+    run_ids = {member.run_id for member in members}
+    run_map = (
+        dict(db.execute(select(Run.id, Run.external_id).where(Run.id.in_(run_ids))).all())
+        if run_ids
+        else {}
+    )
+    related_ids = {member.related_finding_id for member in members if member.related_finding_id}
+    related_map = (
+        dict(
+            db.execute(
+                select(Finding.id, Finding.external_id).where(Finding.id.in_(related_ids))
+            ).all()
+        )
+        if related_ids
+        else {}
+    )
+    defect_map = dict(
+        db.execute(
+            select(Defect.finding_id, Defect.number).where(
+                Defect.project_id == project_id, Defect.finding_id.in_(root_ids)
+            )
+        ).all()
+    )
+    grouped: dict[uuid.UUID, list[Finding]] = {}
+    for member in members:
+        grouped.setdefault(member.cluster_id, []).append(member)
+    result: dict[uuid.UUID, list[FindingOccurrenceOut]] = {}
+    for root in roots:
+        items = grouped.get(root.id) or []
+        if not any(item.id == root.id for item in items):
+            items = [root, *items]
+        defect_number = defect_map.get(root.id)
+        result[root.id] = [
+            FindingOccurrenceOut(
+                id=item.external_id,
+                run_id=item.run_id,
+                run_external_id=run_map.get(item.run_id, ""),
+                nodeid=item.nodeid,
+                type=item.type,
+                title=item.title,
+                summary=item.summary,
+                root_cause=item.root_cause,
+                impact=item.impact,
+                suggested_severity=item.suggested_severity,
+                exchange_index=item.exchange_index,
+                evidence=list(
+                    item.evidence
+                    or ([item.exchange_index] if item.exchange_index is not None else [])
+                ),
+                requirement_id=item.requirement_external_id,
+                status=item.status,
+                defect_id=defect_number,
+                related_finding_id=related_map.get(item.related_finding_id),
+                created_at=item.created_at,
+            )
+            for item in items
+        ]
+    return result
+
+
 def build_finding_out(
     finding: Finding,
     *,
     run_external_id: str,
     operation_id: str | None,
     defect_number: str | None,
+    occurrences: list[FindingOccurrenceOut] | None = None,
 ) -> FindingOut:
+    items = occurrences or []
     return FindingOut(
         id=finding.external_id,
         run_id=finding.run_id,
@@ -199,6 +287,12 @@ def build_finding_out(
         note=finding.note,
         judged_at=finding.judged_at,
         defect_id=defect_number,
+        cluster_id=finding.external_id,
+        is_cluster_root=finding.is_cluster_root,
+        occurrence_count=len(items) or 1,
+        first_seen_at=items[0].created_at if items else finding.created_at,
+        last_seen_at=items[-1].created_at if items else finding.created_at,
+        occurrences=items,
         created_at=finding.created_at,
     )
 
@@ -249,7 +343,7 @@ def _change_defect_status(
     db: Session,
     defect: Defect,
     to_status: str,
-    actor_user_id: uuid.UUID,
+    actor_user_id: uuid.UUID | None,
     note: str,
 ) -> None:
     from_status = defect.status
@@ -266,16 +360,22 @@ def _change_defect_status(
             actor_user_id=actor_user_id,
         )
     )
-    record_audit(
-        db,
-        defect.project_id,
-        actor_user_id,
-        "defect",
-        defect.number,
-        "status_change",
-        before={"status": from_status, "version": old_version},
-        after={"status": to_status, "version": defect.version, "note": note},
+
+
+def reopen_defect_on_regression(
+    db: Session, project_id: uuid.UUID, root_finding_id: uuid.UUID
+) -> Defect | None:
+    defect = db.execute(
+        select(Defect)
+        .where(Defect.project_id == project_id, Defect.finding_id == root_finding_id)
+        .with_for_update()
+    ).scalar_one_or_none()
+    if defect is None or defect.status != "closed":
+        return None
+    _change_defect_status(
+        db, defect, "open", None, note="回归复现，自动重新打开"
     )
+    return defect
 
 
 def judge_finding(
@@ -293,6 +393,10 @@ def judge_finding(
     ).scalar_one_or_none()
     if finding is None:
         raise ApiError(404, "finding_not_found", "AI finding 不存在")
+    if not finding.is_cluster_root:
+        root = db.get(Finding, finding.cluster_id)
+        if root is not None:
+            finding = root
 
     now = utcnow()
     run = db.get(Run, finding.run_id)
@@ -301,11 +405,6 @@ def judge_finding(
     )
     operation_id = resolve_finding_operation_id(db, finding, operations)
     defect = db.scalar(select(Defect).where(Defect.finding_id == finding.id))
-    audit_before = {
-        "status": finding.status,
-        "note": finding.note,
-        "defectId": defect.number if defect is not None else None,
-    }
 
     if verdict == "confirm":
         if defect is None:
@@ -344,15 +443,6 @@ def judge_finding(
                     actor_user_id=actor_user_id,
                 )
             )
-            record_audit(
-                db,
-                project_id,
-                actor_user_id,
-                "defect",
-                defect.number,
-                "create",
-                after={"status": "open", "findingId": finding.external_id},
-            )
         elif defect.status == "closed":
             _change_defect_status(
                 db, defect, "open", actor_user_id, note="重新确认 finding，缺陷重新打开"
@@ -375,21 +465,6 @@ def judge_finding(
             actor_user_id=actor_user_id,
         )
     )
-    record_audit(
-        db,
-        project_id,
-        actor_user_id,
-        "finding",
-        finding.external_id,
-        "judge",
-        before=audit_before,
-        after={
-            "status": finding.status,
-            "note": note,
-            "verdict": verdict,
-            "defectId": defect.number if defect is not None else None,
-        },
-    )
     db.flush()
 
     return JudgeOut(
@@ -398,6 +473,7 @@ def judge_finding(
             run_external_id=run.external_id if run is not None else "",
             operation_id=operation_id,
             defect_number=defect.number if defect is not None else None,
+            occurrences=_load_cluster_occurrences(db, project_id, [finding]).get(finding.id),
         ),
         defect=build_defect_out(
             defect,

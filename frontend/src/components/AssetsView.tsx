@@ -1,19 +1,10 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import type { AppData, NavState, Navigate, ToastTone } from '../types'
 import { api } from '../services/api'
-import type {
-  OpenApiImportInput,
-  OperationInput,
-  RequirementInput,
-} from '../services/api'
+import type { OpenApiImportInput, OperationInput, RequirementInput } from '../services/api'
 import { renderMarkdown } from '../utils/markdown'
 import { ConfirmDialog } from './ui'
-import {
-  DocSettingsDialog,
-  OpenApiImportDialog,
-  OperationDialog,
-  RequirementDialog,
-} from './AssetDialogs'
+import { DocSettingsDialog, OpenApiImportDialog, OperationDialog, RequirementDialog } from './AssetDialogs'
 import { AssetsEmptyView, AssetsHeader } from './assets/AssetsShell'
 import { RequirementSection } from './assets/RequirementSection'
 import { OpenApiList } from './assets/OpenApiList'
@@ -31,48 +22,25 @@ interface Props {
 
 type DialogKey = 'requirement-new' | 'requirement-edit' | 'openapi-import' | 'doc-edit' | 'operation-edit'
 
-export function AssetsView({
-  data,
-  nav,
-  navigate,
-  canEdit,
-  onRefresh,
-  onToast,
-}: Props) {
+export function AssetsView({ data, nav, navigate, canEdit, onRefresh, onToast }: Props) {
   const [mode, setMode] = useState<'render' | 'source'>('render')
   const [opSearch, setOpSearch] = useState('')
   const [dialog, setDialog] = useState<DialogKey | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<'requirement' | 'doc' | null>(null)
 
-  const requirement =
-    data.requirements.find((item) => item.id === nav.requirementId) ??
-    data.requirements[0]
-  const doc =
-    data.openapi.find((item) => item.id === nav.docId) ?? data.openapi[0]
-  const operation = doc
-    ? doc.operations.find((item) => item.id === nav.operationId) ??
-      doc.operations[0]
-    : undefined
+  const requirement = data.requirements.find((item) => item.id === nav.requirementId) ?? data.requirements[0]
+  const doc = data.openapi.find((item) => item.id === nav.docId) ?? data.openapi[0]
+  const operation = doc ? (doc.operations.find((item) => item.id === nav.operationId) ?? doc.operations[0]) : undefined
 
-  const rendered = useMemo(
-    () => renderMarkdown(requirement?.contentMd ?? ''),
-    [requirement],
-  )
+  const rendered = useMemo(() => renderMarkdown(requirement?.contentMd ?? ''), [requirement])
 
   const linkedOperations = useMemo(
-    () =>
-      data.openapi
-        .flatMap((item) => item.operations)
-        .filter((item) => requirement?.operationIds.includes(item.id)),
-    [data.openapi, requirement],
+    () => data.openapi.flatMap((item) => item.operations).filter((item) => requirement?.operationIds.includes(item.id)),
+    [data.openapi, requirement]
   )
   const linkedCases = useMemo(
-    () =>
-      data.cases.filter(
-        (item) =>
-          !item.archivedAt && requirement?.caseNodeids.includes(item.nodeid),
-      ),
-    [data.cases, requirement],
+    () => data.cases.filter((item) => !item.archivedAt && requirement?.caseNodeids.includes(item.nodeid)),
+    [data.cases, requirement]
   )
 
   const opGroups = useMemo(() => {
@@ -80,9 +48,7 @@ export function AssetsView({
     const keyword = opSearch.trim().toLowerCase()
     const filtered = doc.operations.filter((item) => {
       if (!keyword) return true
-      return `${item.path} ${item.summary} ${item.tag}`
-        .toLowerCase()
-        .includes(keyword)
+      return `${item.path} ${item.summary} ${item.tag}`.toLowerCase().includes(keyword)
     })
     const groups = new Map<string, typeof filtered>()
     filtered.forEach((item) => {
@@ -91,17 +57,9 @@ export function AssetsView({
     return Array.from(groups.entries())
   }, [doc, opSearch])
 
-  const opRequirement = data.requirements.find((item) =>
-    operation?.requirementIds.includes(item.id),
-  )
-  const opCases = data.cases.filter(
-    (item) =>
-      !item.archivedAt && operation?.caseNodeids.includes(item.nodeid),
-  )
-  const totalOperations = data.openapi.reduce(
-    (acc, item) => acc + item.operations.length,
-    0,
-  )
+  const opRequirement = data.requirements.find((item) => operation?.requirementIds.includes(item.id))
+  const opCases = data.cases.filter((item) => !item.archivedAt && operation?.caseNodeids.includes(item.nodeid))
+  const totalOperations = data.openapi.reduce((acc, item) => acc + item.operations.length, 0)
   const hasRequirements = data.requirements.length > 0
   const hasDocs = data.openapi.length > 0
 
@@ -145,12 +103,7 @@ export function AssetsView({
     })
   }
 
-  const saveDoc = async (input: {
-    title?: string
-    version?: string
-    baseUrl?: string
-    description?: string
-  }) => {
+  const saveDoc = async (input: { title?: string; version?: string; baseUrl?: string; description?: string }) => {
     if (!doc) return
     const updated = await api.updateOpenApiDoc(nav.projectId, doc.id, input)
     setDialog(null)
@@ -172,11 +125,7 @@ export function AssetsView({
 
   const saveOperation = async (input: OperationInput) => {
     if (!operation) return
-    const updated = await api.updateOperation(
-      nav.projectId,
-      operation.id,
-      input,
-    )
+    const updated = await api.updateOperation(nav.projectId, operation.id, input)
     setDialog(null)
     onToast('接口已更新', 'success')
     await onRefresh({
@@ -234,11 +183,7 @@ export function AssetsView({
     </>
   )
 
-  const renderEmptyView = (
-    title: string,
-    description: string,
-    action?: ReactNode,
-  ) => (
+  const renderEmptyView = (title: string, description: string, action?: ReactNode) => (
     <AssetsEmptyView
       title={title}
       description={description}
@@ -262,22 +207,14 @@ export function AssetsView({
       '点击右上角导入需求 Markdown 或 OpenAPI 文档，导入后即可在这里查看和编辑。',
       canEdit ? (
         <div className="empty-actions">
-          <button
-            type="button"
-            className="btn"
-            onClick={() => setDialog('requirement-new')}
-          >
+          <button type="button" className="btn" onClick={() => setDialog('requirement-new')}>
             导入需求
           </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => setDialog('openapi-import')}
-          >
+          <button type="button" className="btn btn-primary" onClick={() => setDialog('openapi-import')}>
             导入 OpenAPI
           </button>
         </div>
-      ) : undefined,
+      ) : undefined
     )
   }
 
@@ -287,15 +224,11 @@ export function AssetsView({
       '当前项目只有接口契约。点击右上角导入需求，或切换到「接口契约」查看接口。',
       canEdit ? (
         <div className="empty-actions">
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => setDialog('requirement-new')}
-          >
+          <button type="button" className="btn btn-primary" onClick={() => setDialog('requirement-new')}>
             导入需求
           </button>
         </div>
-      ) : undefined,
+      ) : undefined
     )
   }
 
@@ -305,15 +238,11 @@ export function AssetsView({
       '当前项目还没有接口契约。点击右上角导入 OpenAPI 文档（支持 JSON / YAML），或切换到「需求文档」。',
       canEdit ? (
         <div className="empty-actions">
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => setDialog('openapi-import')}
-          >
+          <button type="button" className="btn btn-primary" onClick={() => setDialog('openapi-import')}>
             导入 OpenAPI
           </button>
         </div>
-      ) : undefined,
+      ) : undefined
     )
   }
 
@@ -367,12 +296,7 @@ export function AssetsView({
             canEdit={canEdit}
             onEditOperation={() => setDialog('operation-edit')}
           />
-          <OpenApiRail
-            doc={doc}
-            requirement={opRequirement}
-            cases={opCases}
-            navigate={navigate}
-          />
+          <OpenApiRail doc={doc} requirement={opRequirement} cases={opCases} navigate={navigate} />
         </div>
       ) : null}
 

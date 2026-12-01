@@ -13,19 +13,37 @@ from app.schemas.query import (
     OperationOut,
     OperationSummaryListOut,
     OperationSummaryOut,
+    RequirementCaseOut,
     RequirementOut,
 )
 
 
-def _requirement_case_map(db: Session, project_id: UUID) -> dict[str, list[str]]:
-    mapping: dict[str, list[str]] = defaultdict(list)
+def _requirement_case_details(
+    db: Session, project_id: UUID
+) -> dict[str, list[RequirementCaseOut]]:
+    mapping: dict[str, list[RequirementCaseOut]] = defaultdict(list)
     rows = db.execute(
-        select(CaseRequirementMarker.requirement_external_id, TestCase.nodeid)
+        select(
+            CaseRequirementMarker.requirement_external_id,
+            TestCase.nodeid,
+            TestCase.name,
+            TestCase.fingerprint,
+            TestCase.last_status,
+        )
         .join(TestCase, TestCase.id == CaseRequirementMarker.case_id)
         .where(CaseRequirementMarker.project_id == project_id)
     ).all()
-    for requirement_id, nodeid in rows:
-        mapping[requirement_id].append(nodeid)
+    for requirement_id, nodeid, name, fingerprint, last_status in rows:
+        mapping[requirement_id].append(
+            RequirementCaseOut(
+                nodeid=nodeid,
+                name=name,
+                fingerprint=fingerprint or "",
+                last_status=last_status,
+            )
+        )
+    for items in mapping.values():
+        items.sort(key=lambda item: item.nodeid)
     return mapping
 
 
@@ -81,11 +99,12 @@ def operation_requirement_map(db: Session, project_id: UUID) -> dict[str, list[s
 def requirement_out(
     requirement: Requirement,
     operation_map: dict[str, list[str]],
-    case_map: dict[str, list[str]],
+    case_map: dict[str, list[RequirementCaseOut]],
     tested_operation_map: dict[str, list[str]],
 ) -> RequirementOut:
     operation_ids = set(operation_map.get(requirement.external_id, []))
     operation_ids.update(tested_operation_map.get(requirement.external_id, []))
+    cases = case_map.get(requirement.external_id, [])
     return RequirementOut(
         id=requirement.external_id,
         title=requirement.title,
@@ -95,7 +114,8 @@ def requirement_out(
         updated_at=requirement.updated_at,
         content_md=requirement.content_md,
         operation_ids=sorted(operation_ids),
-        case_nodeids=sorted(case_map[requirement.external_id]),
+        case_nodeids=[item.nodeid for item in cases],
+        cases=cases,
     )
 
 
@@ -135,7 +155,7 @@ def requirement_outs(db: Session, project_id: UUID) -> list[RequirementOut]:
         db.scalars(select(Operation).where(Operation.project_id == project_id))
     )
     operation_map = _operation_requirement_map(operations)
-    case_map = _requirement_case_map(db, project_id)
+    case_map = _requirement_case_details(db, project_id)
     tested_operation_map = requirement_operation_map(db, project_id)
     return [
         requirement_out(item, operation_map, case_map, tested_operation_map)
@@ -150,7 +170,7 @@ def requirement_out_one(db: Session, project_id: UUID, requirement: Requirement)
     return requirement_out(
         requirement,
         _operation_requirement_map(operations),
-        _requirement_case_map(db, project_id),
+        _requirement_case_details(db, project_id),
         requirement_operation_map(db, project_id),
     )
 

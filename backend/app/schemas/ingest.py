@@ -92,8 +92,9 @@ class FindingIn(BaseModel):
     exchange_index: int | None = None
     evidence: list[int] = Field(default_factory=list, max_length=20)
     type: FindingType
-    title: str = Field(min_length=1, max_length=255)
-    severity: Severity = "major"
+    title: str | None = Field(default=None, max_length=255)
+    related_finding_id: str | None = Field(default=None, max_length=128)
+    severity: Severity | None = None
     summary: str = ""
     root_cause: str = ""
     impact: str = ""
@@ -106,21 +107,13 @@ class AnalysisIn(BaseModel):
             "examples": [
                 {
                     "analyzer": "pytest-ai-analyzer",
-                    "model": "gpt-5.1",
                     "generated_at": "2026-11-25T20:01:00+08:00",
-                    "summary": "库存锁定失败时返回 500 而不是 409，属于契约偏差。",
                     "findings": [
                         {
                             "external_id": "FND-ORDER-1",
                             "nodeid": "tests/test_order.py::test_create_order",
-                            "exchange_index": 0,
                             "type": "contract",
                             "title": "库存不足应返回 409",
-                            "severity": "major",
-                            "summary": "接口返回 500，与 OpenAPI 声明的 409 不符",
-                            "root_cause": "库存服务异常未映射为业务错误码",
-                            "impact": "调用方无法区分业务失败与系统故障",
-                            "requirement_id": "REQ-ORDER-01",
                         }
                     ],
                 }
@@ -150,54 +143,6 @@ class AnalysisIn(BaseModel):
 
 
 class RunIngestIn(BaseModel):
-    model_config = ConfigDict(
-        json_schema_extra={
-            "examples": [
-                {
-                    "run": {
-                        "external_id": "RUN-20261125-2000",
-                        "started_at": "2026-11-25T20:00:00+08:00",
-                        "duration_ms": 1280,
-                        "branch": "main",
-                        "commit": "3f2c1ab",
-                        "environment": "staging",
-                    },
-                    "cases": [
-                        {
-                            "nodeid": "tests/test_order.py::test_create_order",
-                            "status": "failed",
-                            "duration_ms": 320,
-                            "error": "assert 500 == 409",
-                            "logs": ["[20:00:01] POST /orders -> 500"],
-                            "tags": ["order"],
-                            "requirements": ["REQ-ORDER-01"],
-                            "exchanges": [
-                                {
-                                    "index": 0,
-                                    "method": "POST",
-                                    "url": "http://127.0.0.1:9100/orders",
-                                    "status": 500,
-                                    "elapsed_ms": 210,
-                                    "request": {
-                                        "headers": [
-                                            {"name": "content-type", "value": "application/json"}
-                                        ],
-                                        "body": '{"sku": "A-1", "qty": 2}',
-                                    },
-                                    "response": {
-                                        "headers": [],
-                                        "body": '{"detail": "inventory error"}',
-                                    },
-                                }
-                            ],
-                        }
-                    ],
-                    "analysis": None,
-                }
-            ]
-        }
-    )
-
     run: RunMeta
     cases: list[CaseIn] = Field(default_factory=list)
     analysis: AnalysisIn | None = None
@@ -238,6 +183,7 @@ class CatalogSource(BaseModel):
 class CatalogIn(BaseModel):
     source: CatalogSource | None = None
     cases: list[CatalogCaseIn] = Field(default_factory=list)
+    mode: Literal["catalog", "claim"] = "catalog"
 
 
 class RunIngestOut(BaseModel):
@@ -246,11 +192,26 @@ class RunIngestOut(BaseModel):
     case_count: int
     exchange_count: int
     finding_count: int
+    duplicate_case_count: int = 0
+
+
+class DuplicateCaseOut(BaseModel):
+    nodeid: str
+    existing_nodeid: str
+    fingerprint: str
+
+
+class CaseClaimOut(BaseModel):
+    action: Literal["reuse", "new"]
+    existing_nodeid: str | None = None
 
 
 class CatalogOut(BaseModel):
     case_count: int
     marker_count: int
+    duplicate_count: int = 0
+    duplicates: list[DuplicateCaseOut] = Field(default_factory=list)
+    claims: list[CaseClaimOut] = Field(default_factory=list)
 
 
 class AnalysisOut(BaseModel):

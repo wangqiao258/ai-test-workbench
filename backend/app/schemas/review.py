@@ -7,7 +7,7 @@ from pydantic import Field
 from app.schemas.common import ApiModel
 
 Verdict = Literal["confirm", "reject", "false-positive"]
-FindingStatus = Literal["pending", "confirmed", "rejected", "false-positive"]
+FindingStatus = Literal["pending", "confirmed", "rejected", "false-positive", "linked"]
 DefectStatus = Literal["open", "closed"]
 
 
@@ -16,6 +16,26 @@ class JudgmentOut(ApiModel):
     note: str
     actor: str
     defect_id: str | None = None
+    created_at: datetime
+
+
+class FindingOccurrenceOut(ApiModel):
+    id: str
+    run_id: UUID
+    run_external_id: str
+    nodeid: str
+    type: str
+    title: str
+    summary: str
+    root_cause: str
+    impact: str
+    suggested_severity: str
+    exchange_index: int | None = None
+    evidence: list[int] = Field(default_factory=list)
+    requirement_id: str | None = None
+    status: str
+    defect_id: str | None = None
+    related_finding_id: str | None = None
     created_at: datetime
 
 
@@ -38,6 +58,13 @@ class FindingOut(ApiModel):
     note: str | None = None
     judged_at: datetime | None = None
     defect_id: str | None = None
+    cluster_id: str
+    is_cluster_root: bool = True
+    occurrence_count: int = 1
+    first_seen_at: datetime
+    last_seen_at: datetime
+    related_finding_id: str | None = None
+    occurrences: list[FindingOccurrenceOut] = Field(default_factory=list)
     created_at: datetime
 
 

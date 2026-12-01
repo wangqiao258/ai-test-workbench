@@ -17,6 +17,7 @@ class Project(Base):
     entries: Mapped[list[dict]] = mapped_column(JSON, nullable=False, default=list)
     test_repo_url: Mapped[str] = mapped_column(String(512), nullable=False, default="")
     test_repo_ref: Mapped[str] = mapped_column(String(128), nullable=False, default="")
+    case_policy: Mapped[str] = mapped_column(String(16), nullable=False, default="advisory")
     agent_rules: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     defect_seq: Mapped[int] = mapped_column(Integer, nullable=False, default=1000)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

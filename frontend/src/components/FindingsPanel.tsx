@@ -1,24 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import type {
-  AiSummary,
-  AppData,
-  Defect,
-  Finding,
-  Navigate,
-  NavState,
-  Run,
-  ToastTone,
-  Verdict,
-} from '../types'
-import { formatDateTime, severityRank } from '../utils/format'
+import type { AiSummary, AppData, Defect, Finding, Navigate, NavState, Run, ToastTone, Verdict } from '../types'
 import {
-  EmptyState,
-  FindingTypeBadge,
-  Icon,
-  Segmented,
-  SeverityBadge,
-  VerdictStamp,
-} from './ui'
+  findingTarget,
+  formatDateTime,
+  latestOccurrence,
+  occurrenceForCase,
+  occurrenceForRun,
+  severityRank,
+} from '../utils/format'
+import { EmptyState, FindingTypeBadge, Icon, Segmented, SeverityBadge, VerdictStamp } from './ui'
 
 interface Props {
   run: Run
@@ -27,11 +17,7 @@ interface Props {
   nav: NavState
   navigate: Navigate
   summary?: AiSummary
-  onJudge: (
-    id: string,
-    verdict: Verdict,
-    note: string,
-  ) => Promise<{ finding: Finding; defect?: Defect }>
+  onJudge: (id: string, verdict: Verdict, note: string) => Promise<{ finding: Finding; defect?: Defect }>
   onToast: (text: string, tone?: ToastTone) => void
   open?: boolean
   onClose?: () => void
@@ -51,18 +37,7 @@ function findingVerdict(status: Finding['status']): Verdict {
   return 'false-positive'
 }
 
-export function FindingsPanel({
-  run,
-  nodeid,
-  data,
-  nav,
-  navigate,
-  summary,
-  onJudge,
-  onToast,
-  open,
-  onClose,
-}: Props) {
+export function FindingsPanel({ run, nodeid, data, nav, navigate, summary, onJudge, onToast, open, onClose }: Props) {
   const [filter, setFilter] = useState<Filter>('pending')
   const [verdict, setVerdict] = useState<Verdict | null>(null)
   const [note, setNote] = useState('')
@@ -70,25 +45,18 @@ export function FindingsPanel({
   const [otherOpen, setOtherOpen] = useState(false)
   const activeCardRef = useRef<HTMLElement | null>(null)
 
-  const caseFindings = data.findings.filter(
-    (item) => item.runId === run.id && item.nodeid === nodeid,
-  )
-  const otherFindings = data.findings
-    .filter((item) => item.runId === run.id && item.nodeid !== nodeid)
+  const roots = data.findings.filter((item) => item.isClusterRoot)
+  const caseFindings = roots.filter((item) => occurrenceForCase(item, run.id, nodeid))
+  const otherFindings = roots
+    .filter((item) => occurrenceForRun(item, run.id) && !occurrenceForCase(item, run.id, nodeid))
     .sort(
       (left, right) =>
-        (left.status === 'pending' ? 0 : 1) -
-          (right.status === 'pending' ? 0 : 1) ||
-        severityRank[left.suggestedSeverity] -
-          severityRank[right.suggestedSeverity],
+        (left.status === 'pending' ? 0 : 1) - (right.status === 'pending' ? 0 : 1) ||
+        severityRank[left.suggestedSeverity] - severityRank[right.suggestedSeverity]
     )
-  const pendingCount = caseFindings.filter(
-    (item) => item.status === 'pending',
-  ).length
+  const pendingCount = caseFindings.filter((item) => item.status === 'pending').length
   const judgedCount = caseFindings.length - pendingCount
-  const otherPending = otherFindings.filter(
-    (item) => item.status === 'pending',
-  ).length
+  const otherPending = otherFindings.filter((item) => item.status === 'pending').length
   const filtered = caseFindings
     .filter((item) => {
       if (filter === 'pending') return item.status === 'pending'
@@ -97,9 +65,8 @@ export function FindingsPanel({
     })
     .sort(
       (left, right) =>
-        severityRank[left.suggestedSeverity] -
-          severityRank[right.suggestedSeverity] ||
-        right.createdAt.localeCompare(left.createdAt),
+        severityRank[left.suggestedSeverity] - severityRank[right.suggestedSeverity] ||
+        right.createdAt.localeCompare(left.createdAt)
     )
 
   useEffect(() => {
@@ -118,7 +85,8 @@ export function FindingsPanel({
     if (!nav.findingId) return
     const target = data.findings.find((item) => item.id === nav.findingId)
     if (target) {
-      setFilter(target.status === 'pending' ? 'pending' : 'judged')
+      const root = data.findings.find((item) => item.isClusterRoot && item.id === target.clusterId) ?? target
+      setFilter(root.status === 'pending' ? 'pending' : 'judged')
     }
   }, [data.findings, nav.findingId])
 
@@ -134,25 +102,13 @@ export function FindingsPanel({
       setVerdict(null)
       setNote('')
       const next = data.findings
-        .filter(
-          (item) => item.status === 'pending' && item.id !== finding.id,
-        )
+        .filter((item) => item.isClusterRoot && item.status === 'pending' && item.id !== finding.id)
         .sort(
           (left, right) =>
-            severityRank[left.suggestedSeverity] -
-              severityRank[right.suggestedSeverity] ||
-            right.createdAt.localeCompare(left.createdAt),
+            severityRank[left.suggestedSeverity] - severityRank[right.suggestedSeverity] ||
+            right.createdAt.localeCompare(left.createdAt)
         )[0]
-      navigate({
-        findingId: next?.id ?? '',
-        ...(next
-          ? {
-              runId: next.runId,
-              evidenceNodeid: next.nodeid,
-              exchangeIndex: next.exchangeIndex ?? 0,
-            }
-          : {}),
-      })
+      navigate(next ? findingTarget(next) : { findingId: '' })
     } catch {
       onToast('提交评审失败，请重试', 'danger')
     } finally {
@@ -175,12 +131,7 @@ export function FindingsPanel({
         </div>
         <div className="trial-head-actions">
           {onClose && (
-            <button
-              type="button"
-              className="icon-btn trial-close"
-              aria-label="关闭评审面板"
-              onClick={onClose}
-            >
+            <button type="button" className="icon-btn trial-close" aria-label="关闭评审面板" onClick={onClose}>
               <Icon name="x" size={16} />
             </button>
           )}
@@ -207,9 +158,7 @@ export function FindingsPanel({
               <div className="ai-card-foot">
                 <span>{summary.analyzer}</span>
                 <span>{summary.model}</span>
-                <span className="ai-card-time">
-                  落库 {formatDateTime(summary.generatedAt)}
-                </span>
+                <span className="ai-card-time">落库 {formatDateTime(summary.generatedAt)}</span>
               </div>
             </>
           ) : (
@@ -239,26 +188,21 @@ export function FindingsPanel({
         <div className="findings-list">
           {filtered.length ? (
             filtered.map((finding) => {
-              const active = nav.findingId === finding.id
+              const current = occurrenceForCase(finding, run.id, nodeid) ?? latestOccurrence(finding)
+              const target = findingTarget(finding, current)
+              const active = nav.findingId === finding.id || nav.findingId === current?.id
               const isPending = finding.status === 'pending'
               return (
                 <article
                   key={finding.id}
                   ref={active ? activeCardRef : undefined}
-                  className={`finding-card ${active ? 'is-active' : ''} ${
-                    isPending ? '' : 'is-judged'
-                  }`}
-                  onClick={() =>
-                    navigate({
-                      findingId: finding.id,
-                      evidenceNodeid: finding.nodeid,
-                      exchangeIndex: finding.exchangeIndex ?? 0,
-                    })
-                  }
+                  className={`finding-card ${active ? 'is-active' : ''} ${isPending ? '' : 'is-judged'}`}
+                  onClick={() => navigate(target)}
                 >
                   <div className="finding-top">
                     <FindingTypeBadge type={finding.type} />
                     <SeverityBadge severity={finding.suggestedSeverity} />
+                    {finding.occurrenceCount > 1 && <span className="warn-chip">{finding.occurrenceCount} 次复现</span>}
                     <span className="mono-id">{finding.id}</span>
                   </div>
                   <h4 className="finding-title">{finding.title}</h4>
@@ -266,22 +210,18 @@ export function FindingsPanel({
                   <div className="finding-meta">
                     <span className="finding-case">
                       <Icon name="file" size={12} />
-                      {finding.nodeid.split('::')[1] ?? finding.nodeid}
+                      {(current?.nodeid ?? finding.nodeid).split('::')[1] ?? current?.nodeid ?? finding.nodeid}
                     </span>
-                    {typeof finding.exchangeIndex === 'number' && (
+                    {typeof current?.exchangeIndex === 'number' && (
                       <button
                         type="button"
                         className="inline-link"
                         onClick={(event) => {
                           event.stopPropagation()
-                          navigate({
-                            findingId: finding.id,
-                            evidenceNodeid: finding.nodeid,
-                            exchangeIndex: finding.exchangeIndex ?? 0,
-                          })
+                          navigate(target)
                         }}
                       >
-                        第 {finding.exchangeIndex + 1} 次交换
+                        第 {current.exchangeIndex + 1} 次交换
                       </button>
                     )}
                   </div>
@@ -297,12 +237,52 @@ export function FindingsPanel({
                         <p>{finding.impact}</p>
                       </div>
 
-                      {!!finding.evidence?.length && (
+                      {!!current?.evidence?.length && (
                         <div className="finding-field">
                           <span className="field-label">最小验证链</span>
                           <div className="case-row-meta">
-                            {finding.evidence.map((index, position) => (
-                              <button key={`${index}-${position}`} type="button" className="inline-link" onClick={(event) => { event.stopPropagation(); navigate({ exchangeIndex: index, evidenceNodeid: finding.nodeid, findingId: finding.id }) }}>步骤 {position + 1} · 第 {index + 1} 次</button>
+                            {current.evidence.map((index, position) => (
+                              <button
+                                key={`${index}-${position}`}
+                                type="button"
+                                className="inline-link"
+                                onClick={(event) => {
+                                  event.stopPropagation()
+                                  navigate({
+                                    exchangeIndex: index,
+                                    evidenceNodeid: current.nodeid,
+                                    findingId: current.id,
+                                  })
+                                }}
+                              >
+                                步骤 {position + 1} · 第 {index + 1} 次
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {finding.occurrences.length > 1 && (
+                        <div className="finding-field">
+                          <span className="field-label">回归记录 {finding.occurrences.length} 次</span>
+                          <div className="case-row-meta">
+                            {finding.occurrences.map((occurrence) => (
+                              <button
+                                key={occurrence.id}
+                                type="button"
+                                className="inline-link"
+                                onClick={(event) => {
+                                  event.stopPropagation()
+                                  navigate({
+                                    runId: occurrence.runId,
+                                    evidenceNodeid: occurrence.nodeid,
+                                    exchangeIndex: occurrence.exchangeIndex ?? 0,
+                                    findingId: occurrence.id,
+                                  })
+                                }}
+                              >
+                                {occurrence.runId} · {formatDateTime(occurrence.createdAt)}
+                              </button>
                             ))}
                           </div>
                         </div>
@@ -317,9 +297,7 @@ export function FindingsPanel({
                           <div className="verdict-buttons">
                             <button
                               type="button"
-                              className={`verdict-btn verdict-btn-confirm ${
-                                verdict === 'confirm' ? 'is-active' : ''
-                              }`}
+                              className={`verdict-btn verdict-btn-confirm ${verdict === 'confirm' ? 'is-active' : ''}`}
                               onClick={(event) => {
                                 event.stopPropagation()
                                 setVerdict('confirm')
@@ -330,9 +308,7 @@ export function FindingsPanel({
                             </button>
                             <button
                               type="button"
-                              className={`verdict-btn verdict-btn-reject ${
-                                verdict === 'reject' ? 'is-active' : ''
-                              }`}
+                              className={`verdict-btn verdict-btn-reject ${verdict === 'reject' ? 'is-active' : ''}`}
                               onClick={(event) => {
                                 event.stopPropagation()
                                 setVerdict('reject')
@@ -397,9 +373,7 @@ export function FindingsPanel({
                           <div className="judged-head">
                             <VerdictStamp verdict={findingVerdict(finding.status)} />
                             <span className="judged-time">
-                              {finding.judgedAt
-                                ? formatDateTime(finding.judgedAt)
-                                : '—'}
+                              {finding.judgedAt ? formatDateTime(finding.judgedAt) : '—'}
                             </span>
                             {finding.defectId && (
                               <button
@@ -417,9 +391,7 @@ export function FindingsPanel({
                               </button>
                             )}
                           </div>
-                          <p className="judged-note">
-                            {finding.note || '未填写评审理由。'}
-                          </p>
+                          <p className="judged-note">{finding.note || '未填写评审理由。'}</p>
                         </div>
                       )}
                     </div>
@@ -446,11 +418,7 @@ export function FindingsPanel({
               }
               action={
                 filter === 'pending' && caseFindings.length > 0 ? (
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => setFilter('judged')}
-                  >
+                  <button type="button" className="btn" onClick={() => setFilter('judged')}>
                     查看已处理
                   </button>
                 ) : undefined
@@ -461,40 +429,31 @@ export function FindingsPanel({
 
         {otherFindings.length > 0 && (
           <div className="other-findings-block">
-            <button
-              type="button"
-              className="other-findings-toggle"
-              onClick={() => setOtherOpen((prev) => !prev)}
-            >
+            <button type="button" className="other-findings-toggle" onClick={() => setOtherOpen((prev) => !prev)}>
               <Icon name={otherOpen ? 'chevronDown' : 'chevronRight'} size={13} />
               本批次其他发现
               <span className="count-pill">{otherFindings.length}</span>
-              {otherPending > 0 && (
-                <span className="warn-chip">{otherPending} 待评审</span>
-              )}
+              {otherPending > 0 && <span className="warn-chip">{otherPending} 待评审</span>}
             </button>
             {otherOpen && (
               <div className="other-findings">
-                {otherFindings.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className="other-finding-row"
-                    onClick={() =>
-                      navigate({
-                        findingId: item.id,
-                        evidenceNodeid: item.nodeid,
-                        exchangeIndex: item.exchangeIndex ?? 0,
-                      })
-                    }
-                  >
-                    <SeverityBadge severity={item.suggestedSeverity} />
-                    <span className="other-title">{item.title}</span>
-                    <span className="other-case">
-                      {item.nodeid.split('::')[1] ?? item.nodeid}
-                    </span>
-                  </button>
-                ))}
+                {otherFindings.map((item) => {
+                  const occurrence = occurrenceForRun(item, run.id)
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className="other-finding-row"
+                      onClick={() => navigate(findingTarget(item, occurrence))}
+                    >
+                      <SeverityBadge severity={item.suggestedSeverity} />
+                      <span className="other-title">{item.title}</span>
+                      <span className="other-case">
+                        {(occurrence?.nodeid ?? item.nodeid).split('::')[1] ?? occurrence?.nodeid ?? item.nodeid}
+                      </span>
+                    </button>
+                  )
+                })}
               </div>
             )}
           </div>

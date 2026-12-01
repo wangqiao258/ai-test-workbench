@@ -57,6 +57,7 @@ class RunCase(Base):
         UUID(as_uuid=True), ForeignKey("test_case.id", ondelete="SET NULL")
     )
     nodeid: Mapped[str] = mapped_column(String(512), nullable=False)
+    fingerprint: Mapped[str | None] = mapped_column(String(64), index=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False)
     duration_ms: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     error_text: Mapped[str | None] = mapped_column(Text)
