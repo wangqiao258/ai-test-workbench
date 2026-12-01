@@ -71,16 +71,6 @@ def list_openapi_docs(
     return openapi_doc_outs(db, project_id)
 
 
-@router.get("/openapi/{doc_id}", response_model=OpenApiDocOut)
-def get_openapi_doc(
-    project_id: UUID,
-    doc_id: str,
-    _: ProjectMember = Depends(get_membership),
-    db: Session = Depends(get_db),
-) -> OpenApiDocOut:
-    return openapi_doc_out_one(db, project_id, load_openapi_doc(db, project_id, doc_id))
-
-
 # ---------- 需求写入 ----------
 
 
@@ -143,23 +133,6 @@ def delete_requirement(
 
 
 # ---------- OpenAPI 写入 ----------
-
-
-@router.post("/openapi", response_model=OpenApiDocOut)
-def upsert_openapi_doc(
-    project_id: UUID,
-    payload: OpenApiBatchIn,
-    _: ProjectMember = Depends(
-        require_role("admin", "tester", message="当前角色无权修改需求与接口资产")
-    ),
-    db: Session = Depends(get_db),
-) -> OpenApiDocOut:
-    if not payload.docs:
-        raise ApiError(422, "empty_docs", "至少导入一份 OpenAPI 文档")
-    upsert_openapi(db, project_id, payload)
-    doc = load_openapi_doc(db, project_id, payload.docs[-1].external_id)
-    db.commit()
-    return openapi_doc_out_one(db, project_id, doc)
 
 
 @router.post("/openapi/import", response_model=OpenApiDocOut)
