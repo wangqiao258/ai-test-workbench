@@ -1,13 +1,10 @@
-import type { Operation, Requirement, Run, RunStatus } from '../../types'
-import { formatDateTime } from '../../utils/format'
+import type { Operation, Requirement, RunStatus } from '../../types'
 import { Icon } from '../ui'
 import { STATUS_OPTIONS } from './constants'
 
 interface CasesFiltersProps {
   keyword: string
   onKeywordChange: (value: string) => void
-  runFilter: string
-  onRunFilterChange: (value: string) => void
   requirementFilter: string
   onRequirementFilterChange: (value: string) => void
   operationFilter: string
@@ -18,9 +15,7 @@ interface CasesFiltersProps {
   onStatusFilterChange: (value: 'all' | RunStatus) => void
   includeArchived: boolean
   onIncludeArchivedChange: (value: boolean) => void
-  archivedCount: number
   requirements: Requirement[]
-  runs: Run[]
   operations: Operation[]
   frameworkOptions: Array<{ value: string; label: string }>
   resultCount: number
@@ -29,8 +24,6 @@ interface CasesFiltersProps {
 export function CasesFilters({
   keyword,
   onKeywordChange,
-  runFilter,
-  onRunFilterChange,
   requirementFilter,
   onRequirementFilterChange,
   operationFilter,
@@ -41,9 +34,7 @@ export function CasesFilters({
   onStatusFilterChange,
   includeArchived,
   onIncludeArchivedChange,
-  archivedCount,
   requirements,
-  runs,
   operations,
   frameworkOptions,
   resultCount,
@@ -59,19 +50,6 @@ export function CasesFilters({
           aria-label="搜索用例"
         />
       </label>
-      <select
-        className="select"
-        value={runFilter}
-        onChange={(event) => onRunFilterChange(event.target.value)}
-        aria-label="按轮次筛选"
-      >
-        <option value="all">全部轮次</option>
-        {runs.map((run) => (
-          <option key={run.id} value={run.id}>
-            {run.id} · {formatDateTime(run.startedAt)}
-          </option>
-        ))}
-      </select>
       <select
         className="select"
         value={requirementFilter}
@@ -125,16 +103,14 @@ export function CasesFilters({
           </option>
         ))}
       </select>
-      {archivedCount > 0 && (
-        <label className="check-field">
-          <input
-            type="checkbox"
-            checked={includeArchived}
-            onChange={(event) => onIncludeArchivedChange(event.target.checked)}
-          />
-          显示已归档
-        </label>
-      )}
+      <label className="check-field">
+        <input
+          type="checkbox"
+          checked={includeArchived}
+          onChange={(event) => onIncludeArchivedChange(event.target.checked)}
+        />
+        显示已归档
+      </label>
       <div className="toolbar-spacer" />
       <span className="result-count">{resultCount} 条用例</span>
     </div>

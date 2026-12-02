@@ -2,7 +2,6 @@ import type {
   Navigate,
   Operation,
   Requirement,
-  RunCase,
   TestCase,
 } from '../../types'
 import { formatDuration } from '../../utils/format'
@@ -11,9 +10,6 @@ import { FRAMEWORK_LABELS } from './constants'
 
 interface CasesTableProps {
   cases: TestCase[]
-  runFilter: string
-  runCaseMap: Map<string, RunCase>
-  selectedRunId?: string
   requirements: Requirement[]
   operations: Operation[]
   navigate: Navigate
@@ -22,9 +18,6 @@ interface CasesTableProps {
 
 export function CasesTable({
   cases,
-  runFilter,
-  runCaseMap,
-  selectedRunId,
   requirements,
   operations,
   navigate,
@@ -52,12 +45,8 @@ export function CasesTable({
               const operation = operations.find((item) =>
                 testCase.operationIds.includes(item.id),
               )
-              const runCase =
-                runFilter !== 'all'
-                  ? runCaseMap.get(testCase.nodeid)
-                  : undefined
-              const rowStatus = runCase?.status ?? testCase.lastStatus
-              const rowDuration = runCase?.durationMs ?? testCase.lastDurationMs
+              const rowStatus = testCase.lastStatus
+              const rowDuration = testCase.lastDurationMs
               return (
                 <tr
                   key={testCase.nodeid}
@@ -98,7 +87,7 @@ export function CasesTable({
                     <div className="status-stack">
                       <RunStatusBadge status={rowStatus} />
                       <span className="cell-sub">
-                        {runCase ? selectedRunId : testCase.lastRunId}
+                        {testCase.lastRunId}
                       </span>
                     </div>
                   </td>
