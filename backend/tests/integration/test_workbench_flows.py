@@ -882,7 +882,7 @@ def test_strict_case_policy_and_claim(client: TestClient, seed) -> None:
     assert batch_claims[0]["action"] == "new"
     assert batch_claims[1]["action"] == "reuse"
     assert batch_claims[1]["match"] == "batch"
-    assert batch_claims[1]["existingNodeid"] == "tests/test_strict.py::test_a"
+    assert batch_claims[1]["existing_nodeid"] == "tests/test_strict.py::test_a"
 
     cases = client.get(
         f"/api/v1/projects/{seed.project_id}/cases?page_size=100",
