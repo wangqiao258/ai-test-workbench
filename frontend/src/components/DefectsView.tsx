@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import type { AppData, Defect, DefectStatus, Navigate, NavState, Severity, ToastTone } from '../types'
 import { formatDateTime, formatFullTime, severityLabel, statusLabel } from '../utils/format'
 import { EmptyState, Icon, LoadMore, MethodTag, SeverityBadge, TicketCopyButton, VerdictStamp } from './ui'
+import { FindingReport } from './FindingReport'
 import { api } from '../services/api'
 
 interface Props {
@@ -266,6 +267,15 @@ export function DefectsView({ data, nav, navigate, onStatusChange, onToast, hasM
                     </div>
                   </div>
                 </section>
+
+                {finding && (
+                  <section className="detail-section">
+                    <h2 className="detail-section-title">缺陷报告</h2>
+                    <div className="finding-detail">
+                      <FindingReport summary={finding.summary} impact={finding.impact} expected={finding.expected} actual={finding.actual} rootCause={finding.rootCause} />
+                    </div>
+                  </section>
+                )}
 
                 <section className="detail-section">
                   <h2 className="detail-section-title">运行证据</h2>

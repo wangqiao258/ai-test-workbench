@@ -19,7 +19,7 @@ class JudgmentOut(ApiModel):
     created_at: datetime
 
 
-class FindingOccurrenceOut(ApiModel):
+class FindingBaseOut(ApiModel):
     id: str
     run_id: UUID
     run_external_id: str
@@ -27,6 +27,8 @@ class FindingOccurrenceOut(ApiModel):
     type: str
     title: str
     summary: str
+    expected: str = ""
+    actual: str = ""
     root_cause: str
     impact: str
     suggested_severity: str
@@ -39,33 +41,20 @@ class FindingOccurrenceOut(ApiModel):
     created_at: datetime
 
 
-class FindingOut(ApiModel):
-    id: str
-    run_id: UUID
-    run_external_id: str
-    nodeid: str
-    type: str
-    title: str
-    summary: str
-    root_cause: str
-    impact: str
-    suggested_severity: str
-    exchange_index: int | None = None
-    evidence: list[int] = Field(default_factory=list)
-    requirement_id: str | None = None
+class FindingOccurrenceOut(FindingBaseOut):
+    pass
+
+
+class FindingOut(FindingBaseOut):
     operation_id: str | None = None
-    status: str
     note: str | None = None
     judged_at: datetime | None = None
-    defect_id: str | None = None
     cluster_id: str
     is_cluster_root: bool = True
     occurrence_count: int = 1
     first_seen_at: datetime
     last_seen_at: datetime
-    related_finding_id: str | None = None
     occurrences: list[FindingOccurrenceOut] = Field(default_factory=list)
-    created_at: datetime
 
 
 class FindingDetailOut(FindingOut):

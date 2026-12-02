@@ -205,6 +205,8 @@ export interface FindingOccurrence {
   type: FindingType
   title: string
   summary: string
+  expected?: string
+  actual?: string
   rootCause: string
   impact: string
   suggestedSeverity: Severity
@@ -225,6 +227,8 @@ export interface Finding {
   type: FindingType
   title: string
   summary: string
+  expected?: string
+  actual?: string
   rootCause: string
   impact: string
   suggestedSeverity: Severity

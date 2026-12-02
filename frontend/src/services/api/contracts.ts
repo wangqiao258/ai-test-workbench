@@ -197,6 +197,8 @@ export interface BackendFindingOccurrence {
   type: string
   title: string
   summary: string
+  expected?: string | null
+  actual?: string | null
   rootCause: string
   impact: string
   suggestedSeverity: string
@@ -217,6 +219,8 @@ export interface BackendFinding {
   type: string
   title: string
   summary: string
+  expected?: string | null
+  actual?: string | null
   rootCause: string
   impact: string
   suggestedSeverity: string

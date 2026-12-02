@@ -70,6 +70,8 @@ class Finding(Base):
     type: Mapped[str] = mapped_column(String(32), nullable=False)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     summary: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    expected: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    actual: Mapped[str] = mapped_column(Text, nullable=False, default="")
     root_cause: Mapped[str] = mapped_column(Text, nullable=False, default="")
     impact: Mapped[str] = mapped_column(Text, nullable=False, default="")
     suggested_severity: Mapped[str] = mapped_column(String(16), nullable=False, default="major")

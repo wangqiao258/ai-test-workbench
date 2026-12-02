@@ -40,6 +40,7 @@ npm run dev
 - 用例正文先 push 到 `project.testRepo`，再调 `POST /ingest/v1/catalog` 上报索引；接入顺序为 `GET /ingest/v1/whoami` → catalog → run → analysis，批量写入带 `Idempotency-Key`。
 - `evidence` / `exchange_index` 必须属于当前 run_case；`contract / regression / spec-mismatch` 类 finding 未带证据且无 HAR 时返回 422。依赖 HAR 时先传不含 analysis 的 run，等 `GET /ingest/v1/jobs/{job_id}` 成功后再回写 analysis。
 - 同一缺陷跨轮复现时，`regression / duplicate` 必须带 `related_finding_id`（首次发现的 external_id）；平台把它挂到原 finding 作为回归证据，不生成新的待评审项。回归 finding 只需 `external_id / nodeid / related_finding_id / 证据`，其余文本字段可省略并继承根 finding。
+- finding 建议带 `expected` / `actual`（预期与实际结果）；评审页会把它们与 `summary / root_cause / impact` 一起排成缺陷报告，缺省时回退到根 finding。
 - 用例入库时平台按 `name + tags` 计算 `fingerprint`；catalog 返回 `duplicates` 时复用 `existing_nodeid`，不要为新 nodeid 重复建用例。`requirement_detail.cases` 会返回已有用例的 nodeid、name、fingerprint 和最近状态。
 - 项目 Token 调用 `/ingest/v1/*`；页面「复制给 AI」生成只读票据，默认 60 分钟，只绑定当前 finding / defect。
 - 协议详情：`/ingest/docs`、`/ingest/openapi.json`（仅 ingest）、`/openapi.json`（全量）。

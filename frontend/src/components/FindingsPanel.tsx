@@ -9,6 +9,7 @@ import {
   severityRank,
 } from '../utils/format'
 import { EmptyState, FindingTypeBadge, Icon, Segmented, SeverityBadge, VerdictStamp } from './ui'
+import { FindingReport } from './FindingReport'
 
 interface Props {
   run: Run
@@ -206,7 +207,7 @@ export function FindingsPanel({ run, nodeid, data, nav, navigate, summary, onJud
                     <span className="mono-id">{finding.id}</span>
                   </div>
                   <h4 className="finding-title">{finding.title}</h4>
-                  <p className="finding-summary">{finding.summary}</p>
+                  {!active && <p className="finding-summary">{finding.summary}</p>}
                   <div className="finding-meta">
                     <span className="finding-case">
                       <Icon name="file" size={12} />
@@ -228,65 +229,35 @@ export function FindingsPanel({ run, nodeid, data, nav, navigate, summary, onJud
 
                   {active && (
                     <div className="finding-detail">
-                      <div className="finding-field">
-                        <span className="field-label">根因判断</span>
-                        <p>{finding.rootCause}</p>
-                      </div>
-                      <div className="finding-field">
-                        <span className="field-label">影响范围</span>
-                        <p>{finding.impact}</p>
-                      </div>
-
-                      {!!current?.evidence?.length && (
-                        <div className="finding-field">
-                          <span className="field-label">最小验证链</span>
-                          <div className="case-row-meta">
-                            {current.evidence.map((index, position) => (
-                              <button
-                                key={`${index}-${position}`}
-                                type="button"
-                                className="inline-link"
-                                onClick={(event) => {
-                                  event.stopPropagation()
-                                  navigate({
-                                    exchangeIndex: index,
-                                    evidenceNodeid: current.nodeid,
-                                    findingId: current.id,
-                                  })
-                                }}
-                              >
-                                步骤 {position + 1} · 第 {index + 1} 次
-                              </button>
-                            ))}
+                      <FindingReport summary={finding.summary} impact={finding.impact}
+                        expected={current?.expected || finding.expected} actual={current?.actual || finding.actual} rootCause={finding.rootCause}>
+                        {!!current?.evidence?.length && (
+                          <div className="finding-field">
+                            <span className="field-label">证据位置</span>
+                            <div className="case-row-meta">
+                              {current.evidence.map((index, position) => (
+                                <button key={`${index}-${position}`} type="button" className="inline-link"
+                                  onClick={(event) => { event.stopPropagation(); navigate({ exchangeIndex: index, evidenceNodeid: current.nodeid, findingId: current.id }) }}>
+                                  步骤 {position + 1} · 第 {index + 1} 次
+                                </button>
+                              ))}
+                            </div>
                           </div>
-                        </div>
-                      )}
-
-                      {finding.occurrences.length > 1 && (
-                        <div className="finding-field">
-                          <span className="field-label">回归记录 {finding.occurrences.length} 次</span>
-                          <div className="case-row-meta">
-                            {finding.occurrences.map((occurrence) => (
-                              <button
-                                key={occurrence.id}
-                                type="button"
-                                className="inline-link"
-                                onClick={(event) => {
-                                  event.stopPropagation()
-                                  navigate({
-                                    runId: occurrence.runId,
-                                    evidenceNodeid: occurrence.nodeid,
-                                    exchangeIndex: occurrence.exchangeIndex ?? 0,
-                                    findingId: occurrence.id,
-                                  })
-                                }}
-                              >
-                                {occurrence.runId} · {formatDateTime(occurrence.createdAt)}
-                              </button>
-                            ))}
+                        )}
+                        {finding.occurrences.length > 1 && (
+                          <div className="finding-field">
+                            <span className="field-label">回归记录 {finding.occurrences.length} 次</span>
+                            <div className="case-row-meta">
+                              {finding.occurrences.map((occurrence) => (
+                                <button key={occurrence.id} type="button" className="inline-link"
+                                  onClick={(event) => { event.stopPropagation(); navigate({ runId: occurrence.runId, evidenceNodeid: occurrence.nodeid, exchangeIndex: occurrence.exchangeIndex ?? 0, findingId: occurrence.id }) }}>
+                                  {occurrence.runId} · {formatDateTime(occurrence.createdAt)}
+                                </button>
+                              ))}
+                            </div>
                           </div>
-                        </div>
-                      )}
+                        )}
+                      </FindingReport>
 
                       {isPending ? (
                         <div className="judge-form">

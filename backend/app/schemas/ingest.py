@@ -96,6 +96,8 @@ class FindingIn(BaseModel):
     related_finding_id: str | None = Field(default=None, max_length=128)
     severity: Severity | None = None
     summary: str = ""
+    expected: str = ""
+    actual: str = ""
     root_cause: str = ""
     impact: str = ""
     requirement_id: str | None = Field(default=None, max_length=128)
