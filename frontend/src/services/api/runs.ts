@@ -36,6 +36,8 @@ export interface AiTicket {
   url: string
   expiresAt: string
   ttlSeconds: number
+  prompt: string
+  promptVersion: string
 }
 
 export function mapExchange(exchange: BackendExchange): Exchange {
@@ -311,8 +313,9 @@ export async function createFindingTicket(
   projectId: string,
   findingId: string,
 ): Promise<AiTicket> {
+  const origin = encodeURIComponent(window.location.origin)
   return fetchJson<AiTicket>(
-    `/projects/${projectId}/findings/${findingId}/ai-ticket`,
+    `/projects/${projectId}/findings/${findingId}/ai-ticket?origin=${origin}`,
     { method: 'POST' },
   )
 }
@@ -321,8 +324,9 @@ export async function createDefectTicket(
   projectId: string,
   defectId: string,
 ): Promise<AiTicket> {
+  const origin = encodeURIComponent(window.location.origin)
   return fetchJson<AiTicket>(
-    `/projects/${projectId}/defects/${defectId}/ai-ticket`,
+    `/projects/${projectId}/defects/${defectId}/ai-ticket?origin=${origin}`,
     { method: 'POST' },
   )
 }

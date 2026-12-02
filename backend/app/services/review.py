@@ -6,6 +6,7 @@ from urllib.parse import quote
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from app.core.agent_rules import PROMPT_VERSION, render_prompt
 from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.core.secrets import encrypt_secret
@@ -90,6 +91,7 @@ def _ai_ticket(
     resource_id: str,
     run_ref: str | None,
     nodeid: str | None,
+    origin: str,
 ) -> AiTicketOut:
     ttl = get_settings().ai_ticket_ttl_minutes
     token, expires_at = issue_ai_ticket(
@@ -101,14 +103,24 @@ def _ai_ticket(
         nodeid=nodeid,
         ttl_minutes=ttl,
     )
+    url = f"/ingest/v1/{kind}/{quote(resource_id, safe='')}?ticket={quote(token, safe='')}"
     return AiTicketOut(
-        url=f"/ingest/v1/{kind}/{quote(resource_id, safe='')}?ticket={quote(token, safe='')}",
+        url=url,
         expires_at=expires_at,
         ttl_seconds=ttl * 60,
+        prompt=render_prompt(
+            f"{kind.removesuffix('s')}_ticket",
+            ref=resource_id,
+            origin=origin,
+            url=url,
+            minutes=ttl,
+            expires=expires_at.isoformat(),
+        ),
+        prompt_version=PROMPT_VERSION,
     )
 
 
-def finding_ai_ticket(db: Session, finding: Finding) -> AiTicketOut:
+def finding_ai_ticket(db: Session, finding: Finding, *, origin: str) -> AiTicketOut:
     latest = db.scalar(
         select(Finding)
         .where(Finding.project_id == finding.project_id, Finding.cluster_id == finding.cluster_id)
@@ -123,10 +135,11 @@ def finding_ai_ticket(db: Session, finding: Finding) -> AiTicketOut:
         resource_id=finding.external_id,
         run_ref=run.external_id if run is not None else None,
         nodeid=target.nodeid,
+        origin=origin,
     )
 
 
-def defect_ai_ticket(db: Session, defect: Defect) -> AiTicketOut:
+def defect_ai_ticket(db: Session, defect: Defect, *, origin: str) -> AiTicketOut:
     run = db.get(Run, defect.run_id) if defect.run_id is not None else None
     return _ai_ticket(
         db,
@@ -135,6 +148,7 @@ def defect_ai_ticket(db: Session, defect: Defect) -> AiTicketOut:
         resource_id=defect.number,
         run_ref=run.external_id if run is not None else None,
         nodeid=defect.nodeid or None,
+        origin=origin,
     )
 
 

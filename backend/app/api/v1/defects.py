@@ -1,8 +1,9 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 
+from app.core.agent_rules import normalize_origin
 from app.core.deps import get_membership, require_role
 from app.db.models.identity import ProjectMember
 from app.db.session import get_db
@@ -54,10 +55,16 @@ def get_defect(
 def create_defect_ai_ticket(
     project_id: UUID,
     defect_id: str,
+    request: Request,
+    origin: str | None = Query(default=None),
     _: ProjectMember = Depends(get_membership),
     db: Session = Depends(get_db),
 ) -> AiTicketOut:
-    return defect_ai_ticket(db, load_defect(db, project_id, defect_id))
+    return defect_ai_ticket(
+        db,
+        load_defect(db, project_id, defect_id),
+        origin=normalize_origin(origin, str(request.base_url)),
+    )
 
 
 @router.patch("/{defect_id}", response_model=DefectOut)

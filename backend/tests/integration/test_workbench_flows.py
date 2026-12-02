@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app.api.ingest import artifacts as artifact_api
+from app.core.agent_rules import PROMPT_VERSION
 from app.core.config import get_settings
 from app.core.security import hash_api_token
 from app.core.time import utcnow
@@ -228,6 +229,9 @@ def test_finding_ticket_roundtrip_and_scope(client: TestClient, seed) -> None:
     url = response.json()["url"]
     ticket = parse_qs(urlparse(url).query)["ticket"][0]
     assert len(ticket) == 22 and len(url) < 160, url
+    assert response.json()["promptVersion"] == PROMPT_VERSION
+    assert "?ticket=" in response.json()["prompt"]
+    assert "/whoami" not in response.json()["prompt"]
 
     assert client.get(url).status_code == 200
     assert client.get("/ingest/v1/findings", params={"ticket": ticket}).status_code == 403
@@ -274,7 +278,18 @@ def test_ticket_diagnostics_and_whoami(client: TestClient, seed) -> None:
     assert whoami.status_code == 200, whoami.text
     assert whoami.json()["auth"] == "ticket"
     assert whoami.json()["ticket"]["resource"] == "finding:FND-DIAG-1"
+    assert whoami.json()["prompt"] is None
     assert client.get("/ingest/v1/whoami", headers=token_header(seed)).json()["auth"] == "token"
+
+    prompted = client.get(
+        "/ingest/v1/whoami",
+        params={"include_prompt": True, "origin": "http://example.test"},
+        headers=token_header(seed),
+    )
+    assert prompted.status_code == 200, prompted.text
+    assert prompted.json()["promptVersion"] == PROMPT_VERSION
+    assert seed.token in prompted.json()["prompt"]
+    assert "http://example.test/ingest/v1/whoami" in prompted.json()["prompt"]
 
     limited = client.get("/ingest/v1/requirements/STUDY-1", params={"ticket": ticket})
     assert limited.status_code == 403

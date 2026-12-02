@@ -1,9 +1,10 @@
 import { changePassword, fetchSession, hasToken, login, logout } from './api/client'
 import {
   createProject, createProjectToken, deleteProject, deleteProjectSecret,
-  fetchAgentRules, fetchTokenMeta, listProjectSecrets, listProjectTokens,
-  purgeProjectToken, purgeRevokedProjectTokens, resetAgentRules,
-  revokeProjectToken, saveAgentRules, updateProject, upsertProjectSecret,
+  fetchAgentRules, fetchTokenAiPrompt, fetchTokenMeta, listProjectSecrets,
+  listProjectTokens, purgeProjectToken, purgeRevokedProjectTokens,
+  resetAgentRules, revokeProjectToken, saveAgentRules, updateProject,
+  upsertProjectSecret,
 } from './api/projects'
 import {
   deleteOpenApiDoc, deleteRequirement, deleteSpec, fetchSpecContent,
@@ -40,7 +41,7 @@ export const api = {
   fetchRunsPage, fetchFindingsPage, fetchDefectsPage,
   login, fetchSession, hasToken, logout, changePassword,
   createProject, updateProject, deleteProject,
-  fetchAgentRules, saveAgentRules, resetAgentRules,
+  fetchAgentRules, saveAgentRules, resetAgentRules, fetchTokenAiPrompt,
   listProjectTokens, fetchTokenMeta, createProjectToken, revokeProjectToken,
   purgeProjectToken, purgeRevokedProjectTokens,
   listProjectSecrets, upsertProjectSecret, deleteProjectSecret,

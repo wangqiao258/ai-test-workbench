@@ -220,3 +220,19 @@ export async function resetAgentRules(projectId: string): Promise<AgentRules> {
     method: 'DELETE',
   })
 }
+
+/** 接入提示由后端统一渲染，前端不再维护第二份文案。 */
+export async function fetchTokenAiPrompt(
+  token: string,
+  origin: string,
+): Promise<string> {
+  const response = await fetch(
+    `/ingest/v1/whoami?include_prompt=true&origin=${encodeURIComponent(origin)}`,
+    { headers: { 'X-Project-Token': token } },
+  )
+  if (!response.ok) {
+    throw new Error(`读取接入提示失败：${response.status}`)
+  }
+  const body = (await response.json()) as { prompt?: string | null }
+  return body.prompt ?? ''
+}

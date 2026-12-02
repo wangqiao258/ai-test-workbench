@@ -53,3 +53,5 @@ class AiTicketOut(ApiModel):
     url: str
     expires_at: datetime
     ttl_seconds: int
+    prompt: str
+    prompt_version: str
