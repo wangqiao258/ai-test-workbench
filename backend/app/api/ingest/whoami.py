@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.agent_actions import ACTIONS, SCOPE_ANY, WORKFLOW_STEPS
 from app.core.agent_rules import DEFAULT_RULES
-from app.core.deps import SCOPE_SECRETS_READ, TokenContext, get_token_context
+from app.core.deps import SCOPE_SECRETS_READ, ReadContext, get_read_context
 from app.core.time import utcnow
 from app.db.models.project import ProjectSecret
 from app.db.session import get_db
@@ -18,7 +18,7 @@ router = APIRouter(tags=["ingest"])
 
 @router.get("/whoami")
 def whoami(
-    context: TokenContext = Depends(get_token_context),
+    context: ReadContext = Depends(get_read_context),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     scopes = sorted(context.scopes)
@@ -78,6 +78,14 @@ def whoami(
             ),
             "casePolicy": context.project.case_policy,
         },
+        "auth": "ticket" if context.ticket_resource else "token",
+        "ticket": {
+            "resource": context.ticket_resource,
+            "run": context.ticket_run,
+            "nodeid": context.ticket_nodeid,
+        }
+        if context.ticket_resource
+        else None,
         "token": {"scopes": scopes},
         "start": workflow[0]["step"] if workflow else None,
         "actions": actions,

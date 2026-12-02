@@ -170,7 +170,8 @@ export function DefectsView({ data, nav, navigate, onStatusChange, onToast, hasM
                         return [
                           `请分析工作台缺陷 ${selected.id}：`,
                           `curl -s '${window.location.origin}${ticket.url}'`,
-                          `# 票据有效至 ${expires}`,
+                          `# 票据 ${Math.round(ticket.ttlSeconds / 60)} 分钟内有效（至 ${expires}），只读且仅限这一条缺陷`,
+                          `# 直接执行上面的命令：不要改动 URL 中的任何字符，也不要改调 /whoami、/requirements 等端点`,
                         ].join('\n')
                       }}
                       onCopied={() => onToast(`已复制 ${selected.id} 查询指令`, 'success')}
