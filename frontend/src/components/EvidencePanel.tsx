@@ -85,7 +85,7 @@ export function EvidencePanel({
     let alive = true
     setTestCase(undefined)
     api
-      .fetchCasesPage(nav.projectId, { nodeid: runCase.nodeid })
+      .fetchCasesPage(nav.projectId, { nodeid: runCase.nodeid, includeArchived: true })
       .then((result) => {
         if (alive) setTestCase(result.items[0])
       })
