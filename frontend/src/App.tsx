@@ -625,6 +625,7 @@ export default function App() {
               <button type="button" className="btn btn-ghost" onClick={() => setPasswordOpen(true)}>
                 修改密码
               </button>
+              <a className="btn btn-ghost" href="/prompt-editor.html" target="_blank" rel="noreferrer">提示词</a>
               <button type="button" className="btn btn-ghost" onClick={handleLogout}>
                 退出
               </button>
