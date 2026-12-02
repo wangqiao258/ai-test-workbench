@@ -52,6 +52,7 @@ class RunCaseDetailOut(ApiModel):
     error: str | None = None
     logs: list[str]
     exchanges: list[ExchangeSummaryOut]
+    exchange_count: int = 0
 
 
 class ExchangeRequestOut(ApiModel):

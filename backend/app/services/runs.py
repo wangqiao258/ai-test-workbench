@@ -175,6 +175,7 @@ def run_case_detail(
             )
             for exchange in exchanges
         ],
+        exchange_count=len(exchanges),
     )
 
 

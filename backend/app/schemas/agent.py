@@ -29,7 +29,6 @@ class FindingBundleOut(ApiModel):
     run: RunOut | None = None
     case: RunCaseDetailOut | None = None
     exchange: ExchangeDetailOut | None = None
-    har: list[ExchangeDetailOut] = Field(default_factory=list)
     related_operations: list[RelatedOperationOut] = Field(default_factory=list)
     requirement: RequirementOut | None = None
     operation: OperationOut | None = None
@@ -43,7 +42,6 @@ class DefectBundleOut(ApiModel):
     run: RunOut | None = None
     case: RunCaseDetailOut | None = None
     exchange: ExchangeDetailOut | None = None
-    har: list[ExchangeDetailOut] = Field(default_factory=list)
     related_operations: list[RelatedOperationOut] = Field(default_factory=list)
     requirement: RequirementOut | None = None
     operation: OperationOut | None = None
