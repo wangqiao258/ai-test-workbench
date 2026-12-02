@@ -27,13 +27,10 @@ RULE_KEYS: frozenset[str] = frozenset(block["key"] for block in RULE_BLOCKS)
 CORE_KEYS: frozenset[str] = frozenset(
     block["key"] for block in RULE_BLOCKS if block["layer"] == "core"
 )
-_CORE_RULES: tuple[str, ...] = tuple(
-    block["text"] for block in RULE_BLOCKS if block["key"] in CORE_KEYS
-)
+_CORE_RULES = tuple(block["text"] for block in RULE_BLOCKS if block["key"] in CORE_KEYS)
 
 
 def render_prompt(scene: str, **values: object) -> str:
-    """按场景渲染提示词；所有场景共用同一份数据文件与版本号。"""
     return Template(_PROMPTS["scenes"][scene]).substitute(values)
 
 

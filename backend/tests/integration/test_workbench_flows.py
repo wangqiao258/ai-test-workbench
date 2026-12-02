@@ -226,6 +226,7 @@ def test_finding_ticket_roundtrip_and_scope(client: TestClient, seed) -> None:
         headers=jwt_header(seed, "admin"),
     )
     assert response.status_code == 200, response.text
+    assert response.headers["x-prompt-version"] == PROMPT_VERSION
     url = response.json()["url"]
     ticket = parse_qs(urlparse(url).query)["ticket"][0]
     assert len(ticket) == 22 and len(url) < 160, url
@@ -287,6 +288,7 @@ def test_ticket_diagnostics_and_whoami(client: TestClient, seed) -> None:
         headers=token_header(seed),
     )
     assert prompted.status_code == 200, prompted.text
+    assert prompted.headers["x-prompt-version"] == PROMPT_VERSION
     assert prompted.json()["promptVersion"] == PROMPT_VERSION
     assert seed.token in prompted.json()["prompt"]
     assert "http://example.test/ingest/v1/whoami" in prompted.json()["prompt"]

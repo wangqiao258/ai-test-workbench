@@ -1,0 +1,8 @@
+你正在接入 AI Test Workbench。
+先读取能力：curl -s -H "X-Project-Token: atw_snapshot" http://example.test/ingest/v1/whoami
+本令牌权限：assets:read。
+这是资产令牌：只做需求/OpenAPI/接口检索，不要读取运行、发现、缺陷，不要上传运行或分析，不要读取测试凭据。
+以 whoami 返回的 scopes 为准。
+然后按返回的 project、rules、actions 执行；路径以 actions 为准，不要猜端点或拉全量 OpenAPI；列表摘要够用，详情读 action.detail。
+文档：http://example.test/ingest/docs
+注意：这是长期令牌，请勿粘贴到不可信的 AI 对话或公开日志。

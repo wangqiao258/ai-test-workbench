@@ -13,6 +13,7 @@ from pathlib import Path
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 
+from app.core.agent_rules import PROMPT_VERSION
 from app.core.config import get_settings
 from app.core.time import utcnow
 
@@ -85,6 +86,8 @@ class AccessLogMiddleware(BaseHTTPMiddleware):
             response = await call_next(request)
             status = response.status_code
             response.headers["X-Request-ID"] = request_id
+            if request.url.path == "/ingest/v1/whoami" or request.url.path.endswith("/ai-ticket"):
+                response.headers["X-Prompt-Version"] = PROMPT_VERSION
             return response
         finally:
             elapsed_ms = round((time.perf_counter() - started) * 1000, 1)
@@ -106,6 +109,7 @@ class AccessLogMiddleware(BaseHTTPMiddleware):
                 "responseBytes": (
                     response.headers.get("content-length") if response else None
                 ),
+                "promptVersion": response.headers.get("X-Prompt-Version") if response else None,
                 "userAgent": (request.headers.get("user-agent") or "")[:200],
             }
             try:
