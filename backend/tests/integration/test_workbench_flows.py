@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.api.ingest import artifacts as artifact_api
 from app.core.config import get_settings
+from app.core.security import create_ai_ticket
 from app.core.time import utcnow
 from app.db.models.ingest import IdempotencyRecord, IngestionJob
 from app.db.session import SessionLocal
@@ -244,6 +245,59 @@ def test_finding_ticket_roundtrip_and_scope(client: TestClient, seed) -> None:
         ).status_code
         == 403
     )
+
+
+def test_ticket_diagnostics_and_whoami(client: TestClient, seed) -> None:
+    """票据失效要能被区分：过期、被改写、被截断各有独立错误码；whoami 接受票据。"""
+    nodeid = "tests/test_ticket_diag.py::test_case"
+    response = upload_run(
+        client,
+        seed,
+        "RUN-DIAG",
+        [case(nodeid)],
+        findings=[finding("FND-DIAG-1", nodeid)],
+    )
+    assert response.status_code == 200, response.text
+
+    response = client.post(
+        f"/api/v1/projects/{seed.project_id}/findings/FND-DIAG-1/ai-ticket",
+        headers=jwt_header(seed, "admin"),
+    )
+    assert response.status_code == 200, response.text
+    ticket = parse_qs(urlparse(response.json()["url"]).query)["ticket"][0]
+
+    whoami = client.get("/ingest/v1/whoami", params={"ticket": ticket})
+    assert whoami.status_code == 200, whoami.text
+    assert whoami.json()["auth"] == "ticket"
+    assert whoami.json()["ticket"]["resource"] == "finding:FND-DIAG-1"
+    assert client.get("/ingest/v1/whoami", headers=token_header(seed)).json()["auth"] == "token"
+
+    limited = client.get("/ingest/v1/requirements/STUDY-1", params={"ticket": ticket})
+    assert limited.status_code == 403
+    assert limited.json()["error"]["code"] == "ticket_scope_limited"
+
+    expired, _ = create_ai_ticket(
+        project_id=UUID(seed.project_id),
+        resource="finding:FND-DIAG-1",
+        run_ref="RUN-DIAG",
+        nodeid=nodeid,
+        ttl_minutes=-1,
+    )
+    failed = client.get("/ingest/v1/findings/FND-DIAG-1", params={"ticket": expired})
+    assert failed.status_code == 401
+    assert failed.json()["error"]["code"] == "ticket_expired"
+
+    header, payload, signature = ticket.split(".")
+    index = len(payload) // 2
+    flipped = "A" if payload[index] != "A" else "B"
+    broken = f"{header}.{payload[:index]}{flipped}{payload[index + 1:]}.{signature}"
+    response = client.get("/ingest/v1/findings/FND-DIAG-1", params={"ticket": broken})
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "ticket_bad_signature"
+
+    response = client.get("/ingest/v1/findings/FND-DIAG-1", params={"ticket": ticket[:60]})
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "ticket_malformed"
 
 
 def test_analysis_reconciliation_and_immutability(client: TestClient, seed) -> None:

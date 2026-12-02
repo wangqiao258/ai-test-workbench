@@ -194,9 +194,12 @@ def _load_token_context(db: Session, raw: str, request: Request) -> TokenContext
 def get_token_context(
     request: Request,
     x_project_token: str | None = Depends(_project_token),
+    ticket: str | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> TokenContext:
     if not x_project_token:
+        if ticket:
+            raise ApiError(403, "ticket_scope_limited", "票据只读且仅绑定单条发现/缺陷，需 X-Project-Token")
         raise ApiError(401, "missing_project_token", "缺少 X-Project-Token")
     return _load_token_context(db, x_project_token, request)
 
@@ -231,6 +234,22 @@ class ReadContext:
     ticket_nodeid: str | None = None
 
 
+def _ticket_error(exc: jwt.PyJWTError, ticket: str) -> ApiError:
+    """把票据校验异常翻译成可区分的错误码，避免一律提示“无效或已过期”。"""
+    if isinstance(exc, jwt.ExpiredSignatureError):
+        try:
+            exp = jwt.decode(ticket, options={"verify_signature": False}).get("exp")
+        except jwt.PyJWTError:
+            exp = None
+        details = {"expiresAt": exp, "now": int(utcnow().timestamp())}
+        return ApiError(401, "ticket_expired", "票据已过期，请重新点击「复制给 AI」", details)
+    if isinstance(exc, jwt.InvalidSignatureError):
+        return ApiError(401, "ticket_bad_signature", "票据内容被修改（签名不匹配），请勿编辑 URL")
+    if isinstance(exc, jwt.DecodeError):
+        return ApiError(401, "ticket_malformed", "票据不完整，复制时可能被截断或换行")
+    return ApiError(401, "invalid_ticket", "AI 查询票据无效或已过期")
+
+
 def get_read_context(
     request: Request,
     x_project_token: str | None = Depends(_project_token),
@@ -245,10 +264,10 @@ def get_read_context(
         try:
             payload = decode_ai_ticket(ticket)
             project_id = UUID(str(payload.get("pid")))
-        except (jwt.PyJWTError, TypeError, ValueError):
-            raise ApiError(
-                401, "invalid_ticket", "AI 查询票据无效或已过期"
-            ) from None
+        except jwt.PyJWTError as exc:
+            raise _ticket_error(exc, ticket) from None
+        except (TypeError, ValueError):
+            raise ApiError(401, "ticket_malformed", "票据缺少项目标识") from None
         project = db.get(Project, project_id)
         if project is None:
             raise ApiError(401, "invalid_ticket", "AI 查询票据对应的项目不存在")
