@@ -6,6 +6,9 @@ Thumbs.db
 logs/
 backend/logs/
 
+# runtime storage（含在线发布的提示词版本）
+backend/storage/
+
 # 架构门禁自检夹具（用完即删，不应提交）
 .arch_selftest_work/
 

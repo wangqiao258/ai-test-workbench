@@ -1,6 +1,7 @@
 """供外部 AI 按编号读取分析上下文的只读视图。"""
 
 from datetime import datetime
+from typing import Any, Literal
 
 from pydantic import Field
 
@@ -55,3 +56,10 @@ class AiTicketOut(ApiModel):
     ttl_seconds: int
     prompt: str
     prompt_version: str
+
+
+class PromptPublishIn(ApiModel):
+    action: Literal["publish", "activate"]
+    content: dict[str, Any] | None = None
+    note: str = ""
+    version: str | None = None

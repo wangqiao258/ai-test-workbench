@@ -12,6 +12,7 @@ from app.core.agent_rules import (
     MANIFEST_VERSION,
     PROMPT_VERSION,
     RULE_BLOCKS,
+    SCENES,
     normalize_origin,
     render_prompt,
     resolve_rules,
@@ -22,7 +23,6 @@ from app.db.models.project import ProjectSecret
 from app.db.session import get_db
 
 router = APIRouter(tags=["ingest"])
-SCENES = ("token_onboarding", "token_onboarding_assets", "finding_ticket", "defect_ticket")
 
 
 @router.get("/whoami")

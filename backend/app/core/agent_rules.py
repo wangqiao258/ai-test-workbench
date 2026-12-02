@@ -9,11 +9,23 @@ import re
 from pathlib import Path
 from string import Template
 
+from app.core.config import get_settings
 from app.core.frameworks import AD_HOC_FRAMEWORK, KNOWN_FRAMEWORKS
 
-_PROMPTS = json.loads(
-    (Path(__file__).parent / "prompts" / "agent_prompts.json").read_text(encoding="utf-8")
-)
+_CODE_PROMPTS = Path(__file__).parent / "prompts" / "agent_prompts.json"
+SCENES = ("token_onboarding", "token_onboarding_assets", "finding_ticket", "defect_ticket")
+
+
+def _load_prompts() -> dict:
+    active = Path(get_settings().storage_dir) / "prompts" / "active.json"
+    source = active if active.is_file() else _CODE_PROMPTS
+    try:
+        return json.loads(source.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return json.loads(_CODE_PROMPTS.read_text(encoding="utf-8"))
+
+
+_PROMPTS = _load_prompts()
 PROMPT_VERSION: str = _PROMPTS["version"]
 MANIFEST_VERSION = "2026-12-02.1"
 TOOL_RULES: dict[str, str] = _PROMPTS["tools"]
@@ -51,13 +63,6 @@ def resolve_rules(custom: object) -> tuple[str, ...]:
         if block["key"] in CORE_KEYS or block["key"] not in disabled
     ]
     return tuple(rules) + tuple(str(item) for item in custom.get("rules") or [])
-
-
-def rules_diff(before: tuple[str, ...], after: tuple[str, ...]) -> dict[str, list[str]]:
-    return {
-        "added": [rule for rule in after if rule not in before],
-        "removed": [rule for rule in before if rule not in after],
-    }
 
 
 def normalize_origin(value: str | None, fallback: str) -> str:
