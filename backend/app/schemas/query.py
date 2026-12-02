@@ -1,8 +1,6 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import Field
-
 from app.schemas.common import ApiModel
 
 
@@ -123,13 +121,6 @@ class CaseArchiveOut(ApiModel):
     archived: bool
 
 
-class RequirementCaseOut(ApiModel):
-    nodeid: str
-    name: str
-    fingerprint: str = ""
-    last_status: str | None = None
-
-
 class RequirementOut(ApiModel):
     id: str
     title: str
@@ -139,8 +130,10 @@ class RequirementOut(ApiModel):
     updated_at: datetime
     content_md: str
     operation_ids: list[str]
-    case_nodeids: list[str]
-    cases: list[RequirementCaseOut] = Field(default_factory=list)
+    case_count: int = 0
+    operation_count: int = 0
+    last_status: str | None = None
+    last_run_at: datetime | None = None
 
 
 class RequirementQueueItem(ApiModel):
@@ -193,7 +186,6 @@ class OperationOut(ApiModel):
     request_body: list[dict] | None = None
     responses: list[dict]
     requirement_ids: list[str]
-    case_nodeids: list[str]
 
 
 class OperationSummaryOut(ApiModel):

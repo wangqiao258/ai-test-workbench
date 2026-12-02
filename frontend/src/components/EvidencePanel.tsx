@@ -119,10 +119,10 @@ export function EvidencePanel({
   const responseRaw = exchange ? rawResponse(exchange) : ''
   const findingRef = activeFinding?.id ?? nav.findingId
 
-  const requirement = data.requirements.find((item) => testCase?.requirementIds.includes(item.id))
-  const operation = data.openapi
-    .flatMap((item) => item.operations)
-    .find((item) => testCase?.operationIds.includes(item.id))
+  const requirementId = activeFinding?.requirementId ?? testCase?.requirementIds[0]
+  const operationId = activeFinding?.operationId ?? testCase?.operationIds[0]
+  const requirement = data.requirements.find((item) => item.id === requirementId)
+  const operation = data.openapi.flatMap((item) => item.operations).find((item) => item.id === operationId)
 
   return (
     <section className="pane pane-center">

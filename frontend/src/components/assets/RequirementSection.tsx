@@ -5,7 +5,7 @@ import type {
   TestCase,
 } from '../../types'
 import { formatDateTime } from '../../utils/format'
-import { Icon, MethodTag, RunStatusBadge, Segmented } from '../ui'
+import { Icon, LoadMore, MethodTag, RunStatusBadge, Segmented } from '../ui'
 
 interface RequirementSectionProps {
   requirements: Requirement[]
@@ -16,6 +16,7 @@ interface RequirementSectionProps {
   canEdit: boolean
   linkedOperations: Operation[]
   linkedCases: TestCase[]
+  caseTotal: number; caseHasMore: boolean; caseLoading: boolean; onLoadMoreCases: () => void
   navigate: Navigate
   onEdit: () => void
   onDelete: () => void
@@ -30,6 +31,7 @@ export function RequirementSection({
   canEdit,
   linkedOperations,
   linkedCases,
+  caseTotal, caseHasMore, caseLoading, onLoadMoreCases,
   navigate,
   onEdit,
   onDelete,
@@ -181,7 +183,7 @@ export function RequirementSection({
         <section className="rail-section">
           <div className="rail-title">
             关联用例
-            <span className="count-pill">{linkedCases.length}</span>
+            <span className="count-pill">{caseTotal}</span>
           </div>
           {linkedCases.length ? (
             linkedCases.map((item) => (
@@ -198,8 +200,9 @@ export function RequirementSection({
               </button>
             ))
           ) : (
-            <p className="rail-empty">暂无关联用例</p>
+            <p className="rail-empty">{caseLoading ? '正在加载用例…' : '暂无关联用例'}</p>
           )}
+          <LoadMore show={caseHasMore} loading={caseLoading} onClick={onLoadMoreCases} />
         </section>
 
         <section className="rail-section">

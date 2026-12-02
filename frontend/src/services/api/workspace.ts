@@ -152,6 +152,15 @@ export const fetchDefectsPage = (projectId: string, page: number) =>
     (item) => mapDefect(projectId, item),
   )
 
+export async function fetchCasesPage(
+  projectId: string,
+  query: Record<string, string | number | boolean | undefined> = {},
+): Promise<PageResult<TestCase>> {
+  const params = new URLSearchParams(Object.entries({ page: 1, page_size: 50, ...query }).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)]))
+  const result = await fetchJson<Page<BackendCase>>(`/projects/${projectId}/cases?${params}`)
+  return { items: result.items.map((item) => mapCase(projectId, item, new Map())), total: result.total }
+}
+
 /** 按需加载单个批次的用例元数据，用于首屏未预取的批次。 */
 export async function fetchRunCases(projectId: string, runId: string): Promise<RunCase[]> {
   const items = await fetchJson<BackendRunCase[]>(`/projects/${projectId}/runs/${runId}/cases`)

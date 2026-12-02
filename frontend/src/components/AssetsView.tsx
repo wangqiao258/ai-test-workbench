@@ -1,5 +1,5 @@
-import { useMemo, useState, type ReactNode } from 'react'
-import type { AppData, NavState, Navigate, ToastTone } from '../types'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import type { AppData, NavState, Navigate, TestCase, ToastTone } from '../types'
 import { api } from '../services/api'
 import type { OpenApiImportInput, OperationInput, RequirementInput } from '../services/api'
 import { renderMarkdown } from '../utils/markdown'
@@ -27,20 +27,38 @@ export function AssetsView({ data, nav, navigate, canEdit, onRefresh, onToast }:
   const [opSearch, setOpSearch] = useState('')
   const [dialog, setDialog] = useState<DialogKey | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<'requirement' | 'doc' | null>(null)
-
+  const [linkedCases, setLinkedCases] = useState<TestCase[]>([])
+  const [casePage, setCasePage] = useState(1)
+  const [caseTotal, setCaseTotal] = useState(0)
+  const [casesLoading, setCasesLoading] = useState(false)
   const requirement = data.requirements.find((item) => item.id === nav.requirementId) ?? data.requirements[0]
   const doc = data.openapi.find((item) => item.id === nav.docId) ?? data.openapi[0]
   const operation = doc ? (doc.operations.find((item) => item.id === nav.operationId) ?? doc.operations[0]) : undefined
+  const requirementId = requirement?.id
+
+  useEffect(() => {
+    if (!requirementId) return
+    setCasesLoading(true)
+    api.fetchCasesPage(nav.projectId, { requirement: requirementId, page: 1 })
+      .then((result) => { setLinkedCases(result.items); setCaseTotal(result.total); setCasePage(1) })
+      .catch(() => { setLinkedCases([]); setCaseTotal(0) })
+      .finally(() => setCasesLoading(false))
+  }, [nav.projectId, requirementId])
+
+  const loadMoreCases = () => {
+    if (!requirementId || casesLoading) return
+    setCasesLoading(true)
+    api.fetchCasesPage(nav.projectId, { requirement: requirementId, page: casePage + 1 })
+      .then((result) => { setLinkedCases((prev) => [...prev, ...result.items]); setCaseTotal(result.total); setCasePage(casePage + 1) })
+      .catch(() => onToast('加载关联用例失败', 'danger'))
+      .finally(() => setCasesLoading(false))
+  }
 
   const rendered = useMemo(() => renderMarkdown(requirement?.contentMd ?? ''), [requirement])
 
   const linkedOperations = useMemo(
     () => data.openapi.flatMap((item) => item.operations).filter((item) => requirement?.operationIds.includes(item.id)),
     [data.openapi, requirement]
-  )
-  const linkedCases = useMemo(
-    () => data.cases.filter((item) => !item.archivedAt && requirement?.caseNodeids.includes(item.nodeid)),
-    [data.cases, requirement]
   )
 
   const opGroups = useMemo(() => {
@@ -58,7 +76,6 @@ export function AssetsView({ data, nav, navigate, canEdit, onRefresh, onToast }:
   }, [doc, opSearch])
 
   const opRequirement = data.requirements.find((item) => operation?.requirementIds.includes(item.id))
-  const opCases = data.cases.filter((item) => !item.archivedAt && operation?.caseNodeids.includes(item.nodeid))
   const totalOperations = data.openapi.reduce((acc, item) => acc + item.operations.length, 0)
   const hasRequirements = data.requirements.length > 0
   const hasDocs = data.openapi.length > 0
@@ -271,6 +288,10 @@ export function AssetsView({ data, nav, navigate, canEdit, onRefresh, onToast }:
             canEdit={canEdit}
             linkedOperations={linkedOperations}
             linkedCases={linkedCases}
+            caseTotal={caseTotal}
+            caseHasMore={linkedCases.length < caseTotal}
+            caseLoading={casesLoading}
+            onLoadMoreCases={loadMoreCases}
             navigate={navigate}
             onEdit={() => setDialog('requirement-edit')}
             onDelete={() => setConfirmDelete('requirement')}
@@ -296,7 +317,7 @@ export function AssetsView({ data, nav, navigate, canEdit, onRefresh, onToast }:
             canEdit={canEdit}
             onEditOperation={() => setDialog('operation-edit')}
           />
-          <OpenApiRail doc={doc} requirement={opRequirement} cases={opCases} navigate={navigate} />
+          <OpenApiRail doc={doc} requirement={opRequirement} navigate={navigate} />
         </div>
       ) : null}
 
