@@ -151,24 +151,53 @@ class ProjectUpdateIn(ApiModel):
         return None if value is None else _normalize_repo_ref(value)
 
 
+def _normalize_rule_text(value: str) -> str:
+    text = value.strip()
+    if len(text) > 500:
+        raise ValueError("单条规则不能超过 500 个字符")
+    return text
+
+
 class AgentRulesIn(ApiModel):
+    mode: Literal["append", "replace"] = "replace"
     rules: list[str] = Field(default_factory=list, max_length=50)
+    overrides: dict[str, str] = Field(default_factory=dict, max_length=50)
+    disabled: list[str] = Field(default_factory=list, max_length=50)
 
     @field_validator("rules")
     @classmethod
     def _normalize_rules(cls, values: list[str]) -> list[str]:
-        rules: list[str] = []
-        for value in values:
-            text = value.strip()
-            if not text:
-                continue
-            if len(text) > 500:
-                raise ValueError("单条规则不能超过 500 个字符")
-            rules.append(text)
-        return rules
+        return [text for value in values if (text := _normalize_rule_text(value))]
+
+    @field_validator("overrides")
+    @classmethod
+    def _normalize_overrides(cls, values: dict[str, str]) -> dict[str, str]:
+        return {
+            key.strip(): text
+            for key, value in values.items()
+            if key.strip() and (text := _normalize_rule_text(value))
+        }
+
+    @field_validator("disabled")
+    @classmethod
+    def _normalize_disabled(cls, values: list[str]) -> list[str]:
+        return list(dict.fromkeys(key.strip() for key in values if key.strip()))
+
+
+class AgentRuleOut(ApiModel):
+    key: str
+    text: str
+    layer: str
+    locked: bool
 
 
 class AgentRulesOut(ApiModel):
     rules: list[str]
     defaults: list[str]
     is_custom: bool
+    mode: str
+    additions: list[str]
+    overrides: dict[str, str]
+    disabled: list[str]
+    platform: list[AgentRuleOut]
+    diff: dict[str, list[str]] | None = None

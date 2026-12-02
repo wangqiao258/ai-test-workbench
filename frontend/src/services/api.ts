@@ -27,7 +27,8 @@ import {
 
 export type { Session } from './api/client'
 export type {
-  CreateProjectInput, UpdateProjectInput, AgentRules, TokenMeta,
+  CreateProjectInput, UpdateProjectInput, AgentRules, AgentRulesInput,
+  PlatformRule, RuleDiff, TokenMeta,
 } from './api/projects'
 export type {
   RequirementInput, OpenApiImportInput, OperationInput, SpecContent,

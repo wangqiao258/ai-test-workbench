@@ -1,5 +1,7 @@
+import json
 from collections.abc import Iterable
 from dataclasses import dataclass
+from pathlib import Path
 from uuid import UUID
 
 import jwt
@@ -59,59 +61,9 @@ SCOPE_IMPLICATIONS: dict[str, frozenset[str]] = {
     SCOPE_ANALYSIS_WRITE: frozenset({SCOPE_RUNS_READ}),
 }
 
-SCOPE_CATALOG: tuple[dict[str, str], ...] = (
-    {"id": SCOPE_ASSETS_READ, "label": "读资产", "description": "读取需求与 OpenAPI"},
-    {
-        "id": SCOPE_ASSETS_WRITE,
-        "label": "资产读写",
-        "description": "写入需求、契约，含读取",
-    },
-    {
-        "id": SCOPE_CATALOG_WRITE,
-        "label": "写用例目录",
-        "description": "上报用例索引与 Git 来源",
-    },
-    {"id": SCOPE_RUNS_READ, "label": "读运行", "description": "读取运行批次与任务"},
-    {
-        "id": SCOPE_RUNS_WRITE,
-        "label": "运行读写",
-        "description": "上传运行结果与证据，含读取",
-    },
-    {
-        "id": SCOPE_ANALYSIS_WRITE,
-        "label": "分析回写",
-        "description": "写入分析结果，含读取运行",
-    },
-    {"id": SCOPE_SPECS_WRITE, "label": "传规格", "description": "上传 YAML 规格"},
-    {
-        "id": SCOPE_SECRETS_READ,
-        "label": "读测试凭据",
-        "description": "读取项目测试账号与 Token",
-    },
-    {"id": SCOPE_LEGACY, "label": "历史全量", "description": "兼容旧令牌"},
-)
-
-TOKEN_PRESETS: tuple[dict, ...] = (
-    {
-        "id": "test",
-        "label": "测试权限",
-        "hint": "读资产、报用例目录、传规格、读凭据、上传运行与写分析",
-        "scopes": [
-            SCOPE_ASSETS_READ,
-            SCOPE_CATALOG_WRITE,
-            SCOPE_SPECS_WRITE,
-            SCOPE_RUNS_WRITE,
-            SCOPE_ANALYSIS_WRITE,
-            SCOPE_SECRETS_READ,
-        ],
-    },
-    {
-        "id": "assets",
-        "label": "资产管理",
-        "hint": "读写需求与 OpenAPI，不读取测试凭据、不能上传运行",
-        "scopes": [SCOPE_ASSETS_WRITE],
-    },
-)
+_PRESETS = json.loads((Path(__file__).parent / "presets.json").read_text(encoding="utf-8"))
+SCOPE_CATALOG: tuple[dict[str, str], ...] = tuple(_PRESETS["scopes"])
+TOKEN_PRESETS: tuple[dict, ...] = tuple(_PRESETS["token_presets"])
 
 
 def expand_token_scopes(scopes: Iterable[str]) -> frozenset[str]:

@@ -358,6 +358,53 @@ def test_issue_ticket_purges_rows_past_retention(seed) -> None:
         )
 
 
+def test_agent_rules_layers_preview_and_apply(client: TestClient, seed) -> None:
+    """项目规则支持追加/覆盖/禁用，核心不可改，保存前可预览差异。"""
+    url = f"/api/v1/projects/{seed.project_id}/agent-rules"
+    current = client.get(url, headers=jwt_header(seed, "viewer"))
+    assert current.status_code == 200, current.text
+    platform = current.json()["platform"]
+    guidance = next(rule for rule in platform if rule["layer"] == "guidance")
+    core = next(rule for rule in platform if rule["layer"] == "core")
+
+    payload = {
+        "mode": "append",
+        "rules": ["项目规则：每周五回归全量接口"],
+        "overrides": {guidance["key"]: "项目覆盖后的描述"},
+        "disabled": [],
+    }
+    preview = client.put(
+        url,
+        params={"dry_run": True},
+        json=payload,
+        headers=jwt_header(seed, "admin"),
+    )
+    assert preview.status_code == 200, preview.text
+    assert "项目规则：每周五回归全量接口" in preview.json()["diff"]["added"]
+    assert client.get(url, headers=jwt_header(seed)).json()["isCustom"] is False
+
+    saved = client.put(url, json=payload, headers=jwt_header(seed, "admin"))
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["isCustom"] is True
+    assert saved.json()["mode"] == "append"
+
+    whoami = client.get("/ingest/v1/whoami", headers=token_header(seed))
+    assert "项目规则：每周五回归全量接口" in whoami.json()["rules"]
+    assert "项目覆盖后的描述" in whoami.json()["rules"]
+
+    locked = client.put(
+        url,
+        json={"overrides": {core["key"]: "试图覆盖"}},
+        headers=jwt_header(seed, "admin"),
+    )
+    assert locked.status_code == 400
+    assert locked.json()["error"]["code"] == "locked_rule"
+
+    reset = client.delete(url, headers=jwt_header(seed, "admin"))
+    assert reset.status_code == 200
+    assert reset.json()["isCustom"] is False
+
+
 def test_analysis_reconciliation_and_immutability(client: TestClient, seed) -> None:
     nodeid = "tests/test_reconcile.py::test_case"
     response = upload_run(
