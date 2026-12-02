@@ -865,6 +865,24 @@ def test_strict_case_policy_and_claim(client: TestClient, seed) -> None:
     )
     assert claim.status_code == 200, claim.text
     assert claim.json()["claims"][0]["action"] == "new"
+    assert claim.json()["claims"][0]["match"] == "none"
+
+    batch = client.post(
+        "/ingest/v1/catalog",
+        headers={**token_header(seed), "Idempotency-Key": "claim-batch"},
+        json={
+            "mode": "claim",
+            "cases": [
+                catalog_case("tests/test_strict.py::test_a", "批量场景"),
+                catalog_case("tests/test_strict.py::test_b", "批量场景"),
+            ],
+        },
+    )
+    batch_claims = batch.json()["claims"]
+    assert batch_claims[0]["action"] == "new"
+    assert batch_claims[1]["action"] == "reuse"
+    assert batch_claims[1]["match"] == "batch"
+    assert batch_claims[1]["existing_nodeid"] == "tests/test_strict.py::test_a"
 
     cases = client.get(
         f"/api/v1/projects/{seed.project_id}/cases?page_size=100",
@@ -878,6 +896,31 @@ def test_strict_case_policy_and_claim(client: TestClient, seed) -> None:
         json={"cases": [catalog_case("tests/test_strict.py::test_login", "登录成功")]},
     )
     assert register.status_code == 200, register.text
+
+    reuse = client.post(
+        "/ingest/v1/catalog",
+        headers={**token_header(seed), "Idempotency-Key": "claim-reuse"},
+        json={
+            "mode": "claim",
+            "cases": [catalog_case("tests/test_strict.py::test_login", "登录成功")],
+        },
+    ).json()["claims"][0]
+    assert reuse["action"] == "reuse"
+    assert reuse["match"] == "nodeid"
+
+    uploaded = client.post(
+        "/ingest/v1/requirements",
+        headers={**token_header(seed), "Idempotency-Key": "dedupe-requirement"},
+        json={"requirements": [{"external_id": "REQ-DEDUPE", "title": "去重需求"}]},
+    )
+    assert uploaded.status_code == 200, uploaded.text
+    associations = client.get(
+        "/ingest/v1/requirements/REQ-DEDUPE/associations",
+        headers=token_header(seed),
+    ).json()
+    assert associations["caseTotal"] == 1
+    assert associations["cases"][0]["nodeid"] == "tests/test_strict.py::test_login"
+    assert associations["cases"][0]["fingerprint"]
 
     patch = client.patch(
         f"/api/v1/projects/{seed.project_id}",

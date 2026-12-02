@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.db.models.asset import CaseOperationMarker, Operation
 from app.db.models.case import CaseRequirementMarker, TestCase
 from app.schemas.query import RequirementAssociationsOut, RequirementOperationOut
+from app.services.cases import cases_page
 
 STATUS_RANK = {"error": 4, "failed": 3, "skipped": 2, "passed": 1}
 
@@ -50,10 +51,12 @@ def requirement_associations(
         if last_run_at and (bucket["last"] is None or last_run_at > bucket["last"]):
             bucket["last"] = last_run_at
 
+    case_page = cases_page(db, project_id, requirement=requirement_id,
+                           page=1, page_size=limit)
     if not stats:
         return RequirementAssociationsOut(
-            requirement_id=requirement_id, operations=[], total=0
-        )
+            requirement_id=requirement_id, operations=[], total=0,
+            cases=case_page.items, case_total=case_page.total)
 
     operations = {
         item.external_id: item
@@ -87,4 +90,6 @@ def requirement_associations(
         requirement_id=requirement_id,
         operations=items[:limit],
         total=len(items),
+        cases=case_page.items,
+        case_total=case_page.total,
     )

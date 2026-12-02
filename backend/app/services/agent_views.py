@@ -259,14 +259,8 @@ def defect_bundle(
         db, project_id, defect.requirement_external_id, detail.operation_id,
         include_assets, with_content=not brief,
     )
-    finding_view = None
-    if defect.finding_id is not None:
-        finding = db.get(Finding, defect.finding_id)
-        if finding is not None:
-            finding_view = finding_detail(db, project_id, finding, operations)
     bundle = DefectBundleOut(
         defect=detail,
-        finding=finding_view,
         run=run_out(run) if run is not None else None,
         case=case_detail,
         exchange=exchange,

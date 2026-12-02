@@ -206,6 +206,7 @@ class DuplicateCaseOut(BaseModel):
 class CaseClaimOut(BaseModel):
     action: Literal["reuse", "new"]
     existing_nodeid: str | None = None
+    match: str | None = None
 
 
 class CatalogOut(BaseModel):
