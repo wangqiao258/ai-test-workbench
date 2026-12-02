@@ -245,10 +245,3 @@ def analysis_summary(
         summary=analysis.summary,
         finding_count=finding_count,
     )
-
-
-def analysis_out(db: Session, project_id: uuid.UUID, run: Run) -> AnalysisQueryOut:
-    result = analysis_summary(db, project_id, run.id)
-    if result is None:
-        raise ApiError(404, "analysis_not_found", "该运行还没有 AI 分析摘要")
-    return result

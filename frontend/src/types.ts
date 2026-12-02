@@ -274,16 +274,6 @@ export interface Defect {
   updatedAt: string
 }
 
-export interface AiSummary {
-  runId: string
-  text: string
-  generatedAt: string
-  /** 写入结果的外部流水线，例如 pytest-ai-analyzer v0.4.2 */
-  analyzer: string
-  /** 外部流水线使用的模型，仅用于追溯，平台不调用 */
-  model: string
-}
-
 export interface AppData {
   projects: Project[]
   requirements: Requirement[]
@@ -292,7 +282,6 @@ export interface AppData {
   runs: Run[]
   findings: Finding[]
   defects: Defect[]
-  summaries: Record<string, AiSummary>
 }
 
 export interface NavState {

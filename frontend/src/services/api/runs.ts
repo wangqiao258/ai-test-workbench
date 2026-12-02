@@ -1,5 +1,4 @@
 import type {
-  AiSummary,
   Defect,
   DefectStatus,
   Exchange,
@@ -17,7 +16,6 @@ import type {
 } from '../../types'
 import { fetchJson } from './client'
 import type {
-  BackendAnalysis,
   BackendCase,
   BackendDefect,
   BackendExchange,
@@ -267,22 +265,6 @@ export async function fetchRunCaseDetail(
     }),
   )
   return mapRunCase(nodeid, detail, exchanges)
-}
-
-export async function fetchRunAnalysis(
-  projectId: string,
-  runId: string,
-): Promise<AiSummary> {
-  const analysis = await fetchJson<BackendAnalysis>(
-    `/projects/${projectId}/runs/${runId}/analysis`,
-  )
-  return {
-    runId,
-    text: analysis.summary,
-    generatedAt: analysis.generatedAt,
-    analyzer: analysis.analyzer,
-    model: analysis.model,
-  }
 }
 
 export async function setCaseArchived(

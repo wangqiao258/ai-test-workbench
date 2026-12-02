@@ -512,8 +512,7 @@
   min-width: 0;
 }
 
-.view-head-actions,
-.head-tags {
+.view-head-actions {
   flex-shrink: 0;
 }
 
@@ -536,17 +535,6 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.head-tags {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  padding-top: 6px;
-}
-
-.head-tags .btn {
-  height: 27px;
 }
 
 .view-body {
