@@ -2,21 +2,17 @@ import type {
   Navigate,
   OpenApiDoc,
   Requirement,
-  TestCase,
 } from '../../types'
-import { RunStatusBadge } from '../ui'
 
 interface OpenApiRailProps {
   doc: OpenApiDoc
   requirement?: Requirement
-  cases: TestCase[]
   navigate: Navigate
 }
 
 export function OpenApiRail({
   doc,
   requirement,
-  cases,
   navigate,
 }: OpenApiRailProps) {
   return (
@@ -43,30 +39,6 @@ export function OpenApiRail({
           </button>
         ) : (
           <p className="rail-empty">该接口尚未关联需求。</p>
-        )}
-      </section>
-
-      <section className="rail-section">
-        <div className="rail-title">
-          关联用例
-          <span className="count-pill">{cases.length}</span>
-        </div>
-        {cases.length ? (
-          cases.map((item) => (
-            <button
-              key={item.nodeid}
-              type="button"
-              className="rail-case"
-              onClick={() =>
-                navigate({ module: 'cases', caseNodeid: item.nodeid })
-              }
-            >
-              <RunStatusBadge status={item.lastStatus} />
-              <span className="rail-case-name">{item.name}</span>
-            </button>
-          ))
-        ) : (
-          <p className="rail-empty">暂无用例覆盖该接口。</p>
         )}
       </section>
 

@@ -372,7 +372,6 @@ export default function App() {
     if (!data) return []
     return data.projects.map((project) => ({
       project,
-      caseCount: data.cases.filter((item) => item.projectId === project.id && !item.archivedAt).length,
       pending: data.findings.filter(
         (item) => item.projectId === project.id && item.isClusterRoot && item.status === 'pending'
       ).length,

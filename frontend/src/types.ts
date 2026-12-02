@@ -76,7 +76,6 @@ export interface Requirement {
   updatedAt: string
   contentMd: string
   operationIds: string[]
-  caseNodeids: string[]
 }
 
 export interface SchemaField {
@@ -112,7 +111,6 @@ export interface Operation {
   requestBody?: SchemaField[]
   responses: OperationResponse[]
   requirementIds: string[]
-  caseNodeids: string[]
 }
 
 export interface OpenApiDoc {

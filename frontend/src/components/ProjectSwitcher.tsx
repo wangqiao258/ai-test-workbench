@@ -5,7 +5,6 @@ import { Icon } from './ui'
 
 export interface ProjectSummary {
   project: Project
-  caseCount: number
   pending: number
   openDefects: number
   lastRun?: Run
@@ -123,7 +122,6 @@ export function ProjectSwitcher({
                           {item.pending} 待评审
                         </span>
                         <span>{item.openDefects} 未关闭缺陷</span>
-                        <span>{item.caseCount} 用例</span>
                         <span className="project-option-run">
                           {item.lastRun
                             ? `最近 ${formatDateTime(item.lastRun.startedAt)}`

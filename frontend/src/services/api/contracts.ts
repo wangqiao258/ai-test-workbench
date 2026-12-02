@@ -152,7 +152,6 @@ export interface BackendRequirement {
   updatedAt: string
   contentMd: string
   operationIds: string[]
-  caseNodeids: string[]
 }
 
 export interface BackendOperation {
@@ -167,7 +166,6 @@ export interface BackendOperation {
   requestBody?: SchemaField[] | null
   responses: OperationResponse[]
   requirementIds: string[]
-  caseNodeids: string[]
 }
 
 export interface BackendDoc {

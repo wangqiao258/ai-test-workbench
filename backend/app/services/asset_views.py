@@ -1,9 +1,10 @@
 """需求 / OpenAPI 的查询视图组装，供查询路由与写入路由复用。"""
 
 from collections import defaultdict
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.db.models.asset import CaseOperationMarker, OpenApiDoc, Operation, Requirement
@@ -13,50 +14,38 @@ from app.schemas.query import (
     OperationOut,
     OperationSummaryListOut,
     OperationSummaryOut,
-    RequirementCaseOut,
     RequirementOut,
 )
 
+_STATUS_BY_RANK = {4: "error", 3: "failed", 2: "skipped", 1: "passed"}
 
-def _requirement_case_details(
+
+def _requirement_case_stats(
     db: Session, project_id: UUID
-) -> dict[str, list[RequirementCaseOut]]:
-    mapping: dict[str, list[RequirementCaseOut]] = defaultdict(list)
+) -> dict[str, tuple[int, str | None, datetime | None]]:
     rows = db.execute(
         select(
             CaseRequirementMarker.requirement_external_id,
-            TestCase.nodeid,
-            TestCase.name,
-            TestCase.fingerprint,
-            TestCase.last_status,
+            func.count(TestCase.id),
+            func.max(
+                case(
+                    (TestCase.last_status == "error", 4),
+                    (TestCase.last_status == "failed", 3),
+                    (TestCase.last_status == "skipped", 2),
+                    (TestCase.last_status == "passed", 1),
+                    else_=0,
+                )
+            ),
+            func.max(TestCase.last_run_at),
         )
         .join(TestCase, TestCase.id == CaseRequirementMarker.case_id)
         .where(CaseRequirementMarker.project_id == project_id)
+        .group_by(CaseRequirementMarker.requirement_external_id)
     ).all()
-    for requirement_id, nodeid, name, fingerprint, last_status in rows:
-        mapping[requirement_id].append(
-            RequirementCaseOut(
-                nodeid=nodeid,
-                name=name,
-                fingerprint=fingerprint or "",
-                last_status=last_status,
-            )
-        )
-    for items in mapping.values():
-        items.sort(key=lambda item: item.nodeid)
-    return mapping
-
-
-def _operation_case_map(db: Session, project_id: UUID) -> dict[str, list[str]]:
-    mapping: dict[str, list[str]] = defaultdict(list)
-    rows = db.execute(
-        select(CaseOperationMarker.operation_external_id, TestCase.nodeid)
-        .join(TestCase, TestCase.id == CaseOperationMarker.case_id)
-        .where(CaseOperationMarker.project_id == project_id)
-    ).all()
-    for operation_id, nodeid in rows:
-        mapping[operation_id].append(nodeid)
-    return mapping
+    return {
+        requirement_id: (count, _STATUS_BY_RANK.get(rank), last_run_at)
+        for requirement_id, count, rank, last_run_at in rows
+    }
 
 
 def _operation_requirement_map(operations: list[Operation]) -> dict[str, list[str]]:
@@ -99,12 +88,14 @@ def operation_requirement_map(db: Session, project_id: UUID) -> dict[str, list[s
 def requirement_out(
     requirement: Requirement,
     operation_map: dict[str, list[str]],
-    case_map: dict[str, list[RequirementCaseOut]],
+    case_stats: dict[str, tuple[int, str | None, datetime | None]],
     tested_operation_map: dict[str, list[str]],
 ) -> RequirementOut:
     operation_ids = set(operation_map.get(requirement.external_id, []))
     operation_ids.update(tested_operation_map.get(requirement.external_id, []))
-    cases = case_map.get(requirement.external_id, [])
+    case_count, last_status, last_run_at = case_stats.get(
+        requirement.external_id, (0, None, None)
+    )
     return RequirementOut(
         id=requirement.external_id,
         title=requirement.title,
@@ -114,15 +105,16 @@ def requirement_out(
         updated_at=requirement.updated_at,
         content_md=requirement.content_md,
         operation_ids=sorted(operation_ids),
-        case_nodeids=[item.nodeid for item in cases],
-        cases=cases,
+        case_count=case_count,
+        operation_count=len(operation_ids),
+        last_status=last_status,
+        last_run_at=last_run_at,
     )
 
 
 def operation_out(
     operation: Operation,
     doc: OpenApiDoc,
-    case_map: dict[str, list[str]],
     tested_requirement_map: dict[str, list[str]],
 ) -> OperationOut:
     requirement_ids = set(operation.requirement_external_ids or [])
@@ -139,7 +131,6 @@ def operation_out(
         request_body=operation.request_body,
         responses=operation.responses,
         requirement_ids=sorted(requirement_ids),
-        case_nodeids=sorted(case_map[operation.external_id]),
     )
 
 
@@ -155,10 +146,10 @@ def requirement_outs(db: Session, project_id: UUID) -> list[RequirementOut]:
         db.scalars(select(Operation).where(Operation.project_id == project_id))
     )
     operation_map = _operation_requirement_map(operations)
-    case_map = _requirement_case_details(db, project_id)
+    case_stats = _requirement_case_stats(db, project_id)
     tested_operation_map = requirement_operation_map(db, project_id)
     return [
-        requirement_out(item, operation_map, case_map, tested_operation_map)
+        requirement_out(item, operation_map, case_stats, tested_operation_map)
         for item in requirements
     ]
 
@@ -170,7 +161,7 @@ def requirement_out_one(db: Session, project_id: UUID, requirement: Requirement)
     return requirement_out(
         requirement,
         _operation_requirement_map(operations),
-        _requirement_case_details(db, project_id),
+        _requirement_case_stats(db, project_id),
         requirement_operation_map(db, project_id),
     )
 
@@ -186,7 +177,6 @@ def openapi_doc_outs(db: Session, project_id: UUID) -> list[OpenApiDocOut]:
     operations = list(
         db.scalars(select(Operation).where(Operation.project_id == project_id))
     )
-    case_map = _operation_case_map(db, project_id)
     tested_requirement_map = operation_requirement_map(db, project_id)
     by_doc: dict[UUID, list[Operation]] = defaultdict(list)
     for operation in operations:
@@ -200,7 +190,7 @@ def openapi_doc_outs(db: Session, project_id: UUID) -> list[OpenApiDocOut]:
             updated_at=doc.updated_at,
             description=doc.description,
             operations=[
-                operation_out(item, doc, case_map, tested_requirement_map)
+                operation_out(item, doc, tested_requirement_map)
                 for item in by_doc[doc.id]
             ],
         )
@@ -215,14 +205,12 @@ def operation_out_one(
     return operation_out(
         operation,
         doc,
-        _operation_case_map(db, project_id),
         operation_requirement_map(db, project_id),
     )
 
 
 def openapi_doc_out_one(db: Session, project_id: UUID, doc: OpenApiDoc) -> OpenApiDocOut:
     operations = list(db.scalars(select(Operation).where(Operation.doc_id == doc.id)))
-    case_map = _operation_case_map(db, project_id)
     tested_requirement_map = operation_requirement_map(db, project_id)
     return OpenApiDocOut(
         id=doc.external_id,
@@ -232,7 +220,7 @@ def openapi_doc_out_one(db: Session, project_id: UUID, doc: OpenApiDoc) -> OpenA
         updated_at=doc.updated_at,
         description=doc.description,
         operations=[
-            operation_out(item, doc, case_map, tested_requirement_map)
+            operation_out(item, doc, tested_requirement_map)
             for item in operations
         ],
     )

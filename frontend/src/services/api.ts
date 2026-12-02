@@ -16,7 +16,7 @@ import {
   judgeFinding, setCaseArchived, updateDefectStatus,
 } from './api/runs'
 import {
-  bootstrap, fetchDefectsPage, fetchFindingsPage, fetchRunCases, fetchRunsPage,
+  bootstrap, fetchCasesPage, fetchDefectsPage, fetchFindingsPage, fetchRunCases, fetchRunsPage,
   refreshProject,
 } from './api/workspace'
 
@@ -39,7 +39,7 @@ export type { ListKind } from './api/workspace'
 
 export const api = {
   bootstrap, refreshProject, fetchRunCaseDetail, fetchRunCases,
-  fetchRunsPage, fetchFindingsPage, fetchDefectsPage,
+  fetchRunsPage, fetchFindingsPage, fetchDefectsPage, fetchCasesPage,
   login, fetchSession, hasToken, logout, changePassword,
   createProject, updateProject, deleteProject,
   fetchAgentRules, saveAgentRules, resetAgentRules, fetchTokenAiPrompt,

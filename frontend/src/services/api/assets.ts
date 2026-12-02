@@ -73,7 +73,6 @@ export function mapRequirement(
     updatedAt: item.updatedAt,
     contentMd: item.contentMd,
     operationIds: item.operationIds,
-    caseNodeids: item.caseNodeids,
   }
 }
 
@@ -90,7 +89,6 @@ export function mapOperation(operation: BackendOperation): Operation {
     requestBody: operation.requestBody ?? undefined,
     responses: operation.responses ?? [],
     requirementIds: operation.requirementIds ?? [],
-    caseNodeids: operation.caseNodeids ?? [],
   }
 }
 
