@@ -26,6 +26,8 @@ def cases_page(
     status: RunStatus | None = None,
     requirement: str | None = None,
     operation: str | None = None,
+    framework: str | None = None,
+    nodeid: str | None = None,
     include_archived: bool = False,
     page: int = 1,
     page_size: int = 20,
@@ -62,6 +64,10 @@ def cases_page(
                 )
             )
         )
+    if framework:
+        conditions.append(TestCase.framework == framework)
+    if nodeid:
+        conditions.append(TestCase.nodeid == nodeid)
 
     cases, total = paginate(
         db,

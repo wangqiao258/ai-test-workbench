@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type {
   AppData,
   Navigate,
@@ -8,10 +8,8 @@ import type {
   ToastTone,
 } from '../types'
 import { api } from '../services/api'
-import { percent } from '../utils/format'
-import { ConfirmDialog } from './ui'
+import { ConfirmDialog, LoadMore } from './ui'
 import { SpecEditorDialog } from './SpecEditorDialog'
-import { StatCard } from './cases/StatCard'
 import { CaseDrawer } from './cases/CaseDrawer'
 import { CasesFilters } from './cases/CasesFilters'
 import { CasesTable } from './cases/CasesTable'
@@ -27,12 +25,18 @@ interface Props {
 
 export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
   const [keyword, setKeyword] = useState('')
+  const [query, setQuery] = useState('')
   const [requirementFilter, setRequirementFilter] = useState('all')
   const [operationFilter, setOperationFilter] = useState('all')
   const [frameworkFilter, setFrameworkFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState<'all' | RunStatus>('all')
-  const [runFilter, setRunFilter] = useState('all')
   const [includeArchived, setIncludeArchived] = useState(false)
+  const [cases, setCases] = useState<TestCase[]>([])
+  const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(1)
+  const [loading, setLoading] = useState(false)
+  const [reload, setReload] = useState(0)
+  const [selectedCase, setSelectedCase] = useState<TestCase | undefined>()
   const [specEditor, setSpecEditor] = useState<{ open: boolean; path: string }>({
     open: false,
     path: '',
@@ -41,113 +45,66 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
 
   const project = data.projects.find((item) => item.id === nav.projectId)
   const canEdit = project?.role === 'admin' || project?.role === 'tester'
-  const activeCases = useMemo(
-    () => data.cases.filter((item) => !item.archivedAt),
-    [data.cases],
-  )
-  const archivedCount = data.cases.length - activeCases.length
-
-  const frameworkOptions = useMemo(() => {
-    const values = [
-      ...new Set(activeCases.map((item) => item.framework).filter(Boolean)),
-    ]
-    return values
-      .sort()
-      .map((value) => ({ value, label: FRAMEWORK_LABELS[value] ?? value }))
-  }, [activeCases])
-
   const allOperations = useMemo(
     () => data.openapi.flatMap((item) => item.operations),
     [data.openapi],
   )
-
-  const requirementsCovered = data.requirements.filter((requirement) =>
-    activeCases.some((testCase) =>
-      testCase.requirementIds.includes(requirement.id),
-    ),
-  ).length
-  const operationsCovered = allOperations.filter((operation) =>
-    activeCases.some((testCase) => testCase.operationIds.includes(operation.id)),
-  ).length
-  const latestRun = data.runs[0]
-  const executed = latestRun
-    ? latestRun.stats.passed + latestRun.stats.failed + latestRun.stats.error
-    : 0
-  const passRate = executed ? latestRun.stats.passed / executed : 0
-  const requirementCoverage = data.requirements.length
-    ? requirementsCovered / data.requirements.length
-    : 0
-  const operationCoverage = allOperations.length
-    ? operationsCovered / allOperations.length
-    : 0
-  const unlinkedOperationCases = activeCases.filter(
-    (item) => item.operationIds.length === 0,
-  ).length
-
-  const selectedRun = data.runs.find((item) => item.id === runFilter)
-  const runCaseMap = useMemo(
-    () => new Map((selectedRun?.cases ?? []).map((item) => [item.nodeid, item])),
-    [selectedRun],
+  const frameworkOptions = useMemo(
+    () => Object.entries(FRAMEWORK_LABELS).map(([value, label]) => ({ value, label })),
+    [],
   )
-
-  const filtered = useMemo(() => {
-    const pool = includeArchived ? data.cases : activeCases
-    const lower = keyword.trim().toLowerCase()
-    return pool.filter((testCase) => {
-      if (runFilter !== 'all' && !runCaseMap.has(testCase.nodeid)) {
-        return false
-      }
-      if (
-        lower &&
-        !`${testCase.nodeid} ${testCase.name} ${testCase.tags.join(' ')}`
-          .toLowerCase()
-          .includes(lower)
-      ) {
-        return false
-      }
-      if (
-        requirementFilter !== 'all' &&
-        !testCase.requirementIds.includes(requirementFilter)
-      ) {
-        return false
-      }
-      if (
-        operationFilter !== 'all' &&
-        !testCase.operationIds.includes(operationFilter)
-      ) {
-        return false
-      }
-      if (
-        frameworkFilter !== 'all' &&
-        testCase.framework !== frameworkFilter
-      ) {
-        return false
-      }
-      const caseStatus =
-        runFilter !== 'all'
-          ? runCaseMap.get(testCase.nodeid)?.status
-          : testCase.lastStatus
-      if (statusFilter !== 'all' && caseStatus !== statusFilter) {
-        return false
-      }
-      return true
-    })
-  }, [
-    activeCases,
-    data.cases,
-    frameworkFilter,
+  const filterQuery = {
+    q: query.trim() || undefined,
+    status: statusFilter === 'all' ? undefined : statusFilter,
+    requirement: requirementFilter === 'all' ? undefined : requirementFilter,
+    operation: operationFilter === 'all' ? undefined : operationFilter,
+    framework: frameworkFilter === 'all' ? undefined : frameworkFilter,
     includeArchived,
-    keyword,
-    operationFilter,
-    requirementFilter,
-    runCaseMap,
-    runFilter,
-    statusFilter,
-  ])
+  }
 
-  const selectedCase = nav.caseNodeid
-    ? data.cases.find((item) => item.nodeid === nav.caseNodeid)
-    : undefined
+  useEffect(() => {
+    const timer = window.setTimeout(() => setQuery(keyword), 300)
+    return () => window.clearTimeout(timer)
+  }, [keyword])
+
+  useEffect(() => {
+    let alive = true
+    setLoading(true)
+    api.fetchCasesPage(nav.projectId, { ...filterQuery, page: 1 })
+      .then((result) => {
+        if (!alive) return
+        setCases(result.items)
+        setTotal(result.total)
+        setPage(1)
+      })
+      .catch(() => {
+        if (alive) { setCases([]); setTotal(0) }
+      })
+      .finally(() => { if (alive) setLoading(false) })
+    return () => { alive = false }
+  }, [nav.projectId, query, statusFilter, requirementFilter, operationFilter, frameworkFilter, includeArchived, reload])
+
+  const loadMore = () => {
+    if (loading || cases.length >= total) return
+    setLoading(true)
+    api.fetchCasesPage(nav.projectId, { ...filterQuery, page: page + 1 })
+      .then((result) => {
+        setCases((prev) => [...prev, ...result.items])
+        setPage(page + 1)
+        setTotal(result.total)
+      })
+      .catch(() => onToast('加载更多用例失败', 'danger'))
+      .finally(() => setLoading(false))
+  }
+
+  useEffect(() => {
+    if (!nav.caseNodeid) { setSelectedCase(undefined); return }
+    const local = cases.find((item) => item.nodeid === nav.caseNodeid)
+    if (local) { setSelectedCase(local); return }
+    api.fetchCasesPage(nav.projectId, { nodeid: nav.caseNodeid, includeArchived: true, page: 1 })
+      .then((result) => setSelectedCase(result.items[0]))
+      .catch(() => setSelectedCase(undefined))
+  }, [cases, nav.caseNodeid, nav.projectId])
 
   const handleArchive = async () => {
     if (!archiveTarget) return
@@ -155,6 +112,7 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
       await api.setCaseArchived(nav.projectId, archiveTarget.nodeid, true)
       setArchiveTarget(null)
       onToast('用例已归档，可随时恢复', 'success')
+      setReload((value) => value + 1)
       await onRefresh()
     } catch (err) {
       onToast(err instanceof Error ? err.message : '归档失败', 'danger')
@@ -165,6 +123,7 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
     try {
       await api.setCaseArchived(nav.projectId, nodeid, false)
       onToast('用例已恢复', 'success')
+      setReload((value) => value + 1)
       await onRefresh()
     } catch (err) {
       onToast(err instanceof Error ? err.message : '恢复失败', 'danger')
@@ -174,6 +133,7 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
   const handleSpecSaved = async (message: string) => {
     setSpecEditor({ open: false, path: '' })
     onToast(message, 'success')
+    setReload((value) => value + 1)
     await onRefresh()
   }
 
@@ -189,50 +149,10 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
       </header>
 
       <div className="view-body cases-body">
-        <div className="stat-grid">
-          <StatCard
-            label="用例总数"
-            value={String(activeCases.length)}
-            hint={
-              archivedCount
-                ? `${unlinkedOperationCases} 条未关联接口 · ${archivedCount} 条已归档`
-                : `${unlinkedOperationCases} 条未关联接口`
-            }
-            icon="layers"
-          />
-          <StatCard
-            label="需求覆盖"
-            value={`${requirementsCovered} / ${data.requirements.length}`}
-            hint={percent(requirementCoverage)}
-            progress={requirementCoverage}
-            icon="book"
-          />
-          <StatCard
-            label="接口覆盖"
-            value={`${operationsCovered} / ${allOperations.length}`}
-            hint={`${allOperations.length - operationsCovered} 个 operation 未被覆盖`}
-            progress={operationCoverage}
-            icon="server"
-          />
-          <StatCard
-            label="最近通过率"
-            value={percent(passRate)}
-            hint={
-              latestRun
-                ? `${latestRun.id} · ${latestRun.stats.passed} 通过 / ${executed} 执行`
-                : '暂无运行记录'
-            }
-            progress={passRate}
-            icon="shield"
-          />
-        </div>
-
         <div className="table-card">
           <CasesFilters
             keyword={keyword}
             onKeywordChange={setKeyword}
-            runFilter={runFilter}
-            onRunFilterChange={setRunFilter}
             requirementFilter={requirementFilter}
             onRequirementFilterChange={setRequirementFilter}
             operationFilter={operationFilter}
@@ -243,19 +163,14 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
             onStatusFilterChange={setStatusFilter}
             includeArchived={includeArchived}
             onIncludeArchivedChange={setIncludeArchived}
-            archivedCount={archivedCount}
             requirements={data.requirements}
-            runs={data.runs.filter((item) => item.casesLoaded)}
             operations={allOperations}
             frameworkOptions={frameworkOptions}
-            resultCount={filtered.length}
+            resultCount={total}
           />
 
           <CasesTable
-            cases={filtered}
-            runFilter={runFilter}
-            runCaseMap={runCaseMap}
-            selectedRunId={selectedRun?.id}
+            cases={cases}
             requirements={data.requirements}
             operations={allOperations}
             navigate={navigate}
@@ -264,9 +179,9 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
               setRequirementFilter('all')
               setOperationFilter('all')
               setStatusFilter('all')
-              setRunFilter('all')
             }}
           />
+          <LoadMore show={cases.length < total} loading={loading} onClick={loadMore} />
         </div>
       </div>
 
