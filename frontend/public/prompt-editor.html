@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>全局提示词 · AI 协同测试工作台</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f3efe5;
+      --surface: #fffdf7;
+      --surface-muted: #f7f2e7;
+      --ink: #26231c;
+      --ink-2: #4c473d;
+      --ink-3: #77705f;
+      --line: #d8d1c0;
+      --line-strong: #b9b09b;
+      --primary: #2f6b4f;
+      --primary-weak: #e3efe8;
+      --danger: #b42318;
+      --success: #1a7f37;
+      --radius: 10px;
+      --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      --sans: "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font: 14px/1.6 var(--sans);
+    }
+    header {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 14px 24px;
+      border-bottom: 1px solid var(--line);
+      background: var(--surface);
+    }
+    header h1 { margin: 0; font-size: 17px; }
+    header .sub { color: var(--ink-3); font-size: 12px; }
+    header .spacer { flex: 1; }
+    a { color: var(--primary); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    main {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
+      gap: 18px;
+      padding: 18px 24px 32px;
+      max-width: 1440px;
+      margin: 0 auto;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+    .card h2 { margin: 0 0 6px; font-size: 14px; }
+    .hint { margin: 0 0 10px; color: var(--ink-3); font-size: 12px; }
+    textarea {
+      width: 100%;
+      min-height: 420px;
+      padding: 12px;
+      border: 1px solid var(--line-strong);
+      border-radius: 8px;
+      background: #fffefb;
+      color: var(--ink);
+      font: 12.5px/1.55 var(--mono);
+      resize: vertical;
+    }
+    textarea:focus, input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-weak); }
+    input {
+      width: 100%;
+      height: 34px;
+      padding: 0 10px;
+      border: 1px solid var(--line-strong);
+      border-radius: 8px;
+      background: #fffefb;
+      color: var(--ink);
+      font: 13px var(--sans);
+    }
+    .row { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+    .row input { flex: 1 1 220px; }
+    button {
+      height: 32px;
+      padding: 0 12px;
+      border: 1px solid var(--line-strong);
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--ink);
+      font: 12.5px var(--sans);
+      cursor: pointer;
+    }
+    button:hover { border-color: var(--primary); color: var(--primary); }
+    button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    button.primary:hover { background: #25563f; color: #fff; }
+    button:disabled { opacity: .55; cursor: default; }
+    .status { min-height: 20px; margin-top: 10px; font-size: 12.5px; }
+    .status.error { color: var(--danger); }
+    .status.ok { color: var(--success); }
+    .versions { display: flex; flex-direction: column; gap: 8px; max-height: 620px; overflow: auto; }
+    .version {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 8px 10px;
+      background: var(--surface-muted);
+    }
+    .version .meta { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--ink-3); }
+    .version .note { margin: 4px 0 6px; font-size: 12.5px; color: var(--ink-2); }
+    .version .id { font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); }
+    .version button { height: 26px; padding: 0 8px; font-size: 12px; }
+    details { margin-top: 10px; border-top: 1px dashed var(--line); padding-top: 8px; }
+    details summary { cursor: pointer; font-size: 12.5px; color: var(--ink-2); }
+    details pre {
+      margin: 8px 0 0;
+      padding: 10px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--surface-muted);
+      white-space: pre-wrap;
+      word-break: break-word;
+      font: 12px/1.55 var(--mono);
+    }
+    .empty { color: var(--ink-3); font-size: 12.5px; }
+    @media (max-width: 960px) {
+      main { grid-template-columns: 1fr; }
+      textarea { min-height: 300px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>全局提示词</h1>
+      <div class="sub">文件版本化 · 发布 / 回滚 · 登录即可编辑</div>
+    </div>
+    <div class="spacer"></div>
+    <a href="/">返回工作台</a>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>提示词 JSON</h2>
+      <p class="hint">修改后先发布新版本；后端校验通过才会写入 active.json。发布后服务自动重载（约 1–2 秒）。</p>
+      <textarea id="editor" spellcheck="false" aria-label="提示词 JSON"></textarea>
+      <div class="row">
+        <input id="note" placeholder="版本备注（可选，如：调整票据提示）" />
+        <button id="format" type="button">格式化</button>
+        <button id="refresh" type="button">刷新</button>
+        <button id="publish" class="primary" type="button">发布新版本</button>
+      </div>
+      <div id="status" class="status"></div>
+      <div id="preview"></div>
+    </section>
+
+    <aside class="card">
+      <h2>历史版本</h2>
+      <p class="hint">回滚会把所选版本写回 active.json，并保留当前历史。</p>
+      <div id="versions" class="versions"></div>
+    </aside>
+  </main>
+
+  <script>
+    const TOKEN_KEY = 'ai-test-workbench:token'
+    const state = { content: null, versions: [] }
+    const samples = {
+      secret: 'atw_demo', origin: location.origin, scopes: 'assets:read、runs:read',
+      ref: 'FND-001', url: '/ingest/v1/findings/FND-001?ticket=abc123',
+      minutes: 60, expires: '2026-12-02T13:00:00+00:00'
+    }
+    const $ = (id) => document.getElementById(id)
+    const editor = $('editor')
+
+    function setStatus(text, tone) {
+      const el = $('status')
+      el.textContent = text || ''
+      el.className = `status ${tone || ''}`
+    }
+
+    async function api(path, options = {}) {
+      const token = localStorage.getItem(TOKEN_KEY)
+      if (!token) throw new Error('未登录：请先返回工作台登录')
+      const response = await fetch(path, {
+        ...options,
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${token}`,
+          ...(options.headers || {})
+        }
+      })
+      if (!response.ok) {
+        let message = `请求失败：${response.status}`
+        try {
+          const body = await response.json()
+          message = body?.error?.message || message
+        } catch {}
+        throw new Error(message)
+      }
+      return response.json()
+    }
+
+    function renderPreview(content) {
+      const box = $('preview')
+      box.innerHTML = ''
+      const scenes = content && content.scenes ? content.scenes : {}
+      if (!Object.keys(scenes).length) {
+        box.innerHTML = '<p class="empty">暂无场景模板</p>'
+        return
+      }
+      for (const [name, text] of Object.entries(scenes)) {
+        const rendered = String(text).replace(/\$\{(\w+)\}/g, (_, key) =>
+          samples[key] !== undefined ? String(samples[key]) : `\${${key}}`
+        )
+        const details = document.createElement('details')
+        const summary = document.createElement('summary')
+        summary.textContent = name
+        const pre = document.createElement('pre')
+        pre.textContent = rendered
+        details.append(summary, pre)
+        box.append(details)
+      }
+    }
+
+    function renderVersions() {
+      const box = $('versions')
+      box.innerHTML = ''
+      if (!state.versions.length) {
+        box.innerHTML = '<p class="empty">还没有发布过版本，当前使用代码内默认提示词。</p>'
+        return
+      }
+      for (const item of state.versions) {
+        const row = document.createElement('div')
+        row.className = 'version'
+        const meta = document.createElement('div')
+        meta.className = 'meta'
+        const time = document.createElement('span')
+        time.textContent = item.savedAt ? new Date(item.savedAt).toLocaleString('zh-CN', { hour12: false }) : '—'
+        const by = document.createElement('span')
+        by.textContent = item.savedBy || ''
+        meta.append(time, by)
+        const note = document.createElement('div')
+        note.className = 'note'
+        note.textContent = item.note || '（无备注）'
+        const footer = document.createElement('div')
+        footer.className = 'meta'
+        const id = document.createElement('span')
+        id.className = 'id'
+        id.textContent = `${item.id}${item.version ? ` · v${item.version}` : ''}`
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.textContent = '回滚'
+        button.addEventListener('click', () => activate(item))
+        footer.append(id, button)
+        row.append(meta, note, footer)
+        box.append(row)
+      }
+    }
+
+    function apply(data) {
+      state.content = data.content
+      state.versions = data.versions || []
+      editor.value = JSON.stringify(data.content, null, 2)
+      renderPreview(data.content)
+      renderVersions()
+    }
+
+    async function load() {
+      setStatus('读取中…')
+      try {
+        const data = await api('/api/v1/prompts')
+        apply(data)
+        setStatus(data.source === 'runtime' ? `当前使用运行版本 v${data.version}` : '当前使用代码内默认提示词', 'ok')
+      } catch (error) {
+        setStatus(error.message, 'error')
+      }
+    }
+
+    function parseEditor() {
+      try {
+        return JSON.parse(editor.value)
+      } catch (error) {
+        throw new Error(`JSON 解析失败：${error.message}`)
+      }
+    }
+
+    async function publish() {
+      const button = $('publish')
+      setStatus('')
+      let content
+      try {
+        content = parseEditor()
+      } catch (error) {
+        setStatus(error.message, 'error')
+        return
+      }
+      if (!confirm('发布新版本会立即替换运行提示词，确认继续？')) return
+      button.disabled = true
+      try {
+        const data = await api('/api/v1/prompts', {
+          method: 'PUT',
+          body: JSON.stringify({ action: 'publish', content, note: $('note').value.trim() })
+        })
+        apply(data)
+        $('note').value = ''
+        setStatus(`已发布 v${data.version}，服务重载后生效`, 'ok')
+      } catch (error) {
+        setStatus(error.message, 'error')
+      } finally {
+        button.disabled = false
+      }
+    }
+
+    async function activate(item) {
+      if (!confirm(`回滚到 ${item.id}？`)) return
+      setStatus('回滚中…')
+      try {
+        const data = await api('/api/v1/prompts', {
+          method: 'PUT',
+          body: JSON.stringify({ action: 'activate', version: item.id })
+        })
+        apply(data)
+        setStatus(`已回滚到 ${item.id}`, 'ok')
+      } catch (error) {
+        setStatus(error.message, 'error')
+      }
+    }
+
+    $('publish').addEventListener('click', publish)
+    $('refresh').addEventListener('click', load)
+    $('format').addEventListener('click', () => {
+      try {
+        editor.value = JSON.stringify(JSON.parse(editor.value), null, 2)
+        setStatus('已格式化', 'ok')
+      } catch (error) {
+        setStatus(`JSON 解析失败：${error.message}`, 'error')
+      }
+    })
+    editor.addEventListener('input', () => {
+      try {
+        renderPreview(JSON.parse(editor.value))
+      } catch {}
+    })
+
+    load()
+  </script>
+</body>
+</html>
