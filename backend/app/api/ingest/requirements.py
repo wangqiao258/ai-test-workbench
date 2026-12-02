@@ -3,7 +3,6 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.core.defaults import REQUIREMENT_QUEUE_LIMIT
 from app.core.deps import SCOPE_ASSETS_READ, require_token_scope
 from app.db.models.project import Project
 from app.db.session import get_db
@@ -22,7 +21,7 @@ router = APIRouter(prefix="/requirements", tags=["ingest"])
 
 @router.get("/next", response_model=RequirementQueueOut)
 def next_requirements(
-    limit: int = Query(default=REQUIREMENT_QUEUE_LIMIT, ge=1, le=20),
+    limit: int = Query(default=3, ge=1, le=20),
     offset: int = Query(default=0, ge=0),
     tag: str | None = Query(default=None),
     project: Project = Depends(require_token_scope(SCOPE_ASSETS_READ)),

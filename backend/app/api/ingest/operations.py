@@ -3,7 +3,6 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.core.defaults import OPERATIONS_PAGE_SIZE
 from app.core.deps import SCOPE_ASSETS_READ, require_token_scope
 from app.db.models.project import Project
 from app.db.session import get_db
@@ -18,7 +17,7 @@ router = APIRouter(prefix="/operations", tags=["ingest"])
 def list_operations(
     tag: str | None = Query(default=None, max_length=64),
     q: str | None = Query(default=None, max_length=120),
-    limit: int = Query(default=OPERATIONS_PAGE_SIZE, ge=1, le=100),
+    limit: int = Query(default=10, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     project: Project = Depends(require_token_scope(SCOPE_ASSETS_READ)),
     db: Session = Depends(get_db),

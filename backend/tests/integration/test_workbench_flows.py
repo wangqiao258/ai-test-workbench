@@ -1,5 +1,6 @@
 import json
 import time
+from copy import deepcopy
 from datetime import timedelta
 from urllib.parse import parse_qs, quote, urlparse
 from uuid import UUID
@@ -414,6 +415,48 @@ def test_agent_rules_layers_preview_and_apply(client: TestClient, seed) -> None:
     reset = client.delete(url, headers=jwt_header(seed, "admin"))
     assert reset.status_code == 200
     assert reset.json()["isCustom"] is False
+
+
+def test_prompt_editor_publish_and_activate(client: TestClient, seed, tmp_path, monkeypatch) -> None:
+    """在线发布提示词：校验、落版本、回滚；使用临时 storage，避免污染运行目录。"""
+    monkeypatch.setenv("STORAGE_DIR", str(tmp_path))
+    get_settings.cache_clear()
+    try:
+        url = "/api/v1/prompts"
+        current = client.get(url, headers=jwt_header(seed))
+        assert current.status_code == 200, current.text
+        content = deepcopy(current.json()["content"])
+        content["version"] = "test-online-1"
+        content["rules"][0]["text"] = "在线发布后的规则"
+
+        published = client.put(
+            url,
+            json={"action": "publish", "content": content, "note": "integration"},
+            headers=jwt_header(seed),
+        )
+        assert published.status_code == 200, published.text
+        body = published.json()
+        assert body["source"] == "runtime"
+        assert body["content"]["rules"][0]["text"] == "在线发布后的规则"
+        assert body["versions"][0]["note"] == "integration"
+        version_id = body["versions"][0]["id"]
+
+        activated = client.put(
+            url,
+            json={"action": "activate", "version": version_id},
+            headers=jwt_header(seed),
+        )
+        assert activated.status_code == 200, activated.text
+        assert activated.json()["version"] == "test-online-1"
+
+        invalid = client.put(
+            url,
+            json={"action": "publish", "content": {"version": "x"}},
+            headers=jwt_header(seed),
+        )
+        assert invalid.status_code == 400
+    finally:
+        get_settings.cache_clear()
 
 
 def test_analysis_reconciliation_and_immutability(client: TestClient, seed) -> None:

@@ -1,3 +1,4 @@
+from app.api.v1.agent_rules import _diff
 from app.core.agent_actions import ACTIONS
 from app.core.agent_rules import (
     CORE_KEYS,
@@ -8,7 +9,6 @@ from app.core.agent_rules import (
     normalize_origin,
     render_prompt,
     resolve_rules,
-    rules_diff,
 )
 
 
@@ -79,7 +79,7 @@ def test_resolve_rules_keeps_core_for_legacy_custom_list() -> None:
 
 
 def test_rules_diff_reports_added_and_removed() -> None:
-    assert rules_diff(("a", "b"), ("b", "c")) == {"added": ["c"], "removed": ["a"]}
+    assert _diff(("a", "b"), ("b", "c")) == {"added": ["c"], "removed": ["a"]}
 
 
 def test_origin_normalization() -> None:
