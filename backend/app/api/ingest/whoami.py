@@ -2,12 +2,18 @@
 
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.agent_actions import ACTIONS, SCOPE_ANY, WORKFLOW_STEPS
-from app.core.agent_rules import DEFAULT_RULES
+from app.core.agent_rules import (
+    DEFAULT_RULES,
+    PROMPT_VERSION,
+    normalize_origin,
+    render_prompt,
+    scope_advice,
+)
 from app.core.deps import SCOPE_SECRETS_READ, ReadContext, get_read_context
 from app.core.time import utcnow
 from app.db.models.project import ProjectSecret
@@ -18,7 +24,10 @@ router = APIRouter(tags=["ingest"])
 
 @router.get("/whoami")
 def whoami(
+    request: Request,
     context: ReadContext = Depends(get_read_context),
+    include_prompt: bool = Query(default=False),
+    origin: str | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     scopes = sorted(context.scopes)
@@ -55,6 +64,15 @@ def whoami(
             }
             for item in items
         ]
+    prompt = None
+    if include_prompt and (secret := request.headers.get("X-Project-Token")):
+        prompt = render_prompt(
+            "token_onboarding",
+            secret=secret,
+            origin=normalize_origin(origin, str(request.base_url)),
+            scopes="、".join(scopes) or "未知",
+            scope_advice=scope_advice(scopes),
+        )
     return {
         "project": {
             "id": str(context.project.id),
@@ -87,6 +105,8 @@ def whoami(
         if context.ticket_resource
         else None,
         "token": {"scopes": scopes},
+        "prompt": prompt,
+        "promptVersion": PROMPT_VERSION,
         "start": workflow[0]["step"] if workflow else None,
         "actions": actions,
         "rules": rules,

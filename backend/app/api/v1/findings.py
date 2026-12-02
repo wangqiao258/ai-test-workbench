@@ -1,8 +1,9 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Query
+from fastapi import APIRouter, Depends, Header, Query, Request
 from sqlalchemy.orm import Session
 
+from app.core.agent_rules import normalize_origin
 from app.core.deps import get_membership, require_role
 from app.db.models.identity import ProjectMember
 from app.db.session import get_db
@@ -45,10 +46,16 @@ def list_findings(
 def create_finding_ai_ticket(
     project_id: UUID,
     finding_id: str,
+    request: Request,
+    origin: str | None = Query(default=None),
     _: ProjectMember = Depends(get_membership),
     db: Session = Depends(get_db),
 ) -> AiTicketOut:
-    return finding_ai_ticket(db, load_finding(db, project_id, finding_id))
+    return finding_ai_ticket(
+        db,
+        load_finding(db, project_id, finding_id),
+        origin=normalize_origin(origin, str(request.base_url)),
+    )
 
 
 @router.post("/{finding_id}/judge", response_model=JudgeOut)
