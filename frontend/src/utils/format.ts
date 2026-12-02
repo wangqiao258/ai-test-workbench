@@ -113,10 +113,6 @@ export function formatDuration(ms: number): string {
   return `${(ms / 1000).toFixed(1)} s`
 }
 
-export function percent(value: number): string {
-  return `${Math.round(value * 100)}%`
-}
-
 export function logLevel(line: string): 'error' | 'warn' | 'info' {
   if (/\bERROR\b|\bFAILED\b|Traceback/.test(line)) return 'error'
   if (/\bWARN\b|\bskip\b/i.test(line)) return 'warn'

@@ -49,7 +49,7 @@ def list_requirements(
     _: ProjectMember = Depends(get_membership),
     db: Session = Depends(get_db),
 ) -> list[RequirementOut]:
-    return requirement_outs(db, project_id)
+    return requirement_outs(db, project_id, with_content=False)
 
 
 @router.get("/requirements/{requirement_id}", response_model=RequirementOut)

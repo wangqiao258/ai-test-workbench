@@ -44,7 +44,6 @@ export interface ProjectBundle {
   project: Project
   requirements: Requirement[]
   openapi: OpenApiDoc[]
-  cases: TestCase[]
   runs: Run[]
   findings: Finding[]
   defects: Defect[]
@@ -52,43 +51,20 @@ export interface ProjectBundle {
 
 async function loadProject(project: BackendProject): Promise<ProjectBundle> {
   const projectId = project.id
-  const [requirements, docs, casesPage, runsPage, findingsPage, defectsPage] =
+  const [requirements, docs, runsPage, findingsPage, defectsPage] =
     await Promise.all([
       fetchJson<BackendRequirement[]>(`/projects/${projectId}/requirements`),
       fetchJson<BackendDoc[]>(`/projects/${projectId}/openapi`),
-      fetchJson<Page<BackendCase>>(`/projects/${projectId}/cases?includeArchived=true&page=1&page_size=100`),
       fetchJson<Page<BackendRun>>(`/projects/${projectId}/runs?page=1&page_size=${PAGE_SIZE.runs}`),
       fetchJson<Page<BackendFinding>>(`/projects/${projectId}/findings?page=1&page_size=${PAGE_SIZE.findings}`),
       fetchJson<Page<BackendDefect>>(`/projects/${projectId}/defects?page=1&page_size=${PAGE_SIZE.defects}`),
     ])
 
-  const runIdByUuid = new Map(
-    runsPage.items.map((item) => [item.id, item.externalId]),
-  )
-  const preloaded = new Map<string, RunCase[]>()
-  await Promise.all(
-    runsPage.items.slice(0, 20).map(async (run) => {
-      try {
-        const items = await fetchJson<BackendRunCase[]>(
-          `/projects/${projectId}/runs/${run.id}/cases`,
-        )
-        preloaded.set(run.id, items.map(mapRunCaseMeta))
-      } catch {
-        // 单个批次用例读取失败时按需重试，不阻塞首屏
-      }
-    }),
-  )
-
   return {
     project: mapProject(project),
     requirements: requirements.map((item) => mapRequirement(projectId, item)),
     openapi: docs.map((item) => mapDoc(projectId, item)),
-    cases: casesPage.items.map((item) => mapCase(projectId, item, runIdByUuid)),
-    runs: runsPage.items.map((item) => ({
-      ...mapRunMeta(projectId, item),
-      cases: preloaded.get(item.id) ?? [],
-      casesLoaded: preloaded.has(item.id),
-    })),
+    runs: runsPage.items.map((item) => mapRunMeta(projectId, item)),
     findings: findingsPage.items.flatMap((item) => mapFindingCluster(projectId, item)),
     defects: defectsPage.items.map((item) => mapDefect(projectId, item)),
   }
@@ -101,7 +77,6 @@ async function bootstrapHttp(): Promise<AppData> {
     projects: projects.map(mapProject),
     requirements: bundle?.requirements ?? [],
     openapi: bundle?.openapi ?? [],
-    cases: bundle?.cases ?? [],
     runs: bundle?.runs ?? [],
     findings: bundle?.findings ?? [],
     defects: bundle?.defects ?? [],

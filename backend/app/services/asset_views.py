@@ -90,6 +90,7 @@ def requirement_out(
     operation_map: dict[str, list[str]],
     case_stats: dict[str, tuple[int, str | None, datetime | None]],
     tested_operation_map: dict[str, list[str]],
+    with_content: bool = True,
 ) -> RequirementOut:
     operation_ids = set(operation_map.get(requirement.external_id, []))
     operation_ids.update(tested_operation_map.get(requirement.external_id, []))
@@ -103,7 +104,7 @@ def requirement_out(
         tags=requirement.tags,
         owner=requirement.owner,
         updated_at=requirement.updated_at,
-        content_md=requirement.content_md,
+        content_md=requirement.content_md if with_content else "",
         operation_ids=sorted(operation_ids),
         case_count=case_count,
         operation_count=len(operation_ids),
@@ -134,22 +135,19 @@ def operation_out(
     )
 
 
-def requirement_outs(db: Session, project_id: UUID) -> list[RequirementOut]:
-    requirements = list(
-        db.scalars(
-            select(Requirement)
-            .where(Requirement.project_id == project_id)
-            .order_by(Requirement.updated_at.desc(), Requirement.external_id)
-        )
-    )
-    operations = list(
-        db.scalars(select(Operation).where(Operation.project_id == project_id))
-    )
+def requirement_outs(
+    db: Session, project_id: UUID, *, with_content: bool = True
+) -> list[RequirementOut]:
+    requirements = list(db.scalars(
+        select(Requirement).where(Requirement.project_id == project_id)
+        .order_by(Requirement.updated_at.desc(), Requirement.external_id)
+    ))
+    operations = list(db.scalars(select(Operation).where(Operation.project_id == project_id)))
     operation_map = _operation_requirement_map(operations)
     case_stats = _requirement_case_stats(db, project_id)
     tested_operation_map = requirement_operation_map(db, project_id)
     return [
-        requirement_out(item, operation_map, case_stats, tested_operation_map)
+        requirement_out(item, operation_map, case_stats, tested_operation_map, with_content)
         for item in requirements
     ]
 

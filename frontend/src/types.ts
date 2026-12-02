@@ -165,6 +165,7 @@ export interface Exchange {
 
 export interface RunCase {
   nodeid: string
+  name?: string
   status: RunStatus
   durationMs: number
   error?: string
@@ -276,7 +277,6 @@ export interface AppData {
   projects: Project[]
   requirements: Requirement[]
   openapi: OpenApiDoc[]
-  cases: TestCase[]
   runs: Run[]
   findings: Finding[]
   defects: Defect[]

@@ -7,9 +7,9 @@ import {
   upsertProjectSecret,
 } from './api/projects'
 import {
-  deleteOpenApiDoc, deleteRequirement, deleteSpec, fetchSpecContent,
-  importOpenApiDoc, saveSpecContent, updateOpenApiDoc, updateOperation,
-  updateRequirement, upsertRequirement,
+  deleteOpenApiDoc, deleteRequirement, deleteSpec, fetchRequirement,
+  fetchSpecContent, importOpenApiDoc, saveSpecContent, updateOpenApiDoc,
+  updateOperation, updateRequirement, upsertRequirement,
 } from './api/assets'
 import {
   createDefectTicket, createFindingTicket, fetchRunCaseDetail,
@@ -46,7 +46,7 @@ export const api = {
   listProjectTokens, fetchTokenMeta, createProjectToken, revokeProjectToken,
   purgeProjectToken, purgeRevokedProjectTokens,
   listProjectSecrets, upsertProjectSecret, deleteProjectSecret,
-  upsertRequirement, updateRequirement, deleteRequirement,
+  upsertRequirement, updateRequirement, deleteRequirement, fetchRequirement,
   importOpenApiDoc, updateOpenApiDoc, deleteOpenApiDoc, updateOperation,
   fetchSpecContent, saveSpecContent, deleteSpec,
   setCaseArchived, judgeFinding, updateDefectStatus,
