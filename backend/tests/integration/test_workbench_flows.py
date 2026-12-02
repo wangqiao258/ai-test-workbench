@@ -908,6 +908,12 @@ def test_strict_case_policy_and_claim(client: TestClient, seed) -> None:
     assert reuse["action"] == "reuse"
     assert reuse["match"] == "nodeid"
 
+    uploaded = client.post(
+        "/ingest/v1/requirements",
+        headers={**token_header(seed), "Idempotency-Key": "dedupe-requirement"},
+        json={"requirements": [{"external_id": "REQ-DEDUPE", "title": "去重需求"}]},
+    )
+    assert uploaded.status_code == 200, uploaded.text
     associations = client.get(
         "/ingest/v1/requirements/REQ-DEDUPE/associations",
         headers=token_header(seed),
