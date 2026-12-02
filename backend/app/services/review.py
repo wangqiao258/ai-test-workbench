@@ -1,4 +1,6 @@
+import secrets
 import uuid
+from datetime import datetime, timedelta
 from urllib.parse import quote
 
 from sqlalchemy import select
@@ -6,12 +8,13 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import ApiError
-from app.core.security import create_ai_ticket
+from app.core.secrets import encrypt_secret
+from app.core.security import hash_api_token
 from app.core.time import utcnow
 from app.db.models.analysis import Finding
 from app.db.models.asset import CaseOperationMarker, Operation
 from app.db.models.project import Project
-from app.db.models.review import Defect, DefectEvent, Judgment
+from app.db.models.review import AiTicket, Defect, DefectEvent, Judgment
 from app.db.models.run import Exchange, Run, RunCase
 from app.schemas.agent import AiTicketOut
 from app.schemas.review import (
@@ -62,7 +65,22 @@ def load_defect(db: Session, project_id: uuid.UUID, defect_id: str) -> Defect:
     )
 
 
+def issue_ai_ticket(
+    db: Session, project_id: uuid.UUID, *, kind: str, resource_id: str,
+    run_ref: str | None, nodeid: str | None, ttl_minutes: int,
+) -> tuple[str, datetime]:
+    """签发服务端存储的短票据：URL 只带 22 个字符，避免 AI 转抄长 token 时改字。"""
+    token = secrets.token_urlsafe(16)
+    expires_at = utcnow() + timedelta(minutes=ttl_minutes)
+    db.add(AiTicket(project_id=project_id, resource=f"{kind.removesuffix('s')}:{resource_id}",
+                    run_ref=run_ref, nodeid=nodeid, token_hash=hash_api_token(token),
+                    token_ciphertext=encrypt_secret(token), expires_at=expires_at))
+    db.commit()
+    return token, expires_at
+
+
 def _ai_ticket(
+    db: Session,
     project_id: uuid.UUID,
     *,
     kind: str,
@@ -71,18 +89,17 @@ def _ai_ticket(
     nodeid: str | None,
 ) -> AiTicketOut:
     ttl = get_settings().ai_ticket_ttl_minutes
-    ticket, expires_at = create_ai_ticket(
-        project_id=project_id,
-        resource=f"{kind.removesuffix('s')}:{resource_id}",
+    token, expires_at = issue_ai_ticket(
+        db,
+        project_id,
+        kind=kind,
+        resource_id=resource_id,
         run_ref=run_ref,
         nodeid=nodeid,
         ttl_minutes=ttl,
     )
     return AiTicketOut(
-        url=(
-            f"/ingest/v1/{kind}/{quote(resource_id, safe='')}"
-            f"?ticket={quote(ticket, safe='')}"
-        ),
+        url=f"/ingest/v1/{kind}/{quote(resource_id, safe='')}?ticket={quote(token, safe='')}",
         expires_at=expires_at,
         ttl_seconds=ttl * 60,
     )
@@ -97,6 +114,7 @@ def finding_ai_ticket(db: Session, finding: Finding) -> AiTicketOut:
     target = latest or finding
     run = db.get(Run, target.run_id)
     return _ai_ticket(
+        db,
         finding.project_id,
         kind="findings",
         resource_id=finding.external_id,
@@ -108,6 +126,7 @@ def finding_ai_ticket(db: Session, finding: Finding) -> AiTicketOut:
 def defect_ai_ticket(db: Session, defect: Defect) -> AiTicketOut:
     run = db.get(Run, defect.run_id) if defect.run_id is not None else None
     return _ai_ticket(
+        db,
         defect.project_id,
         kind="defects",
         resource_id=defect.number,
