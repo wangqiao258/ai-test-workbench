@@ -8,11 +8,10 @@ from sqlalchemy.orm import Session
 
 from app.core.agent_actions import ACTIONS, SCOPE_ANY, WORKFLOW_STEPS
 from app.core.agent_rules import (
-    DEFAULT_RULES,
     PROMPT_VERSION,
     normalize_origin,
     render_prompt,
-    scope_advice,
+    resolve_rules,
 )
 from app.core.deps import SCOPE_SECRETS_READ, ReadContext, get_read_context
 from app.core.time import utcnow
@@ -46,7 +45,7 @@ def whoami(
         for action in ordered
     ]
     custom_rules = context.project.agent_rules
-    rules = list(custom_rules) if custom_rules is not None else list(DEFAULT_RULES)
+    rules = list(resolve_rules(custom_rules))
     secrets: list[dict[str, Any]] = []
     if SCOPE_SECRETS_READ in context.scopes:
         now = utcnow()
@@ -65,13 +64,13 @@ def whoami(
             for item in items
         ]
     prompt = None
+    assets_only = scopes and all(scope.startswith("assets:") for scope in scopes)
     if include_prompt and (secret := request.headers.get("X-Project-Token")):
         prompt = render_prompt(
-            "token_onboarding",
+            "token_onboarding_assets" if assets_only else "token_onboarding",
             secret=secret,
             origin=normalize_origin(origin, str(request.base_url)),
             scopes="、".join(scopes) or "未知",
-            scope_advice=scope_advice(scopes),
         )
     return {
         "project": {

@@ -1,11 +1,14 @@
 from app.core.agent_actions import ACTIONS
 from app.core.agent_rules import (
+    CORE_KEYS,
     DEFAULT_RULES,
     PROMPT_VERSION,
+    RULE_BLOCKS,
     TOOL_RULES,
     normalize_origin,
     render_prompt,
-    scope_advice,
+    resolve_rules,
+    rules_diff,
 )
 
 
@@ -13,6 +16,11 @@ def test_every_action_has_tool_rule() -> None:
     """动作协议与提示词必须一一对应，避免新增动作时忘记写说明。"""
     assert {action["step"] for action in ACTIONS} == set(TOOL_RULES)
     assert all(action["description"] for action in ACTIONS)
+
+
+def test_rule_blocks_have_keys_and_layers() -> None:
+    assert all(block["key"] and block["layer"] in {"core", "guidance"} for block in RULE_BLOCKS)
+    assert 0 < len(CORE_KEYS) < len(RULE_BLOCKS)
 
 
 def test_default_rules_render_placeholders() -> None:
@@ -36,21 +44,42 @@ def test_ticket_prompt_stays_on_ticket_endpoint() -> None:
     assert PROMPT_VERSION
 
 
-def test_token_prompt_includes_credentials_and_scope_advice() -> None:
-    prompt = render_prompt(
-        "token_onboarding",
-        secret="atw_secret",
-        origin="http://example.test",
-        scopes="assets:read",
-        scope_advice=scope_advice(["assets:read"]),
+def test_token_prompts_include_scope_specific_advice() -> None:
+    common = {"secret": "atw_secret", "origin": "http://example.test", "scopes": "assets:read"}
+    assets = render_prompt("token_onboarding_assets", **common)
+    generic = render_prompt("token_onboarding", **{**common, "scopes": "runs:read"})
+    assert "X-Project-Token: atw_secret" in assets
+    assert "http://example.test/ingest/v1/whoami" in assets
+    assert "资产令牌" in assets
+    assert "资产令牌" not in generic
+
+
+def test_resolve_rules_keeps_core_and_applies_layers() -> None:
+    guidance = [block for block in RULE_BLOCKS if block["layer"] == "guidance"]
+    disabled_key = guidance[0]["key"]
+    override_key = guidance[1]["key"]
+    resolved = resolve_rules(
+        {
+            "mode": "append",
+            "rules": ["项目追加规则"],
+            "overrides": {override_key: "覆盖后的规则"},
+            "disabled": [disabled_key],
+        }
     )
-    assert "X-Project-Token: atw_secret" in prompt
-    assert "http://example.test/ingest/v1/whoami" in prompt
-    assert "资产令牌" in prompt
+    assert "项目追加规则" in resolved
+    assert "覆盖后的规则" in resolved
+    assert guidance[0]["text"] not in resolved
+    assert all(block["text"] in resolved for block in RULE_BLOCKS if block["key"] in CORE_KEYS)
 
 
-def test_scope_advice_falls_back_for_mixed_scopes() -> None:
-    assert "只执行" in scope_advice(["assets:read", "runs:read"])
+def test_resolve_rules_keeps_core_for_legacy_custom_list() -> None:
+    legacy = resolve_rules(["旧版整段替换规则"])
+    assert "旧版整段替换规则" in legacy
+    assert all(block["text"] in legacy for block in RULE_BLOCKS if block["key"] in CORE_KEYS)
+
+
+def test_rules_diff_reports_added_and_removed() -> None:
+    assert rules_diff(("a", "b"), ("b", "c")) == {"added": ["c"], "removed": ["a"]}
 
 
 def test_origin_normalization() -> None:

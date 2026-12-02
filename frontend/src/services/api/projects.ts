@@ -52,10 +52,35 @@ export interface UpsertSecretInput {
   expiresAt?: string | null
 }
 
+export interface PlatformRule {
+  key: string
+  text: string
+  layer: 'core' | 'guidance'
+  locked: boolean
+}
+
+export interface RuleDiff {
+  added: string[]
+  removed: string[]
+}
+
 export interface AgentRules {
   rules: string[]
   defaults: string[]
   isCustom: boolean
+  mode: 'append' | 'replace'
+  additions: string[]
+  overrides: Record<string, string>
+  disabled: string[]
+  platform: PlatformRule[]
+  diff: RuleDiff | null
+}
+
+export interface AgentRulesInput {
+  mode: 'append' | 'replace'
+  rules: string[]
+  overrides: Record<string, string>
+  disabled: string[]
 }
 
 export function mapProject(project: BackendProject): Project {
@@ -207,11 +232,13 @@ export async function fetchAgentRules(projectId: string): Promise<AgentRules> {
 
 export async function saveAgentRules(
   projectId: string,
-  rules: string[],
+  input: AgentRulesInput,
+  dryRun = false,
 ): Promise<AgentRules> {
-  return fetchJson<AgentRules>(`/projects/${projectId}/agent-rules`, {
+  const query = dryRun ? '?dry_run=true' : ''
+  return fetchJson<AgentRules>(`/projects/${projectId}/agent-rules${query}`, {
     method: 'PUT',
-    body: JSON.stringify({ rules }),
+    body: JSON.stringify(input),
   })
 }
 

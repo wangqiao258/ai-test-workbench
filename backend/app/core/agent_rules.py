@@ -1,6 +1,6 @@
 """AI 提示词的单一事实源：默认规则、工具说明与场景模板。
 
-提示词正文在 prompts/agent_prompts.json，随版本号一起发布；本模块只负责加载与渲染。
+提示词正文在 prompts/agent_prompts.json，随版本号一起发布；本模块只负责加载、分层与渲染。
 whoami、action.detail、票据与「复制给 AI」都从这里取文本，避免多处手写漂移。
 """
 
@@ -17,11 +17,18 @@ _PROMPTS = json.loads(
 PROMPT_VERSION: str = _PROMPTS["version"]
 TOOL_RULES: dict[str, str] = _PROMPTS["tools"]
 
-DEFAULT_RULES: tuple[str, ...] = tuple(
-    Template(text).substitute(
-        frameworks="、".join(KNOWN_FRAMEWORKS), ad_hoc=AD_HOC_FRAMEWORK
-    )
-    for text in _PROMPTS["rules"]
+_RULE_VALUES = {"frameworks": "、".join(KNOWN_FRAMEWORKS), "ad_hoc": AD_HOC_FRAMEWORK}
+RULE_BLOCKS: tuple[dict[str, str], ...] = tuple(
+    {**block, "text": Template(block["text"]).substitute(_RULE_VALUES)}
+    for block in _PROMPTS["rules"]
+)
+DEFAULT_RULES: tuple[str, ...] = tuple(block["text"] for block in RULE_BLOCKS)
+RULE_KEYS: frozenset[str] = frozenset(block["key"] for block in RULE_BLOCKS)
+CORE_KEYS: frozenset[str] = frozenset(
+    block["key"] for block in RULE_BLOCKS if block["layer"] == "core"
+)
+_CORE_RULES: tuple[str, ...] = tuple(
+    block["text"] for block in RULE_BLOCKS if block["key"] in CORE_KEYS
 )
 
 
@@ -30,18 +37,33 @@ def render_prompt(scene: str, **values: object) -> str:
     return Template(_PROMPTS["scenes"][scene]).substitute(values)
 
 
-def scope_advice(scopes: list[str] | tuple[str, ...]) -> str:
-    """按令牌权限选择接入建议，避免前端再写一套 scope 判断。"""
-    if scopes and all(scope.startswith("assets:") for scope in scopes):
-        return (
-            "这是资产令牌：只做需求/OpenAPI/接口检索，不要读取运行、发现、缺陷，"
-            "不要上传运行或分析，不要读取测试凭据。"
-        )
-    return "只执行 scopes 覆盖的动作，无权限的直接跳过。"
+def resolve_rules(custom: object) -> tuple[str, ...]:
+    """把项目配置解析成生效规则：core 永远保留，其余支持覆盖、禁用与追加。"""
+    if isinstance(custom, list):
+        # 旧版自定义规则是整段替换；core 仍然保留，避免历史项目丢掉平台约束。
+        return _CORE_RULES + tuple(str(item) for item in custom)
+    if not isinstance(custom, dict):
+        return DEFAULT_RULES
+    if custom.get("mode") == "replace":
+        return _CORE_RULES + tuple(str(item) for item in custom.get("rules") or [])
+    disabled = set(custom.get("disabled") or [])
+    overrides = custom.get("overrides") or {}
+    rules = [
+        overrides.get(block["key"], block["text"])
+        for block in RULE_BLOCKS
+        if block["key"] in CORE_KEYS or block["key"] not in disabled
+    ]
+    return tuple(rules) + tuple(str(item) for item in custom.get("rules") or [])
+
+
+def rules_diff(before: tuple[str, ...], after: tuple[str, ...]) -> dict[str, list[str]]:
+    return {
+        "added": [rule for rule in after if rule not in before],
+        "removed": [rule for rule in before if rule not in after],
+    }
 
 
 def normalize_origin(value: str | None, fallback: str) -> str:
-    """提示词里的公开地址只接受纯 origin，避免把任意文本拼进可复制指令。"""
     if value:
         candidate = value.rstrip("/")
         if re.fullmatch(r"https?://[A-Za-z0-9.\-:\[\]]+", candidate):

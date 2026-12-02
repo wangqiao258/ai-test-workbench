@@ -34,7 +34,7 @@ dev = [
 include = ["app*", "scripts*"]
 
 [tool.setuptools.package-data]
-"app.core" = ["prompts/*.json"]
+"app.core" = ["prompts/*.json", "presets.json"]
 
 [tool.setuptools_scm]
 # 版本号来自 git tag（如 v0.2.0）；仓库根在上一级目录
