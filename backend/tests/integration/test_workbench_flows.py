@@ -282,6 +282,9 @@ def test_ticket_diagnostics_and_whoami(client: TestClient, seed) -> None:
     assert whoami.json()["manifestVersion"] == MANIFEST_VERSION
     assert set(whoami.json()["layers"]) == {"platform", "workflow", "tools", "project", "scene"}
     assert whoami.json()["layers"]["scene"]["current"] == "finding_ticket"
+    assert set(whoami.json()["layers"]["scene"]["available"]) == {
+        "token_onboarding", "token_onboarding_assets", "finding_ticket", "defect_ticket"
+    }
     assert whoami.json()["prompt"] is None
     assert client.get("/ingest/v1/whoami", headers=token_header(seed)).json()["auth"] == "token"
 

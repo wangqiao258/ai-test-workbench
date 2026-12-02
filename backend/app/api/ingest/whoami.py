@@ -22,6 +22,7 @@ from app.db.models.project import ProjectSecret
 from app.db.session import get_db
 
 router = APIRouter(tags=["ingest"])
+SCENES = ("token_onboarding", "token_onboarding_assets", "finding_ticket", "defect_ticket")
 
 
 @router.get("/whoami")
@@ -61,7 +62,7 @@ def whoami(
             custom_rules if isinstance(custom_rules, (dict, list))
             else {"mode": "append", "rules": []}
         ),
-        "scene": {"current": scene, "version": PROMPT_VERSION},
+        "scene": {"current": scene, "version": PROMPT_VERSION, "available": SCENES},
     }
     secrets: list[dict[str, Any]] = []
     if SCOPE_SECRETS_READ in context.scopes:
@@ -73,8 +74,7 @@ def whoami(
         secrets = [
             {"key": item.key, "description": item.description,
              "expiresAt": item.expires_at.isoformat() if item.expires_at else None,
-             "expired": item.expires_at is not None and item.expires_at <= now}
-            for item in items
+             "expired": item.expires_at is not None and item.expires_at <= now} for item in items
         ]
     prompt = None
     if include_prompt and (secret := request.headers.get("X-Project-Token")):
