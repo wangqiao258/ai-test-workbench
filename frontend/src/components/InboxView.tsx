@@ -222,6 +222,7 @@ export function InboxView({
                         </td>
                         <td>
                           <div className="case-name">{finding.title}</div>
+                          {finding.summary && <div className="cell-sub">{finding.summary}</div>}
                           <div className="case-row-meta">
                             <FindingTypeBadge type={finding.type} />
                             {finding.occurrenceCount > 1 && (

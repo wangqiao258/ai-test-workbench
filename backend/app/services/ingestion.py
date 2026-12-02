@@ -467,6 +467,8 @@ def _upsert_analysis(
                 f"finding {item.external_id} 缺少 title",
             )
         summary = item.summary or (root.summary if root is not None else "")
+        expected = item.expected or (root.expected if root is not None else "")
+        actual = item.actual or (root.actual if root is not None else "")
         root_cause = item.root_cause or (root.root_cause if root is not None else "")
         impact = item.impact or (root.impact if root is not None else "")
         severity = item.severity or (
@@ -507,12 +509,13 @@ def _upsert_analysis(
             current = (
                 finding.run_case_id, finding.nodeid, finding.exchange_index,
                 tuple(finding.evidence or ([finding.exchange_index] if finding.exchange_index is not None else [])),  # noqa: E501
-                finding.type, finding.title, finding.summary, finding.root_cause,
-                finding.impact, finding.suggested_severity, finding.requirement_external_id,
+                finding.type, finding.title, finding.summary, finding.expected, finding.actual,
+                finding.root_cause, finding.impact, finding.suggested_severity,
+                finding.requirement_external_id,
             )
             incoming = (
                 run_case.id, item.nodeid, primary, tuple(evidence), item.type,
-                title, summary, root_cause, impact, severity, requirement_id,
+                title, summary, expected, actual, root_cause, impact, severity, requirement_id,
             )
             if current != incoming:
                 raise ApiError(
@@ -552,6 +555,7 @@ def _upsert_analysis(
         finding.type = item.type
         finding.title = title
         finding.summary = summary
+        finding.expected, finding.actual = expected, actual
         finding.root_cause = root_cause
         finding.impact = impact
         finding.suggested_severity = severity
@@ -559,7 +563,6 @@ def _upsert_analysis(
         if is_new and root is not None:
             db.flush()
             reopen_defect_on_regression(db, project_id, root.id)
-
     db.flush()
     linked_clusters = select(Finding.cluster_id).where(Finding.is_cluster_root.is_(False))
     stale = delete(Finding).where(

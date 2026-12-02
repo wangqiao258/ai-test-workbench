@@ -788,6 +788,8 @@ def test_minimal_regression_payload_inherits_root(client: TestClient, seed) -> N
         {
             "severity": "critical",
             "summary": "根摘要",
+            "expected": "应返回 409",
+            "actual": "实际返回 200",
             "root_cause": "根因",
             "impact": "根影响",
             "requirement_id": "REQ-MIN",
@@ -828,6 +830,8 @@ def test_minimal_regression_payload_inherits_root(client: TestClient, seed) -> N
     assert occurrence["title"] == "根发现"
     assert occurrence["suggestedSeverity"] == "critical"
     assert occurrence["summary"] == "根摘要"
+    assert occurrence["expected"] == "应返回 409"
+    assert occurrence["actual"] == "实际返回 200"
     assert occurrence["rootCause"] == "根因"
     assert occurrence["impact"] == "根影响"
     assert occurrence["requirementId"] == "REQ-MIN"
