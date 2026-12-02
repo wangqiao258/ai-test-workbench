@@ -8,7 +8,10 @@ from sqlalchemy.orm import Session
 
 from app.core.agent_actions import ACTIONS, SCOPE_ANY, WORKFLOW_STEPS
 from app.core.agent_rules import (
+    CORE_KEYS,
+    MANIFEST_VERSION,
     PROMPT_VERSION,
+    RULE_BLOCKS,
     normalize_origin,
     render_prompt,
     resolve_rules,
@@ -19,6 +22,7 @@ from app.db.models.project import ProjectSecret
 from app.db.session import get_db
 
 router = APIRouter(tags=["ingest"])
+SCENES = ("token_onboarding", "token_onboarding_assets", "finding_ticket", "defect_ticket")
 
 
 @router.get("/whoami")
@@ -46,25 +50,33 @@ def whoami(
     ]
     custom_rules = context.project.agent_rules
     rules = list(resolve_rules(custom_rules))
+    assets_only = scopes and all(scope.startswith("assets:") for scope in scopes)
+    scene = f"{context.ticket_resource.split(':', 1)[0]}_ticket" if context.ticket_resource else (
+        "token_onboarding_assets" if assets_only else "token_onboarding"
+    )
+    layers = {
+        "platform": [block["key"] for block in RULE_BLOCKS if block["key"] in CORE_KEYS],
+        "workflow": [action["step"] for action in workflow],
+        "tools": [action["step"] for action in ordered],
+        "project": (
+            custom_rules if isinstance(custom_rules, (dict, list))
+            else {"mode": "append", "rules": []}
+        ),
+        "scene": {"current": scene, "version": PROMPT_VERSION, "available": SCENES},
+    }
     secrets: list[dict[str, Any]] = []
     if SCOPE_SECRETS_READ in context.scopes:
         now = utcnow()
         items = db.scalars(
-            select(ProjectSecret)
-            .where(ProjectSecret.project_id == context.project.id)
+            select(ProjectSecret).where(ProjectSecret.project_id == context.project.id)
             .order_by(ProjectSecret.key)
         ).all()
         secrets = [
-            {
-                "key": item.key,
-                "description": item.description,
-                "expiresAt": item.expires_at.isoformat() if item.expires_at else None,
-                "expired": item.expires_at is not None and item.expires_at <= now,
-            }
-            for item in items
+            {"key": item.key, "description": item.description,
+             "expiresAt": item.expires_at.isoformat() if item.expires_at else None,
+             "expired": item.expires_at is not None and item.expires_at <= now} for item in items
         ]
     prompt = None
-    assets_only = scopes and all(scope.startswith("assets:") for scope in scopes)
     if include_prompt and (secret := request.headers.get("X-Project-Token")):
         prompt = render_prompt(
             "token_onboarding_assets" if assets_only else "token_onboarding",
@@ -77,33 +89,25 @@ def whoami(
             "id": str(context.project.id),
             "name": context.project.name,
             "entries": [
-                {
-                    "name": str(item.get("name") or ""),
-                    "url": str(item.get("url") or ""),
-                    "note": str(item.get("note") or ""),
-                }
-                for item in (context.project.entries or [])
-                if isinstance(item, dict)
+                {"name": str(item.get("name") or ""), "url": str(item.get("url") or ""),
+                 "note": str(item.get("note") or "")}
+                for item in (context.project.entries or []) if isinstance(item, dict)
             ],
             "testRepo": (
-                {
-                    "url": context.project.test_repo_url,
-                    "ref": context.project.test_repo_ref or None,
-                }
-                if context.project.test_repo_url
-                else None
+                {"url": context.project.test_repo_url, "ref": context.project.test_repo_ref or None}
+                if context.project.test_repo_url else None
             ),
             "casePolicy": context.project.case_policy,
         },
         "auth": "ticket" if context.ticket_resource else "token",
-        "ticket": {
-            "resource": context.ticket_resource,
-            "run": context.ticket_run,
-            "nodeid": context.ticket_nodeid,
-        }
-        if context.ticket_resource
-        else None,
+        "ticket": (
+            {"resource": context.ticket_resource, "run": context.ticket_run,
+             "nodeid": context.ticket_nodeid}
+            if context.ticket_resource else None
+        ),
         "token": {"scopes": scopes},
+        "manifestVersion": MANIFEST_VERSION,
+        "layers": layers,
         "prompt": prompt,
         "promptVersion": PROMPT_VERSION,
         "start": workflow[0]["step"] if workflow else None,
@@ -111,8 +115,5 @@ def whoami(
         "rules": rules,
         "rulesSource": "custom" if custom_rules is not None else "default",
         "secrets": secrets,
-        "docs": {
-            "swagger": "/ingest/docs",
-            "actions": "/ingest/v1/actions/{step}",
-        },
+        "docs": {"swagger": "/ingest/docs", "actions": "/ingest/v1/actions/{step}"},
     }

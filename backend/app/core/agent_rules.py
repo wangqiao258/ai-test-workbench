@@ -15,6 +15,7 @@ _PROMPTS = json.loads(
     (Path(__file__).parent / "prompts" / "agent_prompts.json").read_text(encoding="utf-8")
 )
 PROMPT_VERSION: str = _PROMPTS["version"]
+MANIFEST_VERSION = "2026-12-02.1"
 TOOL_RULES: dict[str, str] = _PROMPTS["tools"]
 
 _RULE_VALUES = {"frameworks": "、".join(KNOWN_FRAMEWORKS), "ad_hoc": AD_HOC_FRAMEWORK}
@@ -35,7 +36,6 @@ def render_prompt(scene: str, **values: object) -> str:
 
 
 def resolve_rules(custom: object) -> tuple[str, ...]:
-    """把项目配置解析成生效规则：core 永远保留，其余支持覆盖、禁用与追加。"""
     if isinstance(custom, list):
         # 旧版自定义规则是整段替换；core 仍然保留，避免历史项目丢掉平台约束。
         return _CORE_RULES + tuple(str(item) for item in custom)

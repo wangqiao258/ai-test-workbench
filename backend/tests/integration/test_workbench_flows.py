@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app.api.ingest import artifacts as artifact_api
-from app.core.agent_rules import PROMPT_VERSION
+from app.core.agent_rules import MANIFEST_VERSION, PROMPT_VERSION
 from app.core.config import get_settings
 from app.core.security import hash_api_token
 from app.core.time import utcnow
@@ -279,6 +279,12 @@ def test_ticket_diagnostics_and_whoami(client: TestClient, seed) -> None:
     assert whoami.status_code == 200, whoami.text
     assert whoami.json()["auth"] == "ticket"
     assert whoami.json()["ticket"]["resource"] == "finding:FND-DIAG-1"
+    assert whoami.json()["manifestVersion"] == MANIFEST_VERSION
+    assert set(whoami.json()["layers"]) == {"platform", "workflow", "tools", "project", "scene"}
+    assert whoami.json()["layers"]["scene"]["current"] == "finding_ticket"
+    assert set(whoami.json()["layers"]["scene"]["available"]) == {
+        "token_onboarding", "token_onboarding_assets", "finding_ticket", "defect_ticket"
+    }
     assert whoami.json()["prompt"] is None
     assert client.get("/ingest/v1/whoami", headers=token_header(seed)).json()["auth"] == "token"
 
@@ -290,6 +296,8 @@ def test_ticket_diagnostics_and_whoami(client: TestClient, seed) -> None:
     assert prompted.status_code == 200, prompted.text
     assert prompted.headers["x-prompt-version"] == PROMPT_VERSION
     assert prompted.json()["promptVersion"] == PROMPT_VERSION
+    assert prompted.json()["layers"]["scene"]["current"] == "token_onboarding"
+    assert prompted.json()["layers"]["platform"]
     assert seed.token in prompted.json()["prompt"]
     assert "http://example.test/ingest/v1/whoami" in prompted.json()["prompt"]
 
@@ -393,6 +401,7 @@ def test_agent_rules_layers_preview_and_apply(client: TestClient, seed) -> None:
     whoami = client.get("/ingest/v1/whoami", headers=token_header(seed))
     assert "项目规则：每周五回归全量接口" in whoami.json()["rules"]
     assert "项目覆盖后的描述" in whoami.json()["rules"]
+    assert whoami.json()["layers"]["project"]["mode"] == "append"
 
     locked = client.put(
         url,
