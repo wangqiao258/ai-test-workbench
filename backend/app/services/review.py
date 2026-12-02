@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime, timedelta
 from urllib.parse import quote
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -70,8 +70,11 @@ def issue_ai_ticket(
     run_ref: str | None, nodeid: str | None, ttl_minutes: int,
 ) -> tuple[str, datetime]:
     """签发服务端存储的短票据：URL 只带 22 个字符，避免 AI 转抄长 token 时改字。"""
+    now = utcnow()
+    # 过期票据保留 7 天供排查，签发时顺手清理更早的历史行，避免表无界增长。
+    db.execute(delete(AiTicket).where(AiTicket.expires_at < now - timedelta(days=7)))
     token = secrets.token_urlsafe(16)
-    expires_at = utcnow() + timedelta(minutes=ttl_minutes)
+    expires_at = now + timedelta(minutes=ttl_minutes)
     db.add(AiTicket(project_id=project_id, resource=f"{kind.removesuffix('s')}:{resource_id}",
                     run_ref=run_ref, nodeid=nodeid, token_hash=hash_api_token(token),
                     token_ciphertext=encrypt_secret(token), expires_at=expires_at))
