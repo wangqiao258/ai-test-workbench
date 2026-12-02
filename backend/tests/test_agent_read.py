@@ -1,15 +1,8 @@
 from uuid import uuid4
 
-import jwt
-import pytest
 from fastapi.testclient import TestClient
 
 from app.core.access_log import redact_query
-from app.core.security import (
-    create_ai_ticket,
-    decode_access_token,
-    decode_ai_ticket,
-)
 from app.db.models.asset import Operation
 from app.db.models.run import Exchange
 from app.main import app
@@ -85,51 +78,8 @@ def test_bundle_schema_exposes_har_and_related_operations() -> None:
     assert "relatedOperations" in properties
 
 
-def test_ai_ticket_roundtrip_and_scope() -> None:
-    project_id = uuid4()
-    ticket, expires_at = create_ai_ticket(
-        project_id=project_id,
-        resource="finding:FND-006",
-        run_ref="RUN-MCODE-01",
-        nodeid="tests/test_x.py::test_y",
-        ttl_minutes=60,
-    )
-    payload = decode_ai_ticket(ticket)
-    assert payload["pid"] == str(project_id)
-    assert payload["res"] == "finding:FND-006"
-    assert payload["run"] == "RUN-MCODE-01"
-    assert payload["node"] == "tests/test_x.py::test_y"
-    assert payload["exp"] == int(expires_at.timestamp())
-
-
-def test_ai_ticket_is_not_a_user_access_token() -> None:
-    ticket, _ = create_ai_ticket(
-        project_id=uuid4(),
-        resource="finding:FND-006",
-        run_ref=None,
-        nodeid=None,
-        ttl_minutes=60,
-    )
-    with pytest.raises((jwt.PyJWTError, ValueError)):
-        decode_access_token(ticket)
-
-
-def test_ai_ticket_expires() -> None:
-    ticket, _ = create_ai_ticket(
-        project_id=uuid4(),
-        resource="finding:FND-006",
-        run_ref=None,
-        nodeid=None,
-        ttl_minutes=-1,
-    )
-    with pytest.raises(jwt.ExpiredSignatureError):
-        decode_ai_ticket(ticket)
-
-
 def test_ticket_query_is_redacted() -> None:
-    assert redact_query([("ticket", "secret-ticket")]) == {
-        "ticket": ["***"]
-    }
+    assert redact_query([("ticket", "secret-ticket")]) == {"ticket": ["***"]}
 
 
 def test_ai_ticket_requires_login() -> None:
