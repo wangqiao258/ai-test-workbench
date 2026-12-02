@@ -15,6 +15,7 @@ from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.core.time import utcnow
 from app.db.models.case import TestCase
+from app.services.ingestion import _case_fingerprint
 from app.services.operations import replace_requirement_markers
 
 _ALLOWED_SUFFIXES = {".yaml", ".yml"}
@@ -229,6 +230,7 @@ def sync_spec_cases(
     for item in parsed:
         nodeid = f"{file_ref}::{item.test_name}"
         wanted.add(nodeid)
+        fingerprint = _case_fingerprint(list(item.tags), item.test_name, nodeid)
         test_case = existing.get(nodeid) or db.scalar(
             select(TestCase).where(
                 TestCase.project_id == project_id, TestCase.nodeid == nodeid
@@ -240,6 +242,7 @@ def sync_spec_cases(
         test_case.file = file_ref
         test_case.name = item.test_name
         test_case.tags = list(item.tags)
+        test_case.fingerprint = fingerprint
         test_case.framework = "tavern"
         test_case.metadata_source = "spec"
         test_case.last_seen_at = now
@@ -258,15 +261,11 @@ def sync_spec_cases(
 
 
 def archive_spec_cases(db: Session, project_id: UUID, file_ref: str) -> int:
-    cases = list(
-        db.scalars(
-            select(TestCase).where(
-                TestCase.project_id == project_id,
-                TestCase.file == file_ref,
-                TestCase.archived_at.is_(None),
-            )
-        )
-    )
+    cases = list(db.scalars(select(TestCase).where(
+        TestCase.project_id == project_id,
+        TestCase.file == file_ref,
+        TestCase.archived_at.is_(None),
+    )))
     now = utcnow()
     for test_case in cases:
         test_case.archived_at = now

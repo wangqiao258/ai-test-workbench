@@ -38,7 +38,6 @@ class FindingBundleOut(ApiModel):
 
 class DefectBundleOut(ApiModel):
     defect: DefectDetailOut
-    finding: FindingDetailOut | None = None
     run: RunOut | None = None
     case: RunCaseDetailOut | None = None
     exchange: ExchangeDetailOut | None = None

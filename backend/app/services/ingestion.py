@@ -103,11 +103,8 @@ def ingest_run(
         fingerprint = _case_fingerprint(case.tags, case.name, case.nodeid)
         if strict_cases:
             if ad_hoc:
-                raise ApiError(
-                    422,
-                    "script_case_not_allowed",
-                    "严格用例策略不允许 script 用例，请先通过 catalog 登记并复用已有用例",
-                )
+                raise ApiError(422, "script_case_not_allowed",
+                               "严格用例策略不允许 script 用例，请先通过 catalog 登记并复用已有用例")
             registered = db.scalar(
                 select(TestCase).where(
                     TestCase.project_id == project_id, TestCase.nodeid == case.nodeid
@@ -194,31 +191,18 @@ def _upsert_case(
     db: Session, project_id: uuid.UUID, case: CaseBase, now: datetime
 ) -> TestCase:
     fingerprint = _case_fingerprint(case.tags, case.name, case.nodeid)
-    test_case = db.scalar(
-        select(TestCase).where(
-            TestCase.project_id == project_id, TestCase.nodeid == case.nodeid
-        )
-    )
+    test_case = db.scalar(select(TestCase).where(
+        TestCase.project_id == project_id, TestCase.nodeid == case.nodeid))
     if test_case is None:
-        test_case = db.scalar(
-            select(TestCase)
-            .where(
-                TestCase.project_id == project_id,
-                TestCase.fingerprint == fingerprint,
-                TestCase.nodeid != case.nodeid,
-            )
-            .order_by(TestCase.first_seen_at)
-        )
+        test_case = db.scalar(select(TestCase).where(
+            TestCase.project_id == project_id, TestCase.fingerprint == fingerprint,
+            TestCase.nodeid != case.nodeid).order_by(TestCase.first_seen_at))
     if test_case is None:
         test_case = TestCase(
-            project_id=project_id,
-            nodeid=case.nodeid,
-            fingerprint=fingerprint,
+            project_id=project_id, nodeid=case.nodeid, fingerprint=fingerprint,
             file=case.file or case.nodeid.split("::", 1)[0],
-            name=case.name or case.nodeid.split("::")[-1],
-            tags=case.tags,
-            first_seen_at=now,
-            last_seen_at=now,
+            name=case.name or case.nodeid.split("::")[-1], tags=case.tags,
+            first_seen_at=now, last_seen_at=now,
         )
         db.add(test_case)
         db.flush()
@@ -235,20 +219,26 @@ def _upsert_case(
 def upsert_catalog(db: Session, project_id: uuid.UUID, payload: CatalogIn) -> CatalogOut:
     if payload.mode == "claim":
         claims: list[CaseClaimOut] = []
+        planned: dict[str, str] = {}
         for case in payload.cases:
             fingerprint = _case_fingerprint(case.tags, case.name, case.nodeid)
             existing = db.scalar(
                 select(TestCase).where(
                     TestCase.project_id == project_id,
-                    or_(
-                        TestCase.nodeid == case.nodeid,
-                        TestCase.fingerprint == fingerprint,
-                    ),
+                    or_(TestCase.nodeid == case.nodeid, TestCase.fingerprint == fingerprint),
                 )
             )
-            claims.append(
-                CaseClaimOut(action="reuse" if existing is not None else "new", existing_nodeid=existing.nodeid if existing is not None else None)  # noqa: E501
-            )
+            if existing is not None:
+                match = "nodeid" if existing.nodeid == case.nodeid else "fingerprint"
+                existing_nodeid = existing.nodeid
+                planned.setdefault(fingerprint, existing.nodeid)
+            elif fingerprint in planned:
+                match, existing_nodeid = "batch", planned[fingerprint]
+            else:
+                match, existing_nodeid = "none", None
+                planned[fingerprint] = case.nodeid
+            claims.append(CaseClaimOut(action="reuse" if existing_nodeid else "new",
+                                       existing_nodeid=existing_nodeid, match=match))
         return CatalogOut(case_count=len(payload.cases), marker_count=0, claims=claims)
 
     now = utcnow()
@@ -259,14 +249,21 @@ def upsert_catalog(db: Session, project_id: uuid.UUID, payload: CatalogIn) -> Ca
     for case in payload.cases:
         test_case = _upsert_case(db, project_id, case, now)
         if test_case.nodeid != case.nodeid:
-            duplicates.append(
-                DuplicateCaseOut(
-                    nodeid=case.nodeid,
-                    existing_nodeid=test_case.nodeid,
-                    fingerprint=test_case.fingerprint or "",
-                )
-            )
+            duplicates.append(DuplicateCaseOut(
+                nodeid=case.nodeid, existing_nodeid=test_case.nodeid,
+                fingerprint=test_case.fingerprint or "",
+            ))
         else:
+            conflict = db.scalar(select(TestCase).where(
+                TestCase.project_id == project_id,
+                TestCase.fingerprint == (test_case.fingerprint or ""),
+                TestCase.id != test_case.id,
+            ).order_by(TestCase.first_seen_at))
+            if conflict is not None:
+                duplicates.append(DuplicateCaseOut(
+                    nodeid=case.nodeid, existing_nodeid=conflict.nodeid,
+                    fingerprint=test_case.fingerprint or "",
+                ))
             test_case.framework = case.framework
             test_case.metadata_source = "catalog"
             if source is not None:

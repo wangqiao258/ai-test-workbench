@@ -173,6 +173,8 @@ class RequirementAssociationsOut(ApiModel):
     requirement_id: str
     operations: list[RequirementOperationOut]
     total: int
+    cases: list[CaseOut] = []
+    case_total: int = 0
 
 
 class OperationOut(ApiModel):

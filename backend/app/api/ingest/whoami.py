@@ -3,7 +3,7 @@
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.agent_actions import ACTIONS, SCOPE_ANY, WORKFLOW_STEPS
@@ -19,10 +19,23 @@ from app.core.agent_rules import (
 )
 from app.core.deps import SCOPE_SECRETS_READ, ReadContext, get_read_context
 from app.core.time import utcnow
+from app.db.models.case import TestCase
 from app.db.models.project import ProjectSecret
 from app.db.session import get_db
 
 router = APIRouter(tags=["ingest"])
+
+
+def _dedup_stats(db: Session, project_id) -> tuple[int, int, int]:
+    case_total, covered = db.execute(select(
+        func.count(TestCase.id), func.count(TestCase.fingerprint),
+    ).where(TestCase.project_id == project_id)).one()
+    duplicate_groups = db.scalar(select(func.count()).select_from(
+        select(TestCase.fingerprint)
+        .where(TestCase.project_id == project_id, TestCase.fingerprint.is_not(None))
+        .group_by(TestCase.fingerprint).having(func.count() > 1).subquery()
+    ))
+    return case_total, covered, duplicate_groups
 
 
 @router.get("/whoami")
@@ -44,10 +57,7 @@ def whoami(
     ordered = workflow + [
         action for action in permitted if action["step"] not in WORKFLOW_STEPS
     ]
-    actions = [
-        {**action, "detail": f"/ingest/v1/actions/{action['step']}"}
-        for action in ordered
-    ]
+    actions = [{**action, "detail": f"/ingest/v1/actions/{action['step']}"} for action in ordered]
     custom_rules = context.project.agent_rules
     rules = list(resolve_rules(custom_rules))
     assets_only = scopes and all(scope.startswith("assets:") for scope in scopes)
@@ -59,8 +69,7 @@ def whoami(
         "workflow": [action["step"] for action in workflow],
         "tools": [action["step"] for action in ordered],
         "project": (
-            custom_rules if isinstance(custom_rules, (dict, list))
-            else {"mode": "append", "rules": []}
+            custom_rules if isinstance(custom_rules, (dict, list)) else {"mode": "append", "rules": []}
         ),
         "scene": {"current": scene, "version": PROMPT_VERSION, "available": SCENES},
     }
@@ -71,11 +80,9 @@ def whoami(
             select(ProjectSecret).where(ProjectSecret.project_id == context.project.id)
             .order_by(ProjectSecret.key)
         ).all()
-        secrets = [
-            {"key": item.key, "description": item.description,
-             "expiresAt": item.expires_at.isoformat() if item.expires_at else None,
-             "expired": item.expires_at is not None and item.expires_at <= now} for item in items
-        ]
+        secrets = [{"key": item.key, "description": item.description,
+                    "expiresAt": item.expires_at.isoformat() if item.expires_at else None,
+                    "expired": item.expires_at is not None and item.expires_at <= now} for item in items]
     prompt = None
     if include_prompt and (secret := request.headers.get("X-Project-Token")):
         prompt = render_prompt(
@@ -84,27 +91,23 @@ def whoami(
             origin=normalize_origin(origin, str(request.base_url)),
             scopes="、".join(scopes) or "未知",
         )
+    case_total, covered, duplicate_groups = _dedup_stats(db, context.project.id)
     return {
         "project": {
             "id": str(context.project.id),
             "name": context.project.name,
-            "entries": [
-                {"name": str(item.get("name") or ""), "url": str(item.get("url") or ""),
-                 "note": str(item.get("note") or "")}
-                for item in (context.project.entries or []) if isinstance(item, dict)
-            ],
-            "testRepo": (
-                {"url": context.project.test_repo_url, "ref": context.project.test_repo_ref or None}
-                if context.project.test_repo_url else None
-            ),
+            "entries": [{"name": str(item.get("name") or ""), "url": str(item.get("url") or ""),
+                         "note": str(item.get("note") or "")}
+                        for item in (context.project.entries or []) if isinstance(item, dict)],
+            "testRepo": {"url": context.project.test_repo_url, "ref": context.project.test_repo_ref or None}
+            if context.project.test_repo_url else None,
             "casePolicy": context.project.case_policy,
         },
+        "dedup": {"caseTotal": case_total, "fingerprintCovered": covered,
+                  "duplicateFingerprintGroups": duplicate_groups},
         "auth": "ticket" if context.ticket_resource else "token",
-        "ticket": (
-            {"resource": context.ticket_resource, "run": context.ticket_run,
-             "nodeid": context.ticket_nodeid}
-            if context.ticket_resource else None
-        ),
+        "ticket": ({"resource": context.ticket_resource, "run": context.ticket_run,
+                    "nodeid": context.ticket_nodeid} if context.ticket_resource else None),
         "token": {"scopes": scopes},
         "manifestVersion": MANIFEST_VERSION,
         "layers": layers,
