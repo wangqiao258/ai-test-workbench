@@ -1,5 +1,4 @@
 import type {
-  AiSummary,
   AppData,
   Defect,
   Finding,
@@ -49,7 +48,6 @@ export interface ProjectBundle {
   runs: Run[]
   findings: Finding[]
   defects: Defect[]
-  summaries: Record<string, AiSummary>
 }
 
 async function loadProject(project: BackendProject): Promise<ProjectBundle> {
@@ -93,7 +91,6 @@ async function loadProject(project: BackendProject): Promise<ProjectBundle> {
     })),
     findings: findingsPage.items.flatMap((item) => mapFindingCluster(projectId, item)),
     defects: defectsPage.items.map((item) => mapDefect(projectId, item)),
-    summaries: {},
   }
 }
 
@@ -108,7 +105,6 @@ async function bootstrapHttp(): Promise<AppData> {
     runs: bundle?.runs ?? [],
     findings: bundle?.findings ?? [],
     defects: bundle?.defects ?? [],
-    summaries: bundle?.summaries ?? {},
   }
 }
 

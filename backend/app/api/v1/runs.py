@@ -11,14 +11,12 @@ from app.db.models.identity import ProjectMember
 from app.db.models.run import Artifact
 from app.db.session import get_db
 from app.schemas.query import (
-    AnalysisQueryOut,
     ExchangeDetailOut,
     RunCaseDetailOut,
     RunCaseOut,
     RunListOut,
 )
 from app.services.runs import (
-    analysis_out,
     exchange_detail,
     load_exchange,
     resolve_run,
@@ -104,13 +102,3 @@ def get_run_case(
 ) -> RunCaseDetailOut:
     run = resolve_run(db, project_id, run_ref)
     return run_case_detail(db, resolve_run_case(db, run, nodeid))
-
-
-@router.get("/{run_ref}/analysis", response_model=AnalysisQueryOut)
-def get_analysis(
-    project_id: UUID,
-    run_ref: str,
-    _: ProjectMember = Depends(get_membership),
-    db: Session = Depends(get_db),
-) -> AnalysisQueryOut:
-    return analysis_out(db, project_id, resolve_run(db, project_id, run_ref))

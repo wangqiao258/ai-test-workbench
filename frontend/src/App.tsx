@@ -187,7 +187,6 @@ function mergeProjectBundle(prev: AppData, bundle: ProjectBundle): AppData {
     runs: replaceProjectItems(prev.runs, projectId, bundle.runs),
     findings: replaceProjectItems(prev.findings, projectId, bundle.findings),
     defects: replaceProjectItems(prev.defects, projectId, bundle.defects),
-    summaries: { ...prev.summaries, ...bundle.summaries },
   }
 }
 
@@ -358,7 +357,6 @@ export default function App() {
       return null
     }
     const runs = data.runs.filter((item) => item.projectId === nav.projectId)
-    const runIds = new Set(runs.map((item) => item.id))
     return {
       projects: data.projects,
       requirements: data.requirements.filter((item) => item.projectId === nav.projectId),
@@ -367,7 +365,6 @@ export default function App() {
       runs,
       findings: data.findings.filter((item) => item.projectId === nav.projectId),
       defects: data.defects.filter((item) => item.projectId === nav.projectId),
-      summaries: Object.fromEntries(Object.entries(data.summaries).filter(([runId]) => runIds.has(runId))),
     }
   }, [data, nav.projectId])
 

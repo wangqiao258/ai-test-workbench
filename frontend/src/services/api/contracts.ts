@@ -127,15 +127,6 @@ export interface BackendExchange {
   error?: string | null
 }
 
-export interface BackendAnalysis {
-  runId: string
-  analyzer: string
-  model: string
-  generatedAt: string
-  summary: string
-  findingCount: number
-}
-
 export interface BackendCase {
   nodeid: string
   name?: string | null

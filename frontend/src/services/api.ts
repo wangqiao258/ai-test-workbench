@@ -12,7 +12,7 @@ import {
   updateRequirement, upsertRequirement,
 } from './api/assets'
 import {
-  createDefectTicket, createFindingTicket, fetchRunAnalysis, fetchRunCaseDetail,
+  createDefectTicket, createFindingTicket, fetchRunCaseDetail,
   judgeFinding, setCaseArchived, updateDefectStatus,
 } from './api/runs'
 import {
@@ -38,7 +38,7 @@ export { PAGE_SIZE } from './api/workspace'
 export type { ListKind } from './api/workspace'
 
 export const api = {
-  bootstrap, refreshProject, fetchRunCaseDetail, fetchRunAnalysis, fetchRunCases,
+  bootstrap, refreshProject, fetchRunCaseDetail, fetchRunCases,
   fetchRunsPage, fetchFindingsPage, fetchDefectsPage,
   login, fetchSession, hasToken, logout, changePassword,
   createProject, updateProject, deleteProject,

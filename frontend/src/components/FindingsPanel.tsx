@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import type { AiSummary, AppData, Defect, Finding, Navigate, NavState, Run, ToastTone, Verdict } from '../types'
+import type { AppData, Defect, Finding, Navigate, NavState, Run, ToastTone, Verdict } from '../types'
 import {
   findingTarget,
   formatDateTime,
   latestOccurrence,
   occurrenceForCase,
-  occurrenceForRun,
   severityRank,
 } from '../utils/format'
 import { EmptyState, FindingTypeBadge, Icon, Segmented, SeverityBadge, VerdictStamp } from './ui'
@@ -17,7 +16,6 @@ interface Props {
   data: AppData
   nav: NavState
   navigate: Navigate
-  summary?: AiSummary
   onJudge: (id: string, verdict: Verdict, note: string) => Promise<{ finding: Finding; defect?: Defect }>
   onToast: (text: string, tone?: ToastTone) => void
   open?: boolean
@@ -26,38 +24,23 @@ interface Props {
 
 type Filter = 'pending' | 'judged' | 'all'
 
-const NOTE_CHIPS: Record<Verdict, string[]> = {
-  confirm: ['证据充分，确认为真实缺陷', '影响发布，需要立即修复', '建议补充边界用例'],
-  reject: ['证据不足，暂不成立', '需求已变更，不构成缺陷', '已有处理记录，重复'],
-  'false-positive': ['环境问题，非产品缺陷', 'AI 误读响应状态', '预期行为，无需修复'],
-}
-
 function findingVerdict(status: Finding['status']): Verdict {
   if (status === 'confirmed') return 'confirm'
   if (status === 'rejected') return 'reject'
   return 'false-positive'
 }
 
-export function FindingsPanel({ run, nodeid, data, nav, navigate, summary, onJudge, onToast, open, onClose }: Props) {
+export function FindingsPanel({ run, nodeid, data, nav, navigate, onJudge, onToast, open, onClose }: Props) {
   const [filter, setFilter] = useState<Filter>('pending')
   const [verdict, setVerdict] = useState<Verdict | null>(null)
   const [note, setNote] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  const [otherOpen, setOtherOpen] = useState(false)
   const activeCardRef = useRef<HTMLElement | null>(null)
 
   const roots = data.findings.filter((item) => item.isClusterRoot)
   const caseFindings = roots.filter((item) => occurrenceForCase(item, run.id, nodeid))
-  const otherFindings = roots
-    .filter((item) => occurrenceForRun(item, run.id) && !occurrenceForCase(item, run.id, nodeid))
-    .sort(
-      (left, right) =>
-        (left.status === 'pending' ? 0 : 1) - (right.status === 'pending' ? 0 : 1) ||
-        severityRank[left.suggestedSeverity] - severityRank[right.suggestedSeverity]
-    )
   const pendingCount = caseFindings.filter((item) => item.status === 'pending').length
   const judgedCount = caseFindings.length - pendingCount
-  const otherPending = otherFindings.filter((item) => item.status === 'pending').length
   const filtered = caseFindings
     .filter((item) => {
       if (filter === 'pending') return item.status === 'pending'
@@ -74,7 +57,6 @@ export function FindingsPanel({ run, nodeid, data, nav, navigate, summary, onJud
     setVerdict(null)
     setNote('')
     setFilter('pending')
-    setOtherOpen(false)
   }, [run.id, nodeid])
 
   useEffect(() => {
@@ -117,18 +99,13 @@ export function FindingsPanel({ run, nodeid, data, nav, navigate, summary, onJud
     }
   }
 
-  const summaryParagraphs = (summary?.text ?? '')
-    .split('\n\n')
-    .map((item) => item.trim())
-    .filter(Boolean)
-
   return (
     <aside className={`pane pane-right ${open ? 'is-open' : ''}`}>
       <div className="trial-head">
         <div>
           <span className="eyebrow">AI ANALYSIS / 评审</span>
           <h2>AI 评审</h2>
-          <p>审阅左侧选中用例的 AI 发现；批次级分析见上方。</p>
+          <p>审阅左侧选中用例的 AI 发现。</p>
         </div>
         <div className="trial-head-actions">
           {onClose && (
@@ -140,35 +117,6 @@ export function FindingsPanel({ run, nodeid, data, nav, navigate, summary, onJud
       </div>
 
       <div className="trial-body">
-        <div className="ai-summary-card">
-          <div className="ai-card-head">
-            <span className="ai-card-label">
-              <Icon name="file" size={14} />
-              运行级分析
-            </span>
-            {summary && <span className="source-tag">已落库</span>}
-          </div>
-
-          {summary ? (
-            <>
-              <div className="ai-summary-text">
-                {summaryParagraphs.map((paragraph, index) => (
-                  <p key={index}>{paragraph}</p>
-                ))}
-              </div>
-              <div className="ai-card-foot">
-                <span>{summary.analyzer}</span>
-                <span>{summary.model}</span>
-                <span className="ai-card-time">落库 {formatDateTime(summary.generatedAt)}</span>
-              </div>
-            </>
-          ) : (
-            <p className="ai-placeholder">
-              本次运行尚未收到外部分析结果。测试执行结束后由分析流水线写入，平台只读取结果，不在页面内触发分析。
-            </p>
-          )}
-        </div>
-
         <div className="findings-head">
           <h3>
             本用例 AI 发现
@@ -310,23 +258,6 @@ export function FindingsPanel({ run, nodeid, data, nav, navigate, summary, onJud
                             onClick={(event) => event.stopPropagation()}
                             onChange={(event) => setNote(event.target.value)}
                           />
-                          {verdict && (
-                            <div className="note-chips">
-                              {NOTE_CHIPS[verdict].map((chip) => (
-                                <button
-                                  type="button"
-                                  className="note-chip"
-                                  key={chip}
-                                  onClick={(event) => {
-                                    event.stopPropagation()
-                                    setNote(chip)
-                                  }}
-                                >
-                                  {chip}
-                                </button>
-                              ))}
-                            </div>
-                          )}
                           <button
                             type="button"
                             className="btn btn-primary btn-block"
@@ -397,38 +328,6 @@ export function FindingsPanel({ run, nodeid, data, nav, navigate, summary, onJud
             />
           )}
         </div>
-
-        {otherFindings.length > 0 && (
-          <div className="other-findings-block">
-            <button type="button" className="other-findings-toggle" onClick={() => setOtherOpen((prev) => !prev)}>
-              <Icon name={otherOpen ? 'chevronDown' : 'chevronRight'} size={13} />
-              本批次其他发现
-              <span className="count-pill">{otherFindings.length}</span>
-              {otherPending > 0 && <span className="warn-chip">{otherPending} 待评审</span>}
-            </button>
-            {otherOpen && (
-              <div className="other-findings">
-                {otherFindings.map((item) => {
-                  const occurrence = occurrenceForRun(item, run.id)
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className="other-finding-row"
-                      onClick={() => navigate(findingTarget(item, occurrence))}
-                    >
-                      <SeverityBadge severity={item.suggestedSeverity} />
-                      <span className="other-title">{item.title}</span>
-                      <span className="other-case">
-                        {(occurrence?.nodeid ?? item.nodeid).split('::')[1] ?? occurrence?.nodeid ?? item.nodeid}
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
-            )}
-          </div>
-        )}
       </div>
     </aside>
   )

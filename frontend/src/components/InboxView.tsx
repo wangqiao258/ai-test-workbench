@@ -2,13 +2,11 @@ import { useMemo, useState } from 'react'
 import type {
   AppData,
   Finding,
-  FindingType,
   Navigate,
   Severity,
 } from '../types'
 import {
   findingTarget,
-  findingTypeLabel,
   formatDateTime,
   latestOccurrence,
   severityLabel,
@@ -31,13 +29,6 @@ interface Props {
 }
 
 const SEVERITIES: Severity[] = ['blocker', 'critical', 'major', 'minor']
-const FINDING_TYPES: FindingType[] = [
-  'regression',
-  'spec-mismatch',
-  'contract',
-  'duplicate',
-  'flaky',
-]
 
 export function InboxView({
   data,
@@ -47,10 +38,8 @@ export function InboxView({
   onLoadMore,
 }: Props) {
   const [severity, setSeverity] = useState<'all' | Severity>('all')
-  const [type, setType] = useState<'all' | FindingType>('all')
   const [runFilter, setRunFilter] = useState('all')
   const [keyword, setKeyword] = useState('')
-  const [sort, setSort] = useState<'severity' | 'newest' | 'oldest'>('severity')
 
   const pending = useMemo(
     () => data.findings.filter((item) => item.isClusterRoot && item.status === 'pending'),
@@ -82,7 +71,6 @@ export function InboxView({
       .filter(
         (item) => severity === 'all' || item.suggestedSeverity === severity,
       )
-      .filter((item) => type === 'all' || item.type === type)
       .filter(
         (item) =>
           runFilter === 'all' ||
@@ -100,11 +88,7 @@ export function InboxView({
             severityRank[right.suggestedSeverity] ||
           right.createdAt.localeCompare(left.createdAt),
       )
-  }, [keyword, pending, runFilter, severity, type])
-
-  const visible = sort === 'severity'
-    ? filtered
-    : [...filtered].sort((left, right) => sort === 'newest' ? right.createdAt.localeCompare(left.createdAt) : left.createdAt.localeCompare(right.createdAt))
+  }, [keyword, pending, runFilter, severity])
 
   const openFinding = (finding: Finding) => {
     navigate({
@@ -121,18 +105,6 @@ export function InboxView({
           <p className="view-desc">
             跨批次汇总 AI 发现，评审后自动跳到下一条。
           </p>
-        </div>
-        <div className="head-tags">
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={!visible.length}
-            onClick={() => {
-              if (visible[0]) openFinding(visible[0])
-            }}
-          >
-            开始评审
-          </button>
         </div>
       </header>
 
@@ -152,10 +124,6 @@ export function InboxView({
               <option value="all">全部严重度</option>
               {SEVERITIES.map((item) => <option key={item} value={item}>{severityLabel[item]}</option>)}
             </select>
-            <select className="select" value={type} onChange={(event) => setType(event.target.value as 'all' | FindingType)} aria-label="按类型筛选">
-              <option value="all">全部类型</option>
-              {FINDING_TYPES.map((item) => <option key={item} value={item}>{findingTypeLabel[item]}</option>)}
-            </select>
             <select
               className="select"
               value={runFilter}
@@ -169,24 +137,12 @@ export function InboxView({
                 </option>
               ))}
             </select>
-            <select
-              className="select"
-              value={sort}
-              onChange={(event) =>
-                setSort(event.target.value as 'severity' | 'newest' | 'oldest')
-              }
-              aria-label="排序方式"
-            >
-              <option value="severity">严重度优先</option>
-              <option value="newest">发现时间：新 → 旧</option>
-              <option value="oldest">发现时间：旧 → 新</option>
-            </select>
             <div className="toolbar-spacer" />
-            <span className="result-count">{visible.length} 条</span>
+            <span className="result-count">{filtered.length} 条</span>
           </div>
 
           <div className="table-scroll">
-            {visible.length ? (
+            {filtered.length ? (
               <table className="data-table">
                 <thead>
                   <tr>
@@ -198,7 +154,7 @@ export function InboxView({
                   </tr>
                 </thead>
                 <tbody>
-                  {visible.map((finding) => {
+                  {filtered.map((finding) => {
                     const latest = latestOccurrence(finding)
                     const runId = latest?.runId ?? finding.runId
                     const nodeid = latest?.nodeid ?? finding.nodeid

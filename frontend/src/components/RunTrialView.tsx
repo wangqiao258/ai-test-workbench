@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type {
-  AiSummary,
   AppData,
   Defect,
   Finding,
@@ -79,7 +78,6 @@ export function RunTrialView({
   const [trialOpen, setTrialOpen] = useState(false)
   const [caseDetails, setCaseDetails] = useState<Record<string, RunCase>>({})
   const [casesByRun, setCasesByRun] = useState<Record<string, RunCase[]>>({})
-  const [summary, setSummary] = useState<AiSummary | undefined>(undefined)
 
   const header = <RunHeader />
 
@@ -117,27 +115,6 @@ export function RunTrialView({
       alive = false
     }
   }, [caseDetails, detailKey, nav.projectId, run, runCase])
-
-  useEffect(() => {
-    if (!run) return
-    if (data.summaries[run.id]) {
-      setSummary(data.summaries[run.id])
-      return
-    }
-    let alive = true
-    setSummary(undefined)
-    api
-      .fetchRunAnalysis(nav.projectId, run.id)
-      .then((item) => {
-        if (alive) setSummary(item)
-      })
-      .catch(() => {
-        if (alive) setSummary(undefined)
-      })
-    return () => {
-      alive = false
-    }
-  }, [data.summaries, nav.projectId, run])
 
   const pendingByRun = useMemo(() => {
     const counts = new Map<string, number>()
@@ -394,7 +371,6 @@ export function RunTrialView({
             data={data}
             nav={nav}
             navigate={navigate}
-            summary={summary}
             onJudge={onJudge}
             onToast={onToast}
             open={trialOpen}
