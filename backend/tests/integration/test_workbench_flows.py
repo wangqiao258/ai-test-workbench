@@ -5,11 +5,14 @@ from urllib.parse import parse_qs, quote, urlparse
 from uuid import UUID
 
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from app.api.ingest import artifacts as artifact_api
 from app.core.config import get_settings
+from app.core.security import hash_api_token
 from app.core.time import utcnow
 from app.db.models.ingest import IdempotencyRecord, IngestionJob
+from app.db.models.review import AiTicket
 from app.db.session import SessionLocal
 from app.services.idempotency import begin_idempotent
 from app.services.review import issue_ai_ticket
@@ -307,6 +310,37 @@ def test_ticket_diagnostics_and_whoami(client: TestClient, seed) -> None:
     response = client.get("/ingest/v1/findings/FND-DIAG-1", params={"ticket": "abc"})
     assert response.status_code == 401
     assert response.json()["error"]["code"] == "ticket_unknown"
+
+
+def test_issue_ticket_purges_rows_past_retention(seed) -> None:
+    """签发票据时清理超过保留期的历史行，避免过期数据无界累积。"""
+    with SessionLocal() as db:
+        stale, _ = issue_ai_ticket(
+            db,
+            UUID(seed.project_id),
+            kind="findings",
+            resource_id="FND-STALE-1",
+            run_ref=None,
+            nodeid=None,
+            ttl_minutes=-60 * 24 * 8,
+        )
+        kept, _ = issue_ai_ticket(
+            db,
+            UUID(seed.project_id),
+            kind="findings",
+            resource_id="FND-STALE-2",
+            run_ref=None,
+            nodeid=None,
+            ttl_minutes=-1,
+        )
+        assert (
+            db.scalar(select(AiTicket).where(AiTicket.token_hash == hash_api_token(stale)))
+            is None
+        )
+        assert (
+            db.scalar(select(AiTicket).where(AiTicket.token_hash == hash_api_token(kept)))
+            is not None
+        )
 
 
 def test_analysis_reconciliation_and_immutability(client: TestClient, seed) -> None:
