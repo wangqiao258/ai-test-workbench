@@ -11,7 +11,6 @@ interface Props {
   navigate: Navigate
   runId: string
   runCase: RunCase
-  testCase?: TestCase
   pendingCount: number
   loading?: boolean
   onOpenTrial: () => void
@@ -68,7 +67,6 @@ export function EvidencePanel({
   navigate,
   runId,
   runCase,
-  testCase,
   pendingCount,
   loading = false,
   onOpenTrial,
@@ -78,9 +76,26 @@ export function EvidencePanel({
   const exchangeTotal = runCase.exchanges.length || runCase.exchangeCount
 
   const [focusFlash, setFocusFlash] = useState(false)
+  const [testCase, setTestCase] = useState<TestCase>()
   const detailRef = useRef<HTMLElement | null>(null)
   const manualExchangeRef = useRef(false)
   const lastFocusRef = useRef('')
+
+  useEffect(() => {
+    let alive = true
+    setTestCase(undefined)
+    api
+      .fetchCasesPage(nav.projectId, { nodeid: runCase.nodeid })
+      .then((result) => {
+        if (alive) setTestCase(result.items[0])
+      })
+      .catch(() => {
+        if (alive) setTestCase(undefined)
+      })
+    return () => {
+      alive = false
+    }
+  }, [nav.projectId, runCase.nodeid])
 
   const activeFinding = nav.findingId
     ? data.findings.find((item) => item.id === nav.findingId && item.runId === runId && item.nodeid === runCase.nodeid)

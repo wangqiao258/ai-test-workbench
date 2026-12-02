@@ -78,6 +78,7 @@ function mapRunCase(
 export function mapRunCaseMeta(item: BackendRunCase): RunCase {
   return {
     nodeid: item.nodeid,
+    name: item.name ?? undefined,
     status: item.status as RunStatus,
     durationMs: item.durationMs,
     error: item.error ?? undefined,

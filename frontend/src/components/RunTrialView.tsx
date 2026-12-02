@@ -178,7 +178,6 @@ export function RunTrialView({
     return <RunEmpty header={header} title="本次运行没有用例" description="重新上传运行结果后再查看证据与 AI 发现。" />
   }
   const activeRunCase = detail ?? runCase
-  const testCase = data.cases.find((item) => item.nodeid === runCase.nodeid)
   const runFindings = data.findings.filter((item) => item.isClusterRoot && occurrenceForRun(item, run.id))
   const caseFindings = runFindings.filter((item) => occurrenceForCase(item, run.id, runCase.nodeid))
   const pendingCount = caseFindings.filter((item) => item.status === 'pending').length
@@ -299,7 +298,6 @@ export function RunTrialView({
             <div className="case-list">
               {visibleCases.length ? (
                 visibleCases.map((item) => {
-                  const meta = data.cases.find((test) => test.nodeid === item.nodeid)
                   const active = item.nodeid === runCase.nodeid
                   const findingCount = findingCounts.get(item.nodeid)
                   return (
@@ -312,7 +310,7 @@ export function RunTrialView({
                     >
                       <span className={`case-dot case-dot-${item.status}`} />
                       <div className="case-row-main">
-                        <div className="case-row-name">{meta?.name ?? item.nodeid.split('::')[1]}</div>
+                        <div className="case-row-name">{item.name ?? item.nodeid.split('::')[1]}</div>
                         <div className="case-row-meta">
                           <span>{item.nodeid.split('::')[0]}</span>
                           {findingCount && (
@@ -356,7 +354,6 @@ export function RunTrialView({
             navigate={navigate}
             runId={run.id}
             runCase={activeRunCase}
-            testCase={testCase}
             pendingCount={pendingCount}
             loading={!detail}
             onOpenTrial={openTrial}

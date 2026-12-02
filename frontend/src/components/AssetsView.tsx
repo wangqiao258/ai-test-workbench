@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import type { AppData, NavState, Navigate, TestCase, ToastTone } from '../types'
+import type { AppData, NavState, Navigate, Requirement, TestCase, ToastTone } from '../types'
 import { api } from '../services/api'
 import type { OpenApiImportInput, OperationInput, RequirementInput } from '../services/api'
 import { renderMarkdown } from '../utils/markdown'
@@ -31,10 +31,21 @@ export function AssetsView({ data, nav, navigate, canEdit, onRefresh, onToast }:
   const [casePage, setCasePage] = useState(1)
   const [caseTotal, setCaseTotal] = useState(0)
   const [casesLoading, setCasesLoading] = useState(false)
-  const requirement = data.requirements.find((item) => item.id === nav.requirementId) ?? data.requirements[0]
+  const [detail, setDetail] = useState<Requirement | null>(null)
+  const requirementSummary = data.requirements.find((item) => item.id === nav.requirementId) ?? data.requirements[0]
+  const requirement = detail?.id === requirementSummary?.id ? detail : requirementSummary
   const doc = data.openapi.find((item) => item.id === nav.docId) ?? data.openapi[0]
   const operation = doc ? (doc.operations.find((item) => item.id === nav.operationId) ?? doc.operations[0]) : undefined
-  const requirementId = requirement?.id
+  const requirementId = requirementSummary?.id
+
+  useEffect(() => {
+    if (!requirementId) return
+    let alive = true
+    api.fetchRequirement(nav.projectId, requirementId)
+      .then((item) => { if (alive) setDetail(item) })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [nav.projectId, requirementId, requirementSummary?.updatedAt])
 
   useEffect(() => {
     if (!requirementId) return

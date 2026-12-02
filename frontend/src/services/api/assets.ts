@@ -105,6 +105,16 @@ export function mapDoc(projectId: string, doc: BackendDoc): OpenApiDoc {
   }
 }
 
+export async function fetchRequirement(
+  projectId: string,
+  id: string,
+): Promise<Requirement> {
+  const result = await fetchJson<BackendRequirement>(
+    `/projects/${projectId}/requirements/${encodeURIComponent(id)}`,
+  )
+  return mapRequirement(projectId, result)
+}
+
 export async function upsertRequirement(
   projectId: string,
   input: RequirementInput,

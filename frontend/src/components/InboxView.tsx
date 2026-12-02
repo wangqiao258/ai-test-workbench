@@ -162,9 +162,6 @@ export function InboxView({
                     const run = data.runs.find(
                       (item) => item.id === runId,
                     )
-                    const testCase = data.cases.find(
-                      (item) => item.nodeid === nodeid,
-                    )
                     return (
                       <tr
                         key={finding.id}
@@ -191,9 +188,7 @@ export function InboxView({
                         </td>
                         <td>
                           <div className="case-name">
-                            {testCase?.name ??
-                              nodeid.split('::')[1] ??
-                              nodeid}
+                            {nodeid.split('::')[1] ?? nodeid}
                           </div>
                           <code className="case-nodeid">{nodeid}</code>
                         </td>
