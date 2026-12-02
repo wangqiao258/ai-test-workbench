@@ -70,12 +70,37 @@ def test_match_operation_id_uses_method_and_path() -> None:
     assert match_operation_id(operations, "GET", "/api/v3/unknown") is None
 
 
-def test_bundle_schema_exposes_har_and_related_operations() -> None:
+def test_bundle_schema_exposes_related_operations_without_har() -> None:
     with TestClient(app) as client:
         spec = client.get("/ingest/openapi.json").json()
     properties = spec["components"]["schemas"]["FindingBundleOut"]["properties"]
-    assert "har" in properties
+    assert "har" not in properties
     assert "relatedOperations" in properties
+
+
+def test_brief_bundle_drops_repeatable_evidence() -> None:
+    from types import SimpleNamespace
+
+    from app.services.agent_views import _apply_brief
+
+    bundle = SimpleNamespace(
+        finding=SimpleNamespace(occurrences=[1]),
+        case=SimpleNamespace(
+            logs=["line"],
+            exchanges=[SimpleNamespace(status=500), SimpleNamespace(status=200)],
+        ),
+        operation=SimpleNamespace(
+            description="doc", params=[1], request_body=[1], responses=[1]
+        ),
+    )
+    _apply_brief(bundle)
+    assert bundle.finding.occurrences == []
+    assert bundle.case.logs == []
+    assert [item.status for item in bundle.case.exchanges] == [500]
+    assert bundle.operation.params == []
+    assert bundle.operation.request_body == []
+    assert bundle.operation.responses == []
+    assert bundle.operation.description == ""
 
 
 def test_ticket_query_is_redacted() -> None:

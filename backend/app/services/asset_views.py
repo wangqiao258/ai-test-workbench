@@ -152,7 +152,13 @@ def requirement_outs(
     ]
 
 
-def requirement_out_one(db: Session, project_id: UUID, requirement: Requirement) -> RequirementOut:
+def requirement_out_one(
+    db: Session,
+    project_id: UUID,
+    requirement: Requirement,
+    *,
+    with_content: bool = True,
+) -> RequirementOut:
     operations = list(
         db.scalars(select(Operation).where(Operation.project_id == project_id))
     )
@@ -161,6 +167,7 @@ def requirement_out_one(db: Session, project_id: UUID, requirement: Requirement)
         _operation_requirement_map(operations),
         _requirement_case_stats(db, project_id),
         requirement_operation_map(db, project_id),
+        with_content,
     )
 
 

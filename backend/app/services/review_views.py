@@ -131,6 +131,7 @@ def findings_page(
     status: FindingStatus | None = None,
     page: int = 1,
     page_size: int = 20,
+    brief: bool = False,
 ) -> FindingListOut:
     conditions = [Finding.project_id == project_id, Finding.is_cluster_root.is_(True)]
     if run_id:
@@ -175,7 +176,7 @@ def findings_page(
     operations = list(
         db.scalars(select(Operation).where(Operation.project_id == project_id))
     )
-    occurrences_map = _load_cluster_occurrences(db, project_id, findings)
+    occurrences_map = {} if brief else _load_cluster_occurrences(db, project_id, findings)
     return FindingListOut(
         items=[
             build_finding_out(

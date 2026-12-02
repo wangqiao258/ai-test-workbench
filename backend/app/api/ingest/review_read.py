@@ -5,6 +5,8 @@
 令牌具备 assets:read 时额外附带需求与契约。
 """
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
@@ -64,6 +66,7 @@ def list_findings(
     status: FindingStatus | None = None,
     run_filter: str | None = Query(default=None, alias="run"),
     limit: int = Query(default=20, ge=1, le=100),
+    view: Literal["full", "brief"] = "full",
     context: ReadContext = Depends(require_read_context(SCOPE_RUNS_READ)),
     db: Session = Depends(get_db),
 ) -> FindingListOut:
@@ -75,6 +78,7 @@ def list_findings(
         status=status,
         page=1,
         page_size=limit,
+        brief=view == "brief",
     )
 
 
@@ -87,6 +91,7 @@ def get_finding(
         le=200000,
         description="请求/响应 body 的最大字符数；0 表示不截断",
     ),
+    view: Literal["full", "brief"] = "full",
     context: ReadContext = Depends(require_read_context(SCOPE_RUNS_READ)),
     db: Session = Depends(get_db),
 ) -> FindingBundleOut:
@@ -98,6 +103,7 @@ def get_finding(
         finding,
         body_limit=body_limit,
         include_assets=SCOPE_ASSETS_READ in context.scopes,
+        brief=view == "brief",
     )
 
 
@@ -127,6 +133,7 @@ def get_defect(
         le=200000,
         description="请求/响应 body 的最大字符数；0 表示不截断",
     ),
+    view: Literal["full", "brief"] = "full",
     context: ReadContext = Depends(require_read_context(SCOPE_RUNS_READ)),
     db: Session = Depends(get_db),
 ) -> DefectBundleOut:
@@ -138,6 +145,7 @@ def get_defect(
         defect,
         body_limit=body_limit,
         include_assets=SCOPE_ASSETS_READ in context.scopes,
+        brief=view == "brief",
     )
 
 
