@@ -993,6 +993,12 @@ def test_strict_case_policy_and_claim(client: TestClient, seed) -> None:
     assert all(item["externalId"] != "RUN-VALIDATE" for item in runs)
 
 
+def test_whoami_brief_strips_layers_and_action_details(client: TestClient, seed) -> None:
+    data = client.get("/ingest/v1/whoami?view=brief", headers=token_header(seed)).json()
+    assert data["layers"] == {} and data["dedup"] == {} and data["secrets"] == []
+    assert all(set(action) == {"step", "method", "path", "scope"} for action in data["actions"])
+
+
 def test_requirement_queue_filters_by_doc_tag(client: TestClient, seed) -> None:
     response = client.post(
         "/ingest/v1/requirements",
