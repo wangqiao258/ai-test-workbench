@@ -43,7 +43,7 @@ export function RequirementSection({
   )
   const [docFilter, setDocFilter] = useState('all')
   const [docsOnly, setDocsOnly] = useState(false)
-  const isDoc = requirement.tags.includes('type:doc')
+  const isDoc = requirement.tags.includes('type:doc') || requirement.tags.includes('doc')
   const headings = useMemo(() => {
     const out: { level: number; text: string; index: number }[] = []
     const pattern = /^(#{1,6})\s+(.+)$/gm
@@ -52,7 +52,7 @@ export function RequirementSection({
     return out
   }, [requirement.contentMd])
   const visible = (docFilter === 'all' ? requirements : requirements.filter((item) => item.tags.includes(docFilter)))
-    .filter((item) => !docsOnly || item.tags.includes('type:doc'))
+    .filter((item) => !docsOnly || item.tags.includes('type:doc') || item.tags.includes('doc'))
 
   return (
     <div className="assets-body">
