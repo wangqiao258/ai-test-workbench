@@ -42,7 +42,17 @@ export function RequirementSection({
     [requirements],
   )
   const [docFilter, setDocFilter] = useState('all')
-  const visible = docFilter === 'all' ? requirements : requirements.filter((item) => item.tags.includes(docFilter))
+  const [docsOnly, setDocsOnly] = useState(false)
+  const isDoc = requirement.tags.includes('type:doc')
+  const headings = useMemo(() => {
+    const out: { level: number; text: string; index: number }[] = []
+    const pattern = /^(#{1,6})\s+(.+)$/gm
+    let match: RegExpExecArray | null
+    while ((match = pattern.exec(requirement.contentMd))) out.push({ level: match[1].length, text: match[2].trim(), index: out.length })
+    return out
+  }, [requirement.contentMd])
+  const visible = (docFilter === 'all' ? requirements : requirements.filter((item) => item.tags.includes(docFilter)))
+    .filter((item) => !docsOnly || item.tags.includes('type:doc'))
 
   return (
     <div className="assets-body">
@@ -50,6 +60,7 @@ export function RequirementSection({
         <div className="asset-list-head">
           <span>需求文档</span>
           <span className="count-pill">{visible.length}</span>
+          <button type="button" className={`btn btn-ghost btn-xs ${docsOnly ? 'is-active' : ''}`} onClick={() => setDocsOnly((value) => !value)}>{docsOnly ? '全部' : '文档'}</button>
         </div>
         {docs.length > 1 && (
           <select className="select select-sm" value={docFilter} onChange={(event) => setDocFilter(event.target.value)}>
@@ -87,33 +98,16 @@ export function RequirementSection({
           <div className="doc-toolbar-actions">
             {canEdit && (
               <>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-xs"
-                  onClick={onEdit}
-                >
-                  <Icon name="file" size={13} />
-                  编辑
+                <button type="button" className="btn btn-ghost btn-xs" onClick={onEdit}>
+                  <Icon name="file" size={13} />编辑
                 </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-xs"
-                  onClick={onDelete}
-                >
-                  <Icon name="x" size={13} />
-                  删除
+                <button type="button" className="btn btn-ghost btn-xs" onClick={onDelete}>
+                  <Icon name="x" size={13} />删除
                 </button>
               </>
             )}
-            <Segmented
-              size="sm"
-              value={mode}
-              onChange={(value) => onModeChange(value)}
-              options={[
-                { value: 'render', label: '渲染' },
-                { value: 'source', label: 'Markdown 源码' },
-              ]}
-            />
+            <Segmented size="sm" value={mode} onChange={(value) => onModeChange(value)}
+              options={[{ value: 'render', label: '渲染' }, { value: 'source', label: 'Markdown 源码' }]} />
           </div>
         </div>
         <div className="doc-scroll">
@@ -147,6 +141,12 @@ export function RequirementSection({
       </div>
 
       <aside className="doc-rail">
+        {isDoc && headings.length > 0 && (
+          <section className="rail-section">
+            <div className="rail-title">章节大纲<span className="count-pill">{headings.length}</span></div>
+            {headings.map((heading) => <button key={heading.index} type="button" className="rail-link" style={{ paddingLeft: 8 + (heading.level - 1) * 10 }} onClick={() => document.getElementById(`md-h-${heading.index}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{heading.text}</button>)}
+          </section>
+        )}
         <section className="rail-section">
           <div className="rail-title">
             关联接口
