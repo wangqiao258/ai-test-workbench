@@ -20,6 +20,7 @@ export function ProjectAgentRulesSection({ projectId, canEdit }: Props) {
   const [overrides, setOverrides] = useState<Record<string, string>>({})
   const [disabled, setDisabled] = useState<string[]>([])
   const [isCustom, setIsCustom] = useState(false)
+  const [effective, setEffective] = useState<string[]>([])
   const [diff, setDiff] = useState<RuleDiff | null>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -34,6 +35,7 @@ export function ProjectAgentRulesSection({ projectId, canEdit }: Props) {
     setOverrides(data.overrides)
     setDisabled(data.disabled)
     setIsCustom(data.isCustom)
+    setEffective(data.rules)
     setDiff(data.diff)
   }
 
@@ -261,6 +263,13 @@ export function ProjectAgentRulesSection({ projectId, canEdit }: Props) {
             共 {platform.length} 条平台规则，其中不可调整{' '}
             {platform.filter((rule) => rule.locked).length} 条；追加 {projectRuleCount} 条项目规则。
           </p>
+
+          <details style={{ marginTop: 10 }}>
+            <summary className="token-hint">最终生效规则（{effective.length} 条，AI 调用时实际收到）</summary>
+            {effective.map((text, index) => (
+              <p key={index} className="token-hint">{index + 1}. {text}</p>
+            ))}
+          </details>
         </>
       )}
 

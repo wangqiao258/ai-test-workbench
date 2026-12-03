@@ -19,6 +19,7 @@ import {
   bootstrap, fetchCasesPage, fetchDefectsPage, fetchFindingsPage, fetchRunCases, fetchRunsPage,
   refreshProject,
 } from './api/workspace'
+import { fetchPrompts, savePrompts } from './api/prompts'
 
 /**
  * 数据出入口门面：只对接真实后端。
@@ -36,10 +37,12 @@ export type {
 export type { ProjectBundle } from './api/workspace'
 export { PAGE_SIZE } from './api/workspace'
 export type { ListKind } from './api/workspace'
+export type { PromptState, PromptVersion } from './api/prompts'
 
 export const api = {
   bootstrap, refreshProject, fetchRunCaseDetail, fetchRunCases,
   fetchRunsPage, fetchFindingsPage, fetchDefectsPage, fetchCasesPage,
+  fetchPrompts, savePrompts,
   login, fetchSession, hasToken, logout, changePassword,
   createProject, updateProject, deleteProject,
   fetchAgentRules, saveAgentRules, resetAgentRules, fetchTokenAiPrompt,

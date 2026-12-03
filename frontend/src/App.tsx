@@ -16,9 +16,8 @@ import { InboxView } from './components/InboxView'
 import { RunTrialView } from './components/RunTrialView'
 import { DefectsView } from './components/DefectsView'
 import { LoginView } from './components/LoginView'
-import { ChangePasswordDialog } from './components/ChangePasswordDialog'
 import { CreateProjectDialog } from './components/CreateProjectDialog'
-import { ProjectSettingsDialog } from './components/ProjectSettingsDialog'
+import { SettingsView, type SettingsSection } from './components/SettingsView'
 import { ProjectSwitcher, type ProjectSummary } from './components/ProjectSwitcher'
 import { severityRank } from './utils/format'
 
@@ -195,7 +194,7 @@ export default function App() {
   const [toast, setToast] = useState<ToastState | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [passwordOpen, setPasswordOpen] = useState(false)
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('basic')
   const [session, setSession] = useState<Session | null>(null)
   const [navCollapsed, setNavCollapsed] = useState(readNavCollapsed)
   const [authChecking, setAuthChecking] = useState(true)
@@ -394,7 +393,7 @@ export default function App() {
 
   const handleChangePassword = useCallback(async (currentPassword: string, newPassword: string) => {
     await api.changePassword(currentPassword, newPassword)
-    setPasswordOpen(false)
+    setSettingsOpen(false)
     api.logout()
     setSession(null)
     setData(null)
@@ -432,7 +431,6 @@ export default function App() {
     async (projectId: string, input: UpdateProjectInput) => {
       await api.updateProject(projectId, input)
       const bundle = await refreshProjectData(projectId, `${projectId}:${nav.module}`, false)
-      setSettingsOpen(false)
       notify(bundle ? '项目资料已更新' : '资料已保存，但页面数据刷新失败，请稍后重试', bundle ? 'success' : 'danger')
     },
     [nav.module, notify, refreshProjectData]
@@ -577,6 +575,10 @@ export default function App() {
   const activeProject = projectData?.projects.find((item) => item.id === nav.projectId) ?? projectData?.projects[0]
   const canEditAssets = activeProject?.role === 'admin' || activeProject?.role === 'tester'
   const canManageProject = activeProject?.role === 'admin'
+  const openSettings = (section: SettingsSection) => {
+    setSettingsSection(section)
+    setSettingsOpen(true)
+  }
 
   return (
     <div className={`app ${navCollapsed ? 'is-nav-collapsed' : ''}`}>
@@ -596,13 +598,13 @@ export default function App() {
             canCreate={canCreateProject}
             onCreate={() => setCreateOpen(true)}
             canManage={canManageProject}
-            onManage={() => setSettingsOpen(true)}
+            onManage={() => openSettings('basic')}
           />
         )}
 
         <div className="topbar-route">
           <span className="route-kicker">
-            {activeProject?.name ?? '—'} / {activeMeta.index} {activeMeta.label}
+            {settingsOpen ? '工作台设置' : `${activeProject?.name ?? '—'} / ${activeMeta.index} ${activeMeta.label}`}
           </span>
         </div>
 
@@ -612,10 +614,6 @@ export default function App() {
               <span className="topbar-user" title={session.user.username}>
                 {session.user.displayName || session.user.username}
               </span>
-              <button type="button" className="btn btn-ghost" onClick={() => setPasswordOpen(true)}>
-                修改密码
-              </button>
-              <a className="btn btn-ghost" href="/prompt-editor.html" target="_blank" rel="noreferrer">提示词</a>
               <button type="button" className="btn btn-ghost" onClick={handleLogout}>
                 退出
               </button>
@@ -645,10 +643,11 @@ export default function App() {
                 <button
                   key={item.key}
                   type="button"
-                  className={`nav-item ${nav.module === item.key ? 'is-active' : ''}`}
+                  className={`nav-item ${!settingsOpen && nav.module === item.key ? 'is-active' : ''}`}
                   aria-label={item.label}
                   title={navCollapsed ? item.label : undefined}
                   onClick={() => {
+                    setSettingsOpen(false)
                     if (nav.module !== item.key) return navigate({ module: item.key })
                     if (nav.projectId) void refreshProjectData(nav.projectId, `${nav.projectId}:${nav.module}`)
                   }}
@@ -671,11 +670,35 @@ export default function App() {
 
           <div className="nav-spacer" />
 
+          <nav className="nav-list">
+            <button
+              type="button"
+              className={`nav-item ${settingsOpen ? 'is-active' : ''}`}
+              aria-label="设置"
+              title={navCollapsed ? '设置' : undefined}
+              onClick={() => openSettings(settingsOpen ? settingsSection : activeProject ? 'basic' : 'prompts')}
+            >
+              <span className="nav-icon"><Icon name="server" size={16} /></span>
+              {!navCollapsed && <span className="nav-text">设置</span>}
+            </button>
+          </nav>
+
           <div className="nav-version">v{__APP_VERSION__}</div>
         </aside>
 
         <main className="content">
-          {!projectData ? (
+          {settingsOpen ? (
+            <SettingsView
+              section={settingsSection}
+              onSection={setSettingsSection}
+              onClose={() => setSettingsOpen(false)}
+              project={activeProject ?? null}
+              canEdit={Boolean(canManageProject)}
+              onUpdateProject={handleUpdateProject}
+              onDeleteProject={handleDeleteProject}
+              onChangePassword={handleChangePassword}
+            />
+          ) : !projectData ? (
             <div className="boot-layout">
               <div className="boot-main">
                 <p className="case-list-empty">正在加载工作台…</p>
@@ -742,23 +765,7 @@ export default function App() {
 
       {toast && <Toast key={toast.id} text={toast.text} tone={toast.tone} />}
 
-      <>
-        <CreateProjectDialog open={createOpen} onCancel={() => setCreateOpen(false)} onSubmit={handleCreateProject} />
-        {activeProject && (
-          <ProjectSettingsDialog
-            open={settingsOpen}
-            project={activeProject}
-            onCancel={() => setSettingsOpen(false)}
-            onSubmit={handleUpdateProject}
-            onDelete={handleDeleteProject}
-          />
-        )}
-        <ChangePasswordDialog
-          open={passwordOpen}
-          onCancel={() => setPasswordOpen(false)}
-          onSubmit={handleChangePassword}
-        />
-      </>
+      <CreateProjectDialog open={createOpen} onCancel={() => setCreateOpen(false)} onSubmit={handleCreateProject} />
     </div>
   )
 }
