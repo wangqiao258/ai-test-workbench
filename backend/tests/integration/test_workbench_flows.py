@@ -997,7 +997,8 @@ def test_whoami_brief_strips_layers_and_action_details(client: TestClient, seed)
     data = client.get("/ingest/v1/whoami?view=brief", headers=token_header(seed)).json()
     assert data["layers"] == {} and data["dedup"] == {} and data["secrets"] == []
     assert all(set(action) == {"step", "method", "path", "scope"} for action in data["actions"])
-    assert all(action["detail"].endswith("?view=compact") for action in data["actions"])
+    full = client.get("/ingest/v1/whoami", headers=token_header(seed)).json()
+    assert all(action["detail"].endswith("?view=compact") for action in full["actions"])
     assert data["readiness"]["operations"] == 0
     assert data["readiness"]["suggested"] == ["write_openapi"]
     assert data["rulesHash"]
