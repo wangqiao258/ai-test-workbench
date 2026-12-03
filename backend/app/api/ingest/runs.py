@@ -22,6 +22,8 @@ def upload_run(
     project: Project = Depends(require_token_scope(SCOPE_RUNS_WRITE)),
     db: Session = Depends(get_db),
 ) -> RunIngestOut:
+    if payload.validate_only:
+        return ingest_run(db, project.id, payload, get_storage())
     record, replay = begin_idempotent(
         db, project.id, "runs", idempotency_key, digest_model(payload)
     )

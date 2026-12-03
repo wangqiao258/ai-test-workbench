@@ -35,7 +35,7 @@ class RequirementIn(ApiModel):
 
 
 class RequirementBatchIn(ApiModel):
-    requirements: list[RequirementIn] = Field(default_factory=list)
+    requirements: list[RequirementIn] = Field(default_factory=list, max_length=50)
 
 
 class OperationIn(ApiModel):
@@ -58,7 +58,7 @@ class OpenApiDocIn(ApiModel):
     base_url: str = Field(default="", max_length=255)
     description: str = ""
     updated_at: datetime | None = None
-    operations: list[OperationIn] = Field(default_factory=list)
+    operations: list[OperationIn] = Field(default_factory=list, max_length=200)
 
     @field_validator("updated_at")
     @classmethod
@@ -69,7 +69,7 @@ class OpenApiDocIn(ApiModel):
 
 
 class OpenApiBatchIn(ApiModel):
-    docs: list[OpenApiDocIn] = Field(default_factory=list)
+    docs: list[OpenApiDocIn] = Field(default_factory=list, max_length=20)
 
 
 class RequirementIngestOut(BaseModel):

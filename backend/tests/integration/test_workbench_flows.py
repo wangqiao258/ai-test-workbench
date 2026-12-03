@@ -939,8 +939,9 @@ def test_strict_case_policy_and_claim(client: TestClient, seed) -> None:
         "framework": "pytest",
     }
     response = upload_run(client, seed, "RUN-STRICT-NEW", [unregistered])
-    assert response.status_code == 422, response.text
-    assert response.json()["error"]["code"] == "case_not_registered"
+    assert response.status_code == 200, response.text
+    assert response.json()["case_count"] == 0
+    assert response.json()["rejected"][0]["code"] == "case_not_registered"
 
     duplicate = {
         "nodeid": "tests/test_strict.py::test_login_v2",
@@ -951,8 +952,8 @@ def test_strict_case_policy_and_claim(client: TestClient, seed) -> None:
         "framework": "pytest",
     }
     response = upload_run(client, seed, "RUN-STRICT-DUP", [duplicate])
-    assert response.status_code == 409, response.text
-    assert response.json()["error"]["code"] == "duplicate_case"
+    assert response.status_code == 200, response.text
+    assert response.json()["rejected"][0]["code"] == "duplicate_case"
 
     registered = {
         "nodeid": "tests/test_strict.py::test_login",
@@ -972,8 +973,24 @@ def test_strict_case_policy_and_claim(client: TestClient, seed) -> None:
         "framework": "script",
     }
     response = upload_run(client, seed, "RUN-STRICT-SCRIPT", [script])
-    assert response.status_code == 422, response.text
-    assert response.json()["error"]["code"] == "script_case_not_allowed"
+    assert response.status_code == 200, response.text
+    assert response.json()["rejected"][0]["code"] == "script_case_not_allowed"
+
+    mixed = upload_run(client, seed, "RUN-STRICT-MIXED", [registered, unregistered])
+    assert mixed.status_code == 200, mixed.text
+    assert mixed.json()["case_count"] == 1
+    assert len(mixed.json()["rejected"]) == 1
+    preview = client.post(
+        "/ingest/v1/runs",
+        headers={**token_header(seed), "Idempotency-Key": "validate-only"},
+        json={"run": run_body("RUN-VALIDATE", [unregistered])["run"],
+              "cases": [unregistered], "validate_only": True},
+    )
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["rejected"][0]["code"] == "case_not_registered"
+    assert preview.json()["run_id"] == "00000000-0000-0000-0000-000000000000"
+    runs = client.get("/ingest/v1/assets/runs", headers=token_header(seed)).json()
+    assert all(item["externalId"] != "RUN-VALIDATE" for item in runs)
 
 
 def test_stale_job_is_failed_on_poll(client: TestClient, seed) -> None:

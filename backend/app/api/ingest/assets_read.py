@@ -24,18 +24,20 @@ router = APIRouter(prefix="/assets", tags=["ingest"])
 
 @router.get("/requirements", response_model=list[RequirementOut])
 def read_requirements(
+    limit: int = Query(default=20, ge=1, le=50), offset: int = Query(default=0, ge=0),
     project: Project = Depends(require_token_scope(SCOPE_ASSETS_READ)),
     db: Session = Depends(get_db),
 ) -> list[RequirementOut]:
-    return requirement_outs(db, project.id)
+    return requirement_outs(db, project.id)[offset:offset + limit]
 
 
 @router.get("/openapi", response_model=list[OpenApiDocOut])
 def read_openapi_docs(
+    limit: int = Query(default=20, ge=1, le=50), offset: int = Query(default=0, ge=0),
     project: Project = Depends(require_token_scope(SCOPE_ASSETS_READ)),
     db: Session = Depends(get_db),
 ) -> list[OpenApiDocOut]:
-    return openapi_doc_outs(db, project.id)
+    return openapi_doc_outs(db, project.id)[offset:offset + limit]
 
 
 @router.get("/runs", response_model=list[RunOut])
