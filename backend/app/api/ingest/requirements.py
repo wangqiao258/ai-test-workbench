@@ -8,11 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.deps import SCOPE_ASSETS_READ, require_token_scope
 from app.db.models.project import Project
 from app.db.session import get_db
-from app.schemas.query import (
-    RequirementAssociationsOut,
-    RequirementOut,
-    RequirementQueueOut,
-)
+from app.schemas.query import RequirementAssociationsOut, RequirementOut, RequirementQueueOut
 from app.services.asset_views import requirement_out_one
 from app.services.assets import load_requirement
 from app.services.associations import requirement_associations
@@ -29,9 +25,7 @@ def next_requirements(
     project: Project = Depends(require_token_scope(SCOPE_ASSETS_READ)),
     db: Session = Depends(get_db),
 ) -> RequirementQueueOut:
-    return build_requirement_queue(
-        db, project.id, limit=limit, offset=offset, tag=tag
-    )
+    return build_requirement_queue(db, project.id, limit=limit, offset=offset, tag=tag)
 
 
 @router.get("/{requirement_id}/associations", response_model=RequirementAssociationsOut)
@@ -42,15 +36,13 @@ def get_requirement_associations(
     db: Session = Depends(get_db),
 ) -> RequirementAssociationsOut:
     load_requirement(db, project.id, requirement_id)
-    return requirement_associations(
-        db, project.id, requirement_id, limit=limit
-    )
+    return requirement_associations(db, project.id, requirement_id, limit=limit)
 
 
 @router.get("/{requirement_id}", response_model=RequirementOut)
 def get_requirement(
     requirement_id: str,
-    mode: Literal["full", "outline", "chunk", "search"] = "full",
+    mode: Literal["full", "outline", "chunk", "search", "section"] = "full",
     q: str | None = Query(default=None, max_length=120),
     chunk: int = Query(default=0, ge=0), before: int = Query(default=1, ge=0, le=20),
     after: int = Query(default=1, ge=0, le=20),
@@ -66,10 +58,16 @@ def get_requirement(
         heads = [f"{i}: {line}" for i, line in enumerate(lines) if line.lstrip().startswith("#")]
         result.content_md = "\n".join(heads or [f"{i}: {line}" for i, line in enumerate(lines[:20])])[:4000]
         return result
-    if mode == "search":
+    if mode in ("search", "section"):
         chunk = next((i for i, line in enumerate(lines) if q and q.lower() in line.lower()), -1)
         if chunk < 0:
             result.content_md = ""
+            return result
+        if mode == "section":
+            head = next((i for i in range(chunk, -1, -1) if lines[i][:3] in {"# ", "## "}), 0)
+            end = next((i for i in range(head + 1, len(lines)) if lines[i][:3] in {"# ", "## "}),
+                       len(lines))
+            result.content_md = "\n".join(lines[head:end])[:4000]
             return result
     start, end = max(0, chunk - before), min(len(lines), chunk + after + 1)
     while start > 0 and lines[start - 1].strip():
