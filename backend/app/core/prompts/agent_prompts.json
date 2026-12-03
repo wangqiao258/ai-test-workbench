@@ -8,6 +8,7 @@
     {"key": "requirement.coverage", "layer": "guidance", "text": "摘要只用于选接口，生成用例前必须读 /operations/{id} 详情；不提供全量导出，按大纲/分段读取；生成前读 requirement_associations 的 cases 摘要（默认最近 5 条，含 nodeid/name/fingerprint/最近状态），只补未覆盖场景，勿因用例多跳过需求"},
     {"key": "requirement.docs", "layer": "guidance", "text": "每篇 MD 作为文档记录（external_id=DOC-xxx，tags 含 type:doc/doc:DOC-xxx）；需求条目 external_id 唯一，tags 含 doc:DOC-xxx 与 order；覆盖记到条目，单条正文优先；长文档先 mode=outline，再 mode=chunk&chunk=行号&before=1&after=1，不整篇读"},
     {"key": "ingest.batch_budget", "layer": "guidance", "text": "批量写单次最多 50 条；runs 可先传 validate_only=true 预检，按 rejected 只补被拒条目；超限请分片，不要整批重生成"},
+    {"key": "whoami.brief", "layer": "guidance", "text": "whoami 优先用 view=brief 只取动作路径；rules/layers 会话级缓存，不要每次重复拉；需要工具参数再读 action.detail"},
     {"key": "tavern.marks", "layer": "guidance", "text": "Tavern marks 写 workbench:requirement:<需求ID>"},
     {"key": "case.repo_required", "layer": "core", "text": "用例正文必须沉淀到项目测试仓库（project.testRepo.url，分支 testRepo.ref）：生成后 commit 并 push，再上报 catalog；仓库未配置时先在项目设置填写"},
     {"key": "catalog.index_only", "layer": "core", "text": "catalog 只写索引，禁止只上报不落仓库；source(repo/ref/commit) 必须填实际仓库、分支和提交后的 commit"},
@@ -37,7 +38,7 @@
     "write_requirements": "批量写入需求，需 Idempotency-Key",
     "write_openapi": "批量写入接口契约，需 Idempotency-Key",
     "write_catalog": "写入用例索引（单次≤50 条）；mode=claim 仅预检并返回 reuse/new 与 match(nodeid/fingerprint/batch)，不落库；mode=catalog 才登记正文索引。平台按 name + tags 计算 fingerprint，返回 duplicate 时复用 existing_nodeid",
-    "upload_run": "平台不执行测试；AI 在本地或外部执行后上传结果与证据（单次≤50 条用例），需 Idempotency-Key；validate_only=true 仅预检并返回逐项 rejected；其它框架或临时脚本用 framework=script",
+    "upload_run": "平台不执行测试；AI 在本地或外部执行后上传结果与证据（单次≤50 条用例），需 Idempotency-Key；validate_only=true 仅预检并返回逐项 rejected；exchange 只带必要 header 和截断 body；其它框架或临时脚本用 framework=script",
     "upload_artifact": "上传 HAR / 截图等证据，HAR 由平台异步解析",
     "job_status": "查询异步入库任务"
   },

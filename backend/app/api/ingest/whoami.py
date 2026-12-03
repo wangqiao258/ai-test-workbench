@@ -1,6 +1,6 @@
 """AI 机发现项目、测试入口、规则与动作清单。"""
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import func, select
@@ -44,20 +44,19 @@ def whoami(
     context: ReadContext = Depends(get_read_context),
     include_prompt: bool = Query(default=False),
     origin: str | None = Query(default=None),
+    view: Literal["full", "brief"] = "full",
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     scopes = sorted(context.scopes)
-    permitted = [
-        action
-        for action in ACTIONS
-        if action["scope"] == SCOPE_ANY or action["scope"] in context.scopes
-    ]
+    permitted = [action for action in ACTIONS
+                 if action["scope"] == SCOPE_ANY or action["scope"] in context.scopes]
     by_step = {action["step"]: action for action in permitted}
     workflow = [by_step[step] for step in WORKFLOW_STEPS if step in by_step]
     ordered = workflow + [
         action for action in permitted if action["step"] not in WORKFLOW_STEPS
     ]
     actions = [{**action, "detail": f"/ingest/v1/actions/{action['step']}"} for action in ordered]
+    brief_actions = [{k: a[k] for k in ("step", "method", "path", "scope")} for a in actions]
     custom_rules = context.project.agent_rules
     rules = list(resolve_rules(custom_rules))
     assets_only = scopes and all(scope.startswith("assets:") for scope in scopes)
@@ -103,20 +102,20 @@ def whoami(
             if context.project.test_repo_url else None,
             "casePolicy": context.project.case_policy,
         },
-        "dedup": {"caseTotal": case_total, "fingerprintCovered": covered,
-                  "duplicateFingerprintGroups": duplicate_groups},
+        "dedup": {} if view == "brief" else {"caseTotal": case_total, "fingerprintCovered": covered,
+                                             "duplicateFingerprintGroups": duplicate_groups},
         "auth": "ticket" if context.ticket_resource else "token",
         "ticket": ({"resource": context.ticket_resource, "run": context.ticket_run,
                     "nodeid": context.ticket_nodeid} if context.ticket_resource else None),
         "token": {"scopes": scopes},
         "manifestVersion": MANIFEST_VERSION,
-        "layers": layers,
+        "layers": {} if view == "brief" else layers,
         "prompt": prompt,
         "promptVersion": PROMPT_VERSION,
         "start": workflow[0]["step"] if workflow else None,
-        "actions": actions,
+        "actions": brief_actions if view == "brief" else actions,
         "rules": rules,
         "rulesSource": "custom" if custom_rules is not None else "default",
-        "secrets": secrets,
+        "secrets": [] if view == "brief" else secrets,
         "docs": {"swagger": "/ingest/docs", "actions": "/ingest/v1/actions/{step}"},
     }
