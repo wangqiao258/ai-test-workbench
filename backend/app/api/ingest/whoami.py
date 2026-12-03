@@ -45,11 +45,14 @@ def whoami(
     include_prompt: bool = Query(default=False),
     origin: str | None = Query(default=None),
     view: Literal["full", "brief"] = "full",
+    steps: str | None = Query(default=None, description="只返回指定动作，逗号分隔"),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     scopes = sorted(context.scopes)
     permitted = [action for action in ACTIONS
                  if action["scope"] == SCOPE_ANY or action["scope"] in context.scopes]
+    wanted = {step.strip() for step in (steps or "").split(",") if step.strip()}
+    permitted = [action for action in permitted if not wanted or action["step"] in wanted]
     by_step = {action["step"]: action for action in permitted}
     workflow = [by_step[step] for step in WORKFLOW_STEPS if step in by_step]
     ordered = workflow + [

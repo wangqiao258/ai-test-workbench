@@ -1241,3 +1241,24 @@ def test_multi_step_evidence_chain(client: TestClient, seed) -> None:
         ],
     )
     assert invalid.status_code == 422, invalid.text
+
+
+def test_whoami_steps_filter(client: TestClient, seed) -> None:
+    """steps 只返回指定动作，start 跟随过滤后的工作流。"""
+    response = client.get(
+        "/ingest/v1/whoami",
+        params={"view": "brief", "steps": "requirement_detail, next_requirements"},
+        headers=token_header(seed),
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert [action["step"] for action in body["actions"]] == [
+        "next_requirements", "requirement_detail",
+    ]
+    assert body["start"] == "next_requirements"
+    assert body["layers"] == {}
+
+    empty = client.get(
+        "/ingest/v1/whoami", params={"steps": "unknown_step"}, headers=token_header(seed)
+    ).json()
+    assert empty["actions"] == [] and empty["start"] is None
