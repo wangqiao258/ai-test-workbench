@@ -997,6 +997,32 @@ def test_whoami_brief_strips_layers_and_action_details(client: TestClient, seed)
     data = client.get("/ingest/v1/whoami?view=brief", headers=token_header(seed)).json()
     assert data["layers"] == {} and data["dedup"] == {} and data["secrets"] == []
     assert all(set(action) == {"step", "method", "path", "scope"} for action in data["actions"])
+    full = client.get("/ingest/v1/whoami", headers=token_header(seed)).json()
+    assert all(action["detail"].endswith("?view=compact") for action in full["actions"])
+    assert data["readiness"]["operations"] == 0
+    assert data["readiness"]["suggested"] == ["write_openapi"]
+    assert data["rulesHash"]
+
+
+def test_whoami_sections_filter(client: TestClient, seed) -> None:
+    data = client.get(
+        "/ingest/v1/whoami?view=brief&sections=project,actions", headers=token_header(seed)
+    ).json()
+    assert set(data) <= {
+        "project", "actions", "manifestVersion", "promptVersion", "auth", "token", "start", "docs"
+    }
+    assert "rules" not in data and "readiness" not in data and "rulesHash" not in data
+
+
+def test_action_detail_compact_view(client: TestClient, seed) -> None:
+    url = "/ingest/v1/actions/upload_run"
+    full = client.get(url, headers=token_header(seed)).json()
+    compact = client.get(f"{url}?view=compact", headers=token_header(seed)).json()
+    assert "operation" in full and "operation" not in compact
+    names = {field["name"] for field in compact["fields"]}
+    assert {"run", "cases", "analysis"} <= names
+    assert "run.external_id" in names and "cases.nodeid" in names
+    assert len(json.dumps(compact, ensure_ascii=False).encode()) < 4096
 
 
 def test_requirement_queue_filters_by_doc_tag(client: TestClient, seed) -> None:
@@ -1030,6 +1056,9 @@ def test_requirement_outline_chunk_and_search(client: TestClient, seed) -> None:
     assert "第一段说明" in chunk["contentMd"] and "验收标准" not in chunk["contentMd"]
     search = client.get(f"{url}?mode=search&q=第二段", headers=token_header(seed)).json()
     assert "第二段说明" in search["contentMd"]
+    section = client.get(f"{url}?mode=section&q=第二段", headers=token_header(seed)).json()
+    assert section["contentMd"].startswith("## 验收标准")
+    assert "第二段说明" in section["contentMd"]
 
 
 def test_stale_job_is_failed_on_poll(client: TestClient, seed) -> None:

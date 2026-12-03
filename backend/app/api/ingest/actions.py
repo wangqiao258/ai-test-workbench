@@ -1,6 +1,6 @@
 """动作详情：从平台 OpenAPI 自动生成，不手写接口说明。"""
 
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Request
 
@@ -29,23 +29,36 @@ def _resolve(node: Any, components: dict, seen: frozenset[str] = frozenset()) ->
 
 
 def _request_example(operation: dict) -> Any:
-    content = (operation.get("requestBody") or {}).get("content") or {}
-    for media in content.values():
-        if "example" in media:
-            return media["example"]
+    for media in ((operation.get("requestBody") or {}).get("content") or {}).values():
         schema = media.get("schema") or {}
-        examples = schema.get("examples")
-        if isinstance(examples, list) and examples:
-            return examples[0]
-        if "example" in schema:
-            return schema["example"]
+        for value in (media.get("example"), schema.get("example"),
+                      *((schema.get("examples") or [])[:1])):
+            if value is not None:
+                return value
     return None
+
+
+def _fields(schema: dict, prefix: str = "", depth: int = 0) -> list[dict[str, Any]]:
+    if depth > 1 or not isinstance(schema, dict):
+        return []
+    required = set(schema.get("required") or [])
+    fields: list[dict[str, Any]] = []
+    for name, item in (schema.get("properties") or {}).items():
+        path = f"{prefix}.{name}" if prefix else name
+        field = {"name": path, "type": item.get("type") or "object", "required": name in required}
+        if item.get("enum"):
+            field["enum"] = item["enum"]
+        fields.append(field)
+        target = item.get("items") if item.get("type") == "array" else item
+        fields.extend(_fields(target if isinstance(target, dict) else {}, path, depth + 1))
+    return fields
 
 
 @router.get("/{step}")
 def action_detail(
     step: str,
     request: Request,
+    view: Literal["full", "compact"] = "full",
     context: TokenContext = Depends(get_token_context),
 ) -> dict[str, Any]:
     action = next((item for item in ACTIONS if item["step"] == step), None)
@@ -55,16 +68,12 @@ def action_detail(
         raise ApiError(403, "insufficient_scope", "项目 Token 缺少该动作权限")
 
     spec = request.app.openapi()
-    operation = (
-        spec.get("paths", {})
-        .get(action["path"], {})
-        .get(action["method"].lower())
-    )
+    operation = spec.get("paths", {}).get(action["path"], {}).get(action["method"].lower())
     if operation is None:
         raise ApiError(404, "action_not_documented", "动作缺少 OpenAPI 定义")
 
     resolved = _resolve(operation, spec.get("components", {}))
-    return {
+    summary = {
         "step": action["step"],
         "method": action["method"],
         "path": action["path"],
@@ -72,5 +81,9 @@ def action_detail(
         "description": action["description"],
         "query": action.get("query"),
         "requestExample": _request_example(resolved),
-        "operation": resolved,
     }
+    if view == "compact":
+        media = (((resolved.get("requestBody") or {}).get("content") or {})
+                 .get("application/json") or {})
+        return {**summary, "fields": _fields(media.get("schema") or {})}
+    return {**summary, "operation": resolved}

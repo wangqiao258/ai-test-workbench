@@ -5,7 +5,7 @@
 令牌具备 assets:read 时额外附带需求与契约。
 """
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
@@ -42,6 +42,9 @@ from app.services.runs import (
 )
 
 router = APIRouter(tags=["ingest"])
+
+BodyLimit = Annotated[int, Query(
+    ge=0, le=200000, description="请求/响应 body 的最大字符数；0 表示不截断")]
 
 
 def _ensure_ticket(context: ReadContext, resource: str) -> None:
@@ -85,12 +88,7 @@ def list_findings(
 @router.get("/findings/{finding_id}", response_model=FindingBundleOut)
 def get_finding(
     finding_id: str,
-    body_limit: int = Query(
-        default=4000,
-        ge=0,
-        le=200000,
-        description="请求/响应 body 的最大字符数；0 表示不截断",
-    ),
+    body_limit: BodyLimit = 4000,
     view: Literal["full", "brief"] = "full",
     context: ReadContext = Depends(require_read_context(SCOPE_RUNS_READ)),
     db: Session = Depends(get_db),
@@ -127,12 +125,7 @@ def list_defects(
 @router.get("/defects/{defect_id}", response_model=DefectBundleOut)
 def get_defect(
     defect_id: str,
-    body_limit: int = Query(
-        default=4000,
-        ge=0,
-        le=200000,
-        description="请求/响应 body 的最大字符数；0 表示不截断",
-    ),
+    body_limit: BodyLimit = 4000,
     view: Literal["full", "brief"] = "full",
     context: ReadContext = Depends(require_read_context(SCOPE_RUNS_READ)),
     db: Session = Depends(get_db),
@@ -157,12 +150,7 @@ def get_exchange(
     run_ref: str,
     nodeid: str,
     index: int,
-    body_limit: int = Query(
-        default=4000,
-        ge=0,
-        le=200000,
-        description="请求/响应 body 的最大字符数；0 表示不截断",
-    ),
+    body_limit: BodyLimit = 4000,
     context: ReadContext = Depends(require_read_context(SCOPE_RUNS_READ)),
     db: Session = Depends(get_db),
 ) -> ExchangeDetailOut:
@@ -177,12 +165,7 @@ def get_exchange(
 def get_run_case(
     run_ref: str,
     nodeid: str,
-    body_limit: int = Query(
-        default=4000,
-        ge=0,
-        le=200000,
-        description="日志与错误的最大字符数；0 表示不截断",
-    ),
+    body_limit: BodyLimit = 4000,
     context: ReadContext = Depends(require_read_context(SCOPE_RUNS_READ)),
     db: Session = Depends(get_db),
 ) -> RunCaseDetailOut:
