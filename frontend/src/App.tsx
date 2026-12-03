@@ -306,12 +306,11 @@ export default function App() {
     })
   }, [])
 
-  const refreshProjectData = useCallback(async (projectId: string, key: string) => {
-    const seq = refreshSeq.current + 1
-    refreshSeq.current = seq
+  const refreshProjectData = useCallback(async (projectId: string, key: string, reportError = true) => {
+    const seq = ++refreshSeq.current
     try {
       const bundle = await api.refreshProject(projectId)
-      if (refreshSeq.current !== seq) return
+      if (refreshSeq.current !== seq) return null
       setData((prev) => (prev ? mergeProjectBundle(prev, bundle) : prev))
       setMore((prev) => {
         const next = { ...prev }
@@ -319,10 +318,14 @@ export default function App() {
         return next
       })
       lastRefreshKey.current = key
-    } catch {
-      if (refreshSeq.current === seq) lastRefreshKey.current = ''
+      return bundle
+    } catch (error) {
+      if (refreshSeq.current !== seq) return null
+      lastRefreshKey.current = ''
+      if (reportError) notify(error instanceof Error ? error.message : '数据刷新失败，请稍后重试', 'danger')
+      return null
     }
-  }, [])
+  }, [notify])
 
   useEffect(() => {
     if (!nav.projectId) return
@@ -405,7 +408,7 @@ export default function App() {
       const created = await api.createProject(input)
       const fresh = await api.bootstrap()
       const nextNav = { ...INITIAL_NAV, ...projectNavPatch(fresh, created.id) }
-      lastRefreshKey.current = `${nextNav.projectId}:${nextNav.module}`
+      lastRefreshKey.current = nextNav.projectId === fresh.projects[0]?.id ? `${nextNav.projectId}:${nextNav.module}` : ''
       writeStoredProject(created.id)
       setData(fresh)
       setNav(nextNav)
@@ -415,25 +418,24 @@ export default function App() {
     [notify]
   )
 
-  const handleAssetRefresh = useCallback(async (patch?: Partial<NavState>) => {
-    const fresh = await api.bootstrap()
-    setData(fresh)
-    setNav((prev) => ({
-      ...prev,
-      ...projectNavPatch(fresh, prev.projectId),
-      ...patch,
-    }))
-  }, [])
+  const handleAssetRefresh = useCallback(
+    async (patch?: Partial<NavState>) => {
+      if (!nav.projectId) return
+      const bundle = await refreshProjectData(nav.projectId, `${nav.projectId}:${nav.module}`)
+      if (!bundle || !patch) return
+      setNav((prev) => ({ ...prev, ...projectNavPatch({ projects: [], ...bundle }, bundle.project.id), ...patch }))
+    },
+    [nav.module, nav.projectId, refreshProjectData]
+  )
 
   const handleUpdateProject = useCallback(
     async (projectId: string, input: UpdateProjectInput) => {
       await api.updateProject(projectId, input)
-      const fresh = await api.bootstrap()
-      setData(fresh)
+      const bundle = await refreshProjectData(projectId, `${projectId}:${nav.module}`, false)
       setSettingsOpen(false)
-      notify('项目资料已更新', 'success')
+      notify(bundle ? '项目资料已更新' : '资料已保存，但页面数据刷新失败，请稍后重试', bundle ? 'success' : 'danger')
     },
-    [notify]
+    [nav.module, notify, refreshProjectData]
   )
 
   const handleDeleteProject = useCallback(
@@ -441,7 +443,7 @@ export default function App() {
       await api.deleteProject(projectId)
       const fresh = await api.bootstrap()
       const nextNav = defaultNav(fresh, '', readStoredModule())
-      lastRefreshKey.current = `${nextNav.projectId}:${nextNav.module}`
+      lastRefreshKey.current = nextNav.projectId === fresh.projects[0]?.id ? `${nextNav.projectId}:${nextNav.module}` : ''
       writeStoredProject(nextNav.projectId)
       setData(fresh)
       setNav(nextNav)
@@ -476,12 +478,6 @@ export default function App() {
     },
     [nav.projectId, notify]
   )
-
-  const handleRefresh = useCallback(async () => {
-    const fresh = await api.bootstrap()
-    setData(fresh)
-    setNav((prev) => ({ ...prev, ...projectNavPatch(fresh, prev.projectId) }))
-  }, [])
 
   const loadMore = useCallback(
     async (kind: ListKind) => {
@@ -652,7 +648,10 @@ export default function App() {
                   className={`nav-item ${nav.module === item.key ? 'is-active' : ''}`}
                   aria-label={item.label}
                   title={navCollapsed ? item.label : undefined}
-                  onClick={() => navigate({ module: item.key })}
+                  onClick={() => {
+                    if (nav.module !== item.key) return navigate({ module: item.key })
+                    if (nav.projectId) void refreshProjectData(nav.projectId, `${nav.projectId}:${nav.module}`)
+                  }}
                 >
                   {navCollapsed ? (
                     <span className="nav-icon">
@@ -700,7 +699,7 @@ export default function App() {
                   nav={nav}
                   navigate={navigate}
                   onToast={notify}
-                  onRefresh={handleRefresh}
+                  onRefresh={handleAssetRefresh}
                 />
               )}
               {nav.module === 'inbox' && (

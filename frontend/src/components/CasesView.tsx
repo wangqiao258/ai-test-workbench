@@ -78,11 +78,11 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
         setPage(1)
       })
       .catch(() => {
-        if (alive) { setCases([]); setTotal(0) }
+        if (alive) { setCases([]); setTotal(0); onToast('用例加载失败，请稍后重试', 'danger') }
       })
       .finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
-  }, [nav.projectId, query, statusFilter, requirementFilter, operationFilter, frameworkFilter, includeArchived, reload])
+  }, [nav.projectId, query, statusFilter, requirementFilter, operationFilter, frameworkFilter, includeArchived, reload, onToast])
 
   const loadMore = () => {
     if (loading || cases.length >= total) return
