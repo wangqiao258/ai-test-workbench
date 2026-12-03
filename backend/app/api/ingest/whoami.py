@@ -37,6 +37,13 @@ def _dedup_stats(db: Session, project_id) -> tuple[int, int, int]:
     return (*db.execute(counts).one(), db.scalar(select(func.count()).select_from(groups)))
 
 
+def _readiness(db: Session, project) -> dict:
+    ops = db.scalar(select(func.count(Operation.id)).where(Operation.project_id == project.id))
+    docs = db.scalar(select(func.count(OpenApiDoc.id)).where(OpenApiDoc.project_id == project.id))
+    return {"openapiDocs": docs, "operations": ops, "testRepo": bool(project.test_repo_url),
+            "entries": len(project.entries or []), "suggested": [] if ops else ["write_openapi"]}
+
+
 @router.get("/whoami")
 def whoami(
     request: Request,
@@ -70,18 +77,11 @@ def whoami(
         "project": custom_rules if isinstance(custom_rules, (dict, list)) else {"mode":"append","rules":[]},
         "scene": {"current": scene, "version": PROMPT_VERSION, "available": SCENES},
     }
-    pid = context.project.id
-    operations = db.scalar(select(func.count(Operation.id)).where(Operation.project_id == pid))
-    readiness = {
-        "openapiDocs": db.scalar(select(func.count(OpenApiDoc.id)).where(OpenApiDoc.project_id == pid)),
-        "operations": operations, "testRepo": bool(context.project.test_repo_url),
-        "entries": len(context.project.entries or []),
-        "suggested": [] if operations else ["write_openapi"],
-    }
+    readiness = _readiness(db, context.project)
     secrets: list[dict[str, Any]] = []
     if SCOPE_SECRETS_READ in context.scopes:
         items = db.scalars(select(ProjectSecret).where(
-            ProjectSecret.project_id == pid).order_by(ProjectSecret.key)).all()
+            ProjectSecret.project_id == context.project.id).order_by(ProjectSecret.key)).all()
         secrets = [{"key": i.key, "description": i.description,
                     "expiresAt": i.expires_at.isoformat() if i.expires_at else None,
                     "expired": i.expires_at is not None and i.expires_at <= utcnow()} for i in items]
@@ -90,12 +90,12 @@ def whoami(
         prompt = render_prompt(
             "token_onboarding_assets" if assets_only else "token_onboarding", secret=secret,
             origin=normalize_origin(origin, str(request.base_url)), scopes="、".join(scopes) or "未知")
-    case_total, covered, duplicate_groups = _dedup_stats(db, pid)
+    case_total, covered, duplicate_groups = _dedup_stats(db, context.project.id)
     entries = [{"name": str(i.get("name") or ""), "url": str(i.get("url") or ""),
                 "note": str(i.get("note") or "")}
                for i in (context.project.entries or []) if isinstance(i, dict)]
     project = {
-        "id": str(pid), "name": context.project.name, "entries": entries,
+        "id": str(context.project.id), "name": context.project.name, "entries": entries,
         "testRepo": {"url": context.project.test_repo_url,
                      "ref": context.project.test_repo_ref or None}
         if context.project.test_repo_url else None,
