@@ -29,6 +29,7 @@ def cases_page(
     framework: str | None = None,
     nodeid: str | None = None,
     include_archived: bool = False,
+    recent: bool = False,
     page: int = 1,
     page_size: int = 20,
 ) -> CaseListOut:
@@ -69,14 +70,10 @@ def cases_page(
     if nodeid:
         conditions.append(TestCase.nodeid == nodeid)
 
-    cases, total = paginate(
-        db,
-        TestCase,
-        conditions,
-        (TestCase.file, TestCase.nodeid),
-        page,
-        page_size,
-    )
+    order = (TestCase.last_run_at.desc().nulls_last(), TestCase.file, TestCase.nodeid)
+    if not recent:
+        order = (TestCase.file, TestCase.nodeid)
+    cases, total = paginate(db, TestCase, conditions, order, page, page_size)
 
     case_ids = [case.id for case in cases]
     requirement_map: dict[UUID, list[str]] = defaultdict(list)

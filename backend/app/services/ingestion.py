@@ -64,11 +64,41 @@ def _evidence_missing(exchange_index: int | None, indices: set[int]) -> bool:
     return not indices if exchange_index is None else exchange_index not in indices
 
 
+def _strict_case_error(
+    db: Session, project_id: uuid.UUID, case: CaseIn, fingerprint: str
+) -> ApiError | None:
+    if case.framework == AD_HOC_FRAMEWORK:
+        return ApiError(422, "script_case_not_allowed", "严格策略不允许 script 用例，请先 catalog 登记并复用")
+    registered = db.scalar(select(TestCase).where(
+        TestCase.project_id == project_id, TestCase.nodeid == case.nodeid))
+    if registered is not None:
+        return None
+    duplicate = db.scalar(select(TestCase).where(
+        TestCase.project_id == project_id, TestCase.fingerprint == fingerprint))
+    if duplicate is not None:
+        return ApiError(409, "duplicate_case", f"用例已存在：{duplicate.nodeid}",
+                        details={"existingNodeid": duplicate.nodeid})
+    return ApiError(422, "case_not_registered", f"用例 {case.nodeid} 未登记，请先通过 catalog 登记")
+
+
 def ingest_run(
     db: Session, project_id: uuid.UUID, payload: RunIngestIn, storage: LocalStorage
 ) -> RunIngestOut:
     project = db.get(Project, project_id)
     strict_cases = project is not None and project.case_policy == "strict"
+    cases: list[CaseIn] = []
+    rejected: list[dict] = []
+    for index, case in enumerate(payload.cases):
+        fingerprint = _case_fingerprint(case.tags, case.name, case.nodeid)
+        error = _strict_case_error(db, project_id, case, fingerprint) if strict_cases else None
+        if error is None:
+            cases.append(case)
+        else:
+            rejected.append({"index": index, "nodeid": case.nodeid, "code": error.code,
+                             "message": error.message, "details": error.details})
+    if payload.validate_only:
+        return RunIngestOut(run_id=uuid.UUID(int=0), external_id=payload.run.external_id,
+                            case_count=len(cases), exchange_count=0, finding_count=0, rejected=rejected)
     run = db.scalar(
         select(Run).where(Run.project_id == project_id, Run.external_id == payload.run.external_id)
     )
@@ -98,37 +128,9 @@ def ingest_run(
     seen_nodeids: list[str] = []
     affected_case_ids: list[uuid.UUID] = []
 
-    for case in payload.cases:
+    for case in cases:
         ad_hoc = case.framework == AD_HOC_FRAMEWORK
         fingerprint = _case_fingerprint(case.tags, case.name, case.nodeid)
-        if strict_cases:
-            if ad_hoc:
-                raise ApiError(422, "script_case_not_allowed",
-                               "严格用例策略不允许 script 用例，请先通过 catalog 登记并复用已有用例")
-            registered = db.scalar(
-                select(TestCase).where(
-                    TestCase.project_id == project_id, TestCase.nodeid == case.nodeid
-                )
-            )
-            if registered is None:
-                duplicate = db.scalar(
-                    select(TestCase).where(
-                        TestCase.project_id == project_id,
-                        TestCase.fingerprint == fingerprint,
-                    )
-                )
-                if duplicate is not None:
-                    raise ApiError(
-                        409,
-                        "duplicate_case",
-                        f"用例已存在：{duplicate.nodeid}",
-                        details={"existingNodeid": duplicate.nodeid},
-                    )
-                raise ApiError(
-                    422,
-                    "case_not_registered",
-                    f"用例 {case.nodeid} 未登记，请先通过 catalog 登记",
-                )
         test_case = None if ad_hoc else _upsert_test_case(db, project_id, case, run)
         if test_case is not None:
             if test_case.nodeid != case.nodeid:
@@ -173,9 +175,9 @@ def ingest_run(
     db.flush()
 
     return RunIngestOut(
-        run_id=run.id, external_id=run.external_id, case_count=len(payload.cases),
+        run_id=run.id, external_id=run.external_id, case_count=len(cases),
         exchange_count=exchange_count, finding_count=finding_count,
-        duplicate_case_count=duplicate_case_count,
+        duplicate_case_count=duplicate_case_count, rejected=rejected,
     )
 
 

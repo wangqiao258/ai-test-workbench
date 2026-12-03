@@ -127,7 +127,7 @@ class AnalysisIn(BaseModel):
     model: str = Field(default="", max_length=120)
     generated_at: datetime
     summary: str = ""
-    findings: list[FindingIn] = Field(default_factory=list)
+    findings: list[FindingIn] = Field(default_factory=list, max_length=50)
 
     @field_validator("generated_at")
     @classmethod
@@ -146,8 +146,9 @@ class AnalysisIn(BaseModel):
 
 class RunIngestIn(BaseModel):
     run: RunMeta
-    cases: list[CaseIn] = Field(default_factory=list)
+    cases: list[CaseIn] = Field(default_factory=list, max_length=50)
     analysis: AnalysisIn | None = None
+    validate_only: bool = False
 
     @model_validator(mode="after")
     def _unique_nodeids(self) -> "RunIngestIn":
@@ -184,7 +185,7 @@ class CatalogSource(BaseModel):
 
 class CatalogIn(BaseModel):
     source: CatalogSource | None = None
-    cases: list[CatalogCaseIn] = Field(default_factory=list)
+    cases: list[CatalogCaseIn] = Field(default_factory=list, max_length=50)
     mode: Literal["catalog", "claim"] = "catalog"
 
 
@@ -195,6 +196,7 @@ class RunIngestOut(BaseModel):
     exchange_count: int
     finding_count: int
     duplicate_case_count: int = 0
+    rejected: list[dict] = Field(default_factory=list)
 
 
 class DuplicateCaseOut(BaseModel):

@@ -40,9 +40,7 @@ def requirement_associations(
         )
     ).all()
 
-    stats: dict[str, dict] = defaultdict(
-        lambda: {"cases": set(), "worst": None, "last": None}
-    )
+    stats: dict[str, dict] = defaultdict(lambda: {"cases": set(), "worst": None, "last": None})
     for operation_id, case_id, status, last_run_at in rows:
         bucket = stats[operation_id]
         bucket["cases"].add(case_id)
@@ -52,11 +50,7 @@ def requirement_associations(
             bucket["last"] = last_run_at
 
     case_page = cases_page(db, project_id, requirement=requirement_id,
-                           page=1, page_size=limit)
-    if not stats:
-        return RequirementAssociationsOut(
-            requirement_id=requirement_id, operations=[], total=0,
-            cases=case_page.items, case_total=case_page.total)
+                           recent=True, page=1, page_size=limit)
 
     operations = {
         item.external_id: item

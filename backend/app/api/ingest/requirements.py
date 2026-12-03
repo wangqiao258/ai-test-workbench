@@ -35,7 +35,7 @@ def next_requirements(
 @router.get("/{requirement_id}/associations", response_model=RequirementAssociationsOut)
 def get_requirement_associations(
     requirement_id: str,
-    limit: int = Query(default=20, ge=1, le=100),
+    limit: int = Query(default=5, ge=1, le=10),
     project: Project = Depends(require_token_scope(SCOPE_ASSETS_READ)),
     db: Session = Depends(get_db),
 ) -> RequirementAssociationsOut:
