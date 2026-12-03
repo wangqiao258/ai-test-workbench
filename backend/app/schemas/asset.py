@@ -21,9 +21,9 @@ class RequirementIn(ApiModel):
     external_id: str = Field(min_length=1, max_length=128)
     title: str = Field(default="", max_length=255)
     version: str = Field(default="", max_length=64)
-    tags: list[str] = Field(default_factory=list)
+    tags: list[str] = Field(default_factory=list, max_length=50)
     owner: str = Field(default="", max_length=120)
-    content_md: str = ""
+    content_md: str = Field(default="", max_length=1_000_000)
     updated_at: datetime | None = None
 
     @field_validator("updated_at")

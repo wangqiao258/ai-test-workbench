@@ -16,8 +16,6 @@
     {"step": "list_pending_findings", "method": "GET", "path": "/ingest/v1/findings", "query": {"status": "pending", "limit": 20}, "scope": "runs:read"},
     {"step": "read_finding", "method": "GET", "path": "/ingest/v1/findings/{finding_id}", "scope": "runs:read"},
     {"step": "read_defect", "method": "GET", "path": "/ingest/v1/defects/{defect_id}", "scope": "runs:read"},
-    {"step": "read_requirements_full", "method": "GET", "path": "/ingest/v1/assets/requirements", "query": {"limit": 20, "offset": 0}, "scope": "assets:read"},
-    {"step": "read_openapi", "method": "GET", "path": "/ingest/v1/assets/openapi", "query": {"limit": 20, "offset": 0}, "scope": "assets:read"},
     {"step": "write_requirements", "method": "POST", "path": "/ingest/v1/requirements", "scope": "assets:write"},
     {"step": "write_openapi", "method": "POST", "path": "/ingest/v1/openapi", "scope": "assets:write"},
     {"step": "write_catalog", "method": "POST", "path": "/ingest/v1/catalog", "scope": "catalog:write"},
