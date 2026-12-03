@@ -993,6 +993,39 @@ def test_strict_case_policy_and_claim(client: TestClient, seed) -> None:
     assert all(item["externalId"] != "RUN-VALIDATE" for item in runs)
 
 
+def test_requirement_queue_filters_by_doc_tag(client: TestClient, seed) -> None:
+    response = client.post(
+        "/ingest/v1/requirements",
+        headers={**token_header(seed), "Idempotency-Key": "doc-tags"},
+        json={"requirements": [
+            {"external_id": "DOC-1-R1", "title": "登录", "tags": ["doc:DOC-1", "order:1"]},
+            {"external_id": "DOC-2-R1", "title": "下单", "tags": ["doc:DOC-2", "order:1"]},
+        ]},
+    )
+    assert response.status_code == 200, response.text
+    queue = client.get(
+        "/ingest/v1/requirements/next?tag=doc:DOC-1", headers=token_header(seed)
+    ).json()
+    assert [item["id"] for item in queue["items"]] == ["DOC-1-R1"]
+
+
+def test_requirement_outline_chunk_and_search(client: TestClient, seed) -> None:
+    content = "# 登录\n第一段说明\n\n## 验收标准\n第二段说明"
+    response = client.post(
+        "/ingest/v1/requirements",
+        headers={**token_header(seed), "Idempotency-Key": "md-modes"},
+        json={"requirements": [{"external_id": "REQ-MD", "title": "登录", "content_md": content}]},
+    )
+    assert response.status_code == 200, response.text
+    url = "/ingest/v1/requirements/REQ-MD"
+    outline = client.get(f"{url}?mode=outline", headers=token_header(seed)).json()["contentMd"]
+    assert "# 登录" in outline and "## 验收标准" in outline
+    chunk = client.get(f"{url}?mode=chunk&chunk=1&before=0&after=0", headers=token_header(seed)).json()
+    assert "第一段说明" in chunk["contentMd"] and "验收标准" not in chunk["contentMd"]
+    search = client.get(f"{url}?mode=search&q=第二段", headers=token_header(seed)).json()
+    assert "第二段说明" in search["contentMd"]
+
+
 def test_stale_job_is_failed_on_poll(client: TestClient, seed) -> None:
     with SessionLocal() as db:
         job = IngestionJob(

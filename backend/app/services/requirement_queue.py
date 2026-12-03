@@ -32,7 +32,8 @@ class _Candidate:
 
 
 def _preview(content: str) -> str:
-    text = " ".join((content or "").split())
+    lines = [line.strip() for line in (content or "").splitlines() if line.strip()]
+    text = " ".join([line for line in lines if line.startswith("#")][:3] or lines)
     return f"{text[:180]}…" if len(text) > 180 else text
 
 

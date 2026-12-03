@@ -1,3 +1,4 @@
+import { useMemo, useState } from 'react'
 import type {
   Navigate,
   Operation,
@@ -36,42 +37,38 @@ export function RequirementSection({
   onEdit,
   onDelete,
 }: RequirementSectionProps) {
+  const docs = useMemo(
+    () => Array.from(new Set(requirements.flatMap((item) => item.tags.filter((tag) => tag.startsWith('doc:'))))),
+    [requirements],
+  )
+  const [docFilter, setDocFilter] = useState('all')
+  const visible = docFilter === 'all' ? requirements : requirements.filter((item) => item.tags.includes(docFilter))
+
   return (
     <div className="assets-body">
       <div className="asset-list">
         <div className="asset-list-head">
           <span>需求文档</span>
-          <span className="count-pill">{requirements.length}</span>
+          <span className="count-pill">{visible.length}</span>
         </div>
+        {docs.length > 1 && (
+          <select className="select select-sm" value={docFilter} onChange={(event) => setDocFilter(event.target.value)}>
+            <option value="all">全部文档</option>
+            {docs.map((doc) => <option key={doc} value={doc}>{doc.replace('doc:', '')}</option>)}
+          </select>
+        )}
         <div className="asset-list-scroll">
-          {requirements.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`asset-item ${
-                item.id === requirement.id ? 'is-active' : ''
-              }`}
-              onClick={() =>
-                navigate({
-                  assetTab: 'requirements',
-                  requirementId: item.id,
-                })
-              }
-            >
+          {visible.map((item) => (
+            <button key={item.id} type="button" className={`asset-item ${item.id === requirement.id ? 'is-active' : ''}`}
+              onClick={() => navigate({ assetTab: 'requirements', requirementId: item.id })}>
               <div className="asset-item-top">
                 <span className="mono-id">{item.id}</span>
                 <span className="asset-version">{item.version}</span>
               </div>
               <div className="asset-item-title">{item.title}</div>
               <div className="asset-item-meta">
-                {item.tags.slice(0, 2).map((tag) => (
-                  <span className="tag" key={tag}>
-                    {tag}
-                  </span>
-                ))}
-                <span className="asset-time">
-                  {formatDateTime(item.updatedAt)}
-                </span>
+                {item.tags.slice(0, 2).map((tag) => <span className="tag" key={tag}>{tag}</span>)}
+                <span className="asset-time">{formatDateTime(item.updatedAt)}</span>
               </div>
             </button>
           ))}

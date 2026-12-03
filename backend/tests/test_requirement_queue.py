@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
-from app.services.requirement_queue import _case_stats
+from app.services.requirement_queue import _case_stats, _preview
 
 
 class _Rows:
@@ -49,3 +49,9 @@ def test_case_stats_dedupes_path_variants_and_ignores_archived() -> None:
     assert stats["REQ-1"]["count"] == 1
     assert stats["REQ-1"]["worst"] == "failed"
     assert stats["REQ-1"]["last"] == now
+
+
+def test_preview_keeps_markdown_headings() -> None:
+    preview = _preview("# 登录\n\n正文内容\n\n## 验收标准\n- 可以登录")
+    assert "# 登录" in preview and "## 验收标准" in preview
+    assert "正文内容" not in preview
