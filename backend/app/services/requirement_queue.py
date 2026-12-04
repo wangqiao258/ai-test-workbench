@@ -12,8 +12,7 @@ from app.core.time import utcnow
 from app.db.models.asset import Requirement
 from app.db.models.case import CaseRequirementMarker, TestCase
 from app.schemas.query import RequirementQueueItem, RequirementQueueOut
-from app.services.asset_views import requirement_operation_map
-from app.services.associations import STATUS_RANK
+from app.services.asset_views import STATUS_RANK, requirement_operation_map
 
 _STALE_AFTER = timedelta(days=14)
 
@@ -28,12 +27,6 @@ class _Candidate:
     last_status: str | None
     last_run_at: datetime | None
     operation_count: int
-
-
-def _preview(content: str) -> str:
-    lines = [line.strip() for line in (content or "").splitlines() if line.strip()]
-    text = " ".join([line for line in lines if line.startswith("#")][:3] or lines)
-    return f"{text[:180]}…" if len(text) > 180 else text
 
 
 def _case_stats(db: Session, project_id: UUID) -> dict[str, dict]:
@@ -156,7 +149,6 @@ def build_requirement_queue(
                 last_status=item.last_status,
                 last_run_at=item.last_run_at,
                 operation_count=item.operation_count,
-                preview=_preview(item.requirement.content_md),
                 chars=len(md := (item.requirement.content_md or "")),
                 lines=len(md.splitlines()),
                 headings=sum(1 for line in md.splitlines() if line.lstrip().startswith("#")),

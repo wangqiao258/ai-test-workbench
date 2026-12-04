@@ -932,13 +932,14 @@ def test_strict_case_policy_and_claim(client: TestClient, seed) -> None:
         json={"external_id": "REQ-DEDUPE", "title": "去重需求"},
     )
     assert uploaded.status_code == 200, uploaded.text
-    associations = client.get(
-        "/ingest/v1/requirements/REQ-DEDUPE/associations",
-        headers=token_header(seed),
+    linked = client.get(
+        f"/api/v1/projects/{seed.project_id}/cases",
+        params={"requirement": "REQ-DEDUPE"},
+        headers=jwt_header(seed),
     ).json()
-    assert associations["caseTotal"] == 1
-    assert associations["cases"][0]["nodeid"] == "tests/test_strict.py::test_login"
-    assert associations["cases"][0]["fingerprint"]
+    assert linked["total"] == 1
+    assert linked["items"][0]["nodeid"] == "tests/test_strict.py::test_login"
+    assert linked["items"][0]["fingerprint"]
 
     patch = client.patch(
         f"/api/v1/projects/{seed.project_id}",
@@ -1088,8 +1089,8 @@ def test_requirement_outline_section_and_cursor(client: TestClient, seed) -> Non
     ).json()
     assert rest["truncated"] is False and "第二段说明" in rest["contentMd"]
 
-    chunk = client.get(f"{url}?mode=chunk&line=1&limit=200", headers=token_header(seed)).json()
-    assert "第一段说明" in chunk["contentMd"] and "验收标准" not in chunk["contentMd"]
+    first = client.get(f"{url}?mode=section&line=1&limit=200", headers=token_header(seed)).json()
+    assert "第一段说明" in first["contentMd"] and "验收标准" not in first["contentMd"]
 
     degraded = client.get(url, headers=token_header(seed)).json()
     assert degraded["degraded"] is True and "验收标准" in degraded["contentMd"]

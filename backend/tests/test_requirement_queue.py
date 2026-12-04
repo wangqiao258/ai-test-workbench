@@ -1,7 +1,8 @@
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
-from app.services.requirement_queue import _case_stats, _preview
+from app.schemas.query import RequirementQueueItem
+from app.services.requirement_queue import _case_stats
 
 
 class _Rows:
@@ -51,7 +52,16 @@ def test_case_stats_dedupes_path_variants_and_ignores_archived() -> None:
     assert stats["REQ-1"]["last"] == now
 
 
-def test_preview_keeps_markdown_headings() -> None:
-    preview = _preview("# 登录\n\n正文内容\n\n## 验收标准\n- 可以登录")
-    assert "# 登录" in preview and "## 验收标准" in preview
-    assert "正文内容" not in preview
+def test_queue_item_keeps_size_fields() -> None:
+    item = RequirementQueueItem(
+        id="REQ",
+        title="登录",
+        priority="high",
+        reason="未被用例覆盖",
+        updated_at=datetime.now(timezone.utc),
+        case_count=0,
+        chars=3,
+        lines=1,
+        headings=1,
+    )
+    assert (item.chars, item.lines, item.headings) == (3, 1, 1)

@@ -128,10 +128,6 @@ class RequirementOut(ApiModel):
     updated_at: datetime
     content_md: str
     operation_ids: list[str]
-    case_count: int = 0
-    operation_count: int = 0
-    last_status: str | None = None
-    last_run_at: datetime | None = None
     total_chars: int = 0
     headings: int = 0
     degraded: bool = False
@@ -151,7 +147,6 @@ class RequirementQueueItem(ApiModel):
     last_status: str | None = None
     last_run_at: datetime | None = None
     operation_count: int = 0
-    preview: str = ""
     chars: int = 0
     lines: int = 0
     headings: int = 0
@@ -161,25 +156,6 @@ class RequirementQueueOut(ApiModel):
     items: list[RequirementQueueItem]
     total: int
     next_offset: int | None = None
-
-
-class RequirementOperationOut(ApiModel):
-    id: str
-    method: str
-    path: str
-    summary: str
-    tag: str
-    case_count: int
-    last_status: str | None = None
-    last_run_at: datetime | None = None
-
-
-class RequirementAssociationsOut(ApiModel):
-    requirement_id: str
-    operations: list[RequirementOperationOut]
-    total: int
-    cases: list[CaseOut] = []
-    case_total: int = 0
 
 
 class OperationOut(ApiModel):

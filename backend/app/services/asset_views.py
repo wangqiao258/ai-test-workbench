@@ -1,14 +1,13 @@
 """需求 / OpenAPI 的查询视图组装，供查询路由与写入路由复用。"""
 
 from collections import defaultdict
-from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.db.models.asset import CaseOperationMarker, OpenApiDoc, Operation, Requirement
-from app.db.models.case import CaseRequirementMarker, TestCase
+from app.db.models.case import CaseRequirementMarker
 from app.schemas.query import (
     OpenApiDocOut,
     OperationOut,
@@ -17,35 +16,7 @@ from app.schemas.query import (
     RequirementOut,
 )
 
-_STATUS_BY_RANK = {4: "error", 3: "failed", 2: "skipped", 1: "passed"}
-
-
-def _requirement_case_stats(
-    db: Session, project_id: UUID
-) -> dict[str, tuple[int, str | None, datetime | None]]:
-    rows = db.execute(
-        select(
-            CaseRequirementMarker.requirement_external_id,
-            func.count(TestCase.id),
-            func.max(
-                case(
-                    (TestCase.last_status == "error", 4),
-                    (TestCase.last_status == "failed", 3),
-                    (TestCase.last_status == "skipped", 2),
-                    (TestCase.last_status == "passed", 1),
-                    else_=0,
-                )
-            ),
-            func.max(TestCase.last_run_at),
-        )
-        .join(TestCase, TestCase.id == CaseRequirementMarker.case_id)
-        .where(CaseRequirementMarker.project_id == project_id)
-        .group_by(CaseRequirementMarker.requirement_external_id)
-    ).all()
-    return {
-        requirement_id: (count, _STATUS_BY_RANK.get(rank), last_run_at)
-        for requirement_id, count, rank, last_run_at in rows
-    }
+STATUS_RANK = {"error": 4, "failed": 3, "skipped": 2, "passed": 1}
 
 
 def _operation_requirement_map(operations: list[Operation]) -> dict[str, list[str]]:
@@ -88,25 +59,17 @@ def operation_requirement_map(db: Session, project_id: UUID) -> dict[str, list[s
 def requirement_out(
     requirement: Requirement,
     operation_map: dict[str, list[str]],
-    case_stats: dict[str, tuple[int, str | None, datetime | None]],
     tested_operation_map: dict[str, list[str]],
     with_content: bool = True,
 ) -> RequirementOut:
     operation_ids = set(operation_map.get(requirement.external_id, []))
     operation_ids.update(tested_operation_map.get(requirement.external_id, []))
-    case_count, last_status, last_run_at = case_stats.get(
-        requirement.external_id, (0, None, None)
-    )
     return RequirementOut(
         id=requirement.external_id,
         title=requirement.title,
         updated_at=requirement.updated_at,
         content_md=requirement.content_md if with_content else "",
         operation_ids=sorted(operation_ids),
-        case_count=case_count,
-        operation_count=len(operation_ids),
-        last_status=last_status,
-        last_run_at=last_run_at,
     )
 
 
@@ -141,10 +104,9 @@ def requirement_outs(
     ))
     operations = list(db.scalars(select(Operation).where(Operation.project_id == project_id)))
     operation_map = _operation_requirement_map(operations)
-    case_stats = _requirement_case_stats(db, project_id)
     tested_operation_map = requirement_operation_map(db, project_id)
     return [
-        requirement_out(item, operation_map, case_stats, tested_operation_map, with_content)
+        requirement_out(item, operation_map, tested_operation_map, with_content)
         for item in requirements
     ]
 
@@ -162,7 +124,6 @@ def requirement_out_one(
     return requirement_out(
         requirement,
         _operation_requirement_map(operations),
-        _requirement_case_stats(db, project_id),
         requirement_operation_map(db, project_id),
         with_content,
     )
