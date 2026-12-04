@@ -1357,7 +1357,7 @@ def test_last_project_can_be_deleted_then_recreated(
 ) -> None:
     """删除唯一参与的项目后仍可重新创建，不再被 last_project 拦截。"""
     monkeypatch.setattr(get_settings(), "storage_dir", str(tmp_path))
-    get_storage().cache_clear()
+    get_storage.cache_clear()
     try:
         deleted = client.delete(
             f"/api/v1/projects/{seed.project_id}", headers=jwt_header(seed, "admin")
@@ -1375,4 +1375,4 @@ def test_last_project_can_be_deleted_then_recreated(
         )
         assert recreated.status_code == 201, recreated.text
     finally:
-        get_storage().cache_clear()
+        get_storage.cache_clear()
