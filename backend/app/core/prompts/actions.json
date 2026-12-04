@@ -16,7 +16,6 @@
     {"step": "list_pending_findings", "method": "GET", "path": "/ingest/v1/findings", "query": {"status": "pending", "limit": 20, "view": "brief"}, "scope": "runs:read"},
     {"step": "read_finding", "method": "GET", "path": "/ingest/v1/findings/{finding_id}", "scope": "runs:read"},
     {"step": "read_defect", "method": "GET", "path": "/ingest/v1/defects/{defect_id}", "scope": "runs:read"},
-    {"step": "write_requirements", "method": "POST", "path": "/ingest/v1/requirements", "scope": "assets:write"},
     {"step": "write_openapi", "method": "POST", "path": "/ingest/v1/openapi", "scope": "assets:write"},
     {"step": "write_catalog", "method": "POST", "path": "/ingest/v1/catalog", "scope": "catalog:write"},
     {"step": "upload_run", "method": "POST", "path": "/ingest/v1/runs", "scope": "runs:write"},

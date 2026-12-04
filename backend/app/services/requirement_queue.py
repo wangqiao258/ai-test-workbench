@@ -137,15 +137,10 @@ def build_requirement_queue(
     *,
     limit: int,
     offset: int,
-    tag: str | None,
 ) -> RequirementQueueOut:
     requirements = list(
         db.scalars(select(Requirement).where(Requirement.project_id == project_id))
     )
-    if tag:
-        requirements = [
-            item for item in requirements if tag in (item.tags or [])
-        ]
 
     case_stats = _case_stats(db, project_id)
     operation_counts = _operation_counts(db, project_id)

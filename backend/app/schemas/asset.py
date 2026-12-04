@@ -72,10 +72,6 @@ class OpenApiBatchIn(ApiModel):
     docs: list[OpenApiDocIn] = Field(default_factory=list, max_length=20)
 
 
-class RequirementIngestOut(BaseModel):
-    requirement_count: int
-
-
 class OpenApiIngestOut(BaseModel):
     doc_count: int
     operation_count: int
