@@ -1,19 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import type {
-  FindingType,
-  HttpMethod,
-  RunStatus,
-  Severity,
-  ToastTone,
-  Verdict,
-} from '../types'
-import {
-  copyText,
-  findingTypeLabel,
-  runStatusLabel,
-  severityLabel,
-  verdictLabel,
-} from '../utils/format'
+import type { FindingType, HttpMethod, RunStatus, Severity, ToastTone, Verdict } from '../types'
+import { copyText, findingTypeLabel, runStatusLabel, severityLabel, verdictLabel } from '../utils/format'
 
 const iconPaths = {
   book: (
@@ -92,7 +79,12 @@ const iconPaths = {
       <path d="M7 7.5h.01M7 16.5h.01" />
     </>
   ),
-  gear: <><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2Z" /><circle cx="12" cy="12" r="3" /></>,
+  gear: (
+    <>
+      <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2Z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
   file: (
     <>
       <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
@@ -105,9 +97,7 @@ const iconPaths = {
       <path d="m7 9 3 3-3 3M13 15h4" />
     </>
   ),
-  spark: (
-    <path d="M12 2c.6 5.2 4.2 8.8 9.4 9.4-5.2.6-8.8 4.2-9.4 9.4-.6-5.2-4.2-8.8-9.4-9.4C7.8 10.8 11.4 7.2 12 2Z" />
-  ),
+  spark: <path d="M12 2c.6 5.2 4.2 8.8 9.4 9.4-5.2.6-8.8 4.2-9.4 9.4-.6-5.2-4.2-8.8-9.4-9.4C7.8 10.8 11.4 7.2 12 2Z" />,
   shield: (
     <>
       <path d="M12 3 5 6v5c0 4 3 7.5 7 9 4-1.5 7-5 7-9V6l-7-3Z" />
@@ -126,15 +116,7 @@ const iconPaths = {
 
 export type IconName = keyof typeof iconPaths
 
-export function Icon({
-  name,
-  size = 16,
-  className,
-}: {
-  name: IconName
-  size?: number
-  className?: string
-}) {
+export function Icon({ name, size = 16, className }: { name: IconName; size?: number; className?: string }) {
   return (
     <svg
       width={size}
@@ -180,8 +162,7 @@ export function FindingTypeBadge({ type }: { type: FindingType }) {
 }
 
 export function VerdictStamp({ verdict }: { verdict: Verdict }) {
-  const icon: IconName =
-    verdict === 'confirm' ? 'check' : verdict === 'reject' ? 'x' : 'alert'
+  const icon: IconName = verdict === 'confirm' ? 'check' : verdict === 'reject' ? 'x' : 'alert'
   return (
     <span className={`verdict-stamp verdict-${verdict}`}>
       <Icon name={icon} size={12} />
@@ -219,9 +200,7 @@ export function Segmented<T extends string>({
           onClick={() => onChange(option.value)}
         >
           {option.label}
-          {typeof option.count === 'number' && (
-            <span className="segmented-count">{option.count}</span>
-          )}
+          {typeof option.count === 'number' && <span className="segmented-count">{option.count}</span>}
         </button>
       ))}
     </div>
@@ -334,20 +313,11 @@ export function EmptyState({
   )
 }
 
-export function Toast({
-  text,
-  tone,
-}: {
-  text: string
-  tone: ToastTone
-}) {
+export function Toast({ text, tone }: { text: string; tone: ToastTone }) {
   return (
     <div className={`toast toast-${tone}`} role="status">
       <span className="toast-icon">
-        <Icon
-          name={tone === 'success' ? 'check' : tone === 'danger' ? 'alert' : 'info'}
-          size={14}
-        />
+        <Icon name={tone === 'success' ? 'check' : tone === 'danger' ? 'alert' : 'info'} size={14} />
       </span>
       {text}
     </div>
@@ -401,11 +371,7 @@ export function ConfirmDialog({
   )
 }
 
-export function LoadMore({
-  show,
-  loading,
-  onClick,
-}: { show: boolean; loading: boolean; onClick: () => void }) {
+export function LoadMore({ show, loading, onClick }: { show: boolean; loading: boolean; onClick: () => void }) {
   if (!show) return null
   return (
     <div style={{ padding: '12px', textAlign: 'center' }}>
@@ -479,11 +445,7 @@ export function DialogShell({
             <button type="button" className="btn" onClick={onCancel} disabled={busy}>
               取消
             </button>
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={busy || !canSubmit}
-            >
+            <button type="submit" className="btn btn-primary" disabled={busy || !canSubmit}>
               {busy ? busyText : submitText}
             </button>
           </div>

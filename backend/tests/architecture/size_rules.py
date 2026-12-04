@@ -22,17 +22,27 @@ import hashlib
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
 LOCK_SUFFIX = ".lock"
+FRONTEND_MAX_LINE_LENGTH = 160
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+_FRONTEND_MEASURE_SCRIPT = _REPO_ROOT / "frontend" / "scripts" / "measure-formatted-loc.mjs"
+
+
+class FrontendMetricsError(RuntimeError):
+    """前端格式化统计失败；门禁必须失败关闭，不能回退到原始行数。"""
+
 
 # 预算项 -> (规则号, 说明)
 BUDGET_KEYS: dict[str, tuple[str, str]] = {
     "backend_app_loc": ("SIZE001", "backend/app 生产代码行数"),
     "backend_app_files": ("SIZE002", "backend/app 生产代码文件数"),
-    "frontend_src_loc": ("SIZE003", "frontend/src 代码行数（.ts/.tsx）"),
+    "frontend_src_formatted_loc": ("SIZE003", "frontend/src 格式化后代码行数（.ts/.tsx）"),
     "frontend_styles_loc": ("SIZE004", "frontend/src 样式行数（.css）"),
     "v1_endpoints": ("SIZE005", "/api/v1 端点数量"),
     "ingest_endpoints": ("SIZE006", "/ingest/v1 端点数量"),
@@ -87,6 +97,74 @@ def _count_lines(path: Path) -> int:
         return len(path.read_text(encoding="utf-8", errors="replace").splitlines())
     except OSError:
         return 0
+
+
+def _formatted_frontend_metrics(files: list[Path]) -> tuple[int, list[dict]]:
+    """用 Prettier 格式化后统计行数，并返回超长行。
+
+    不能回退到原始行数：否则把代码压成一行就能绕过 SIZE003。
+    """
+    if not files:
+        return 0, []
+
+    node = shutil.which("node")
+    if not node:
+        raise FrontendMetricsError("未找到 node，无法执行前端格式化行数统计。请安装 Node.js 18+。")
+    if not _FRONTEND_MEASURE_SCRIPT.is_file():
+        raise FrontendMetricsError(f"前端统计脚本不存在：{_FRONTEND_MEASURE_SCRIPT}")
+
+    payload = []
+    for path in files:
+        try:
+            display_path = path.relative_to(_REPO_ROOT).as_posix()
+        except ValueError:
+            display_path = path.as_posix()
+        payload.append(
+            {
+                "path": display_path,
+                "content": path.read_text(encoding="utf-8", errors="replace"),
+            }
+        )
+
+    # 行宽上限由这里单点传给脚本：两处各写一份常量迟早会漂移，
+    # 而漂移方向恰好是"Python 认为 160、脚本按 200 放行"这种静默失效。
+    proc = subprocess.run(
+        [node, str(_FRONTEND_MEASURE_SCRIPT), str(FRONTEND_MAX_LINE_LENGTH)],
+        cwd=str(_REPO_ROOT),
+        input=json.dumps(payload, ensure_ascii=False),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    if proc.returncode != 0:
+        detail = proc.stderr.strip() or proc.stdout.strip() or "未知错误"
+        raise FrontendMetricsError(f"前端格式化行数统计失败：{detail}")
+
+    try:
+        results = json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        raise FrontendMetricsError(f"前端格式化行数统计返回非法 JSON：{exc}") from exc
+    if not isinstance(results, list):
+        raise FrontendMetricsError("前端格式化行数统计返回结构不是列表")
+
+    total = 0
+    long_lines: list[dict] = []
+    for result in results:
+        if not isinstance(result, dict) or not isinstance(result.get("loc"), int):
+            raise FrontendMetricsError("前端格式化行数统计返回结构不完整")
+        total += result["loc"]
+        for item in result.get("longLines", []):
+            long_lines.append(
+                {
+                    "path": result.get("path", "<unknown>"),
+                    "line": item.get("line", 0),
+                    "length": item.get("length", 0),
+                    "text": item.get("text", ""),
+                }
+            )
+    return total, long_lines
 
 
 def _locate(root: Path) -> tuple[Path, Path]:
@@ -193,13 +271,18 @@ def frontend_paths(frontend: Path) -> set[str]:
 # ---------------------------------------------------------------- 体量测量
 
 
-def measure(root: Path) -> dict:
+def measure(root: Path, *, format_frontend: bool = True) -> dict:
     backend, frontend = _locate(root)
     app = backend / "app"
 
     app_files = list(_walk(app, (".py",)))
     ts_files = list(_walk(frontend / "src", (".ts", ".tsx")))
     css_files = list(_walk(frontend / "src", (".css",)))
+    if format_frontend:
+        frontend_src_loc, frontend_long_lines = _formatted_frontend_metrics(ts_files)
+    else:
+        frontend_src_loc = sum(_count_lines(path) for path in ts_files)
+        frontend_long_lines = []
 
     public_functions = 0
     for path in app_files:
@@ -227,7 +310,7 @@ def measure(root: Path) -> dict:
     metrics = {
         "backend_app_loc": sum(_count_lines(p) for p in app_files),
         "backend_app_files": len(app_files),
-        "frontend_src_loc": sum(_count_lines(p) for p in ts_files),
+        "frontend_src_formatted_loc": frontend_src_loc,
         "frontend_styles_loc": sum(_count_lines(p) for p in css_files),
         "v1_endpoints": len(v1),
         "ingest_endpoints": len(ingest),
@@ -241,6 +324,7 @@ def measure(root: Path) -> dict:
         "v1": v1,
         "ingest": ingest,
         "frontend_paths": frontend_paths(frontend),
+        "frontend_long_lines": frontend_long_lines,
     }
 
 
@@ -321,6 +405,15 @@ def compare_with_budget(data: dict, budget: dict) -> list[Problem]:
                 )
             )
 
+    for item in data.get("frontend_long_lines", []):
+        problems.append(
+            Problem(
+                "SIZE016",
+                f"前端超长行：{item['path']}:{item['line']}（{item['length']} 字符）",
+                f"请格式化为多行；SVG path data 与 data URI 除外。上限 {FRONTEND_MAX_LINE_LENGTH} 字符。",
+            )
+        )
+
     unused, stale = unused_endpoints(data, set(budget.get("unused_endpoints", [])))
     for ep in unused:
         problems.append(
@@ -389,6 +482,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--budget", default="backend/size_budget.json")
     parser.add_argument("--update-budget", action="store_true")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--raw-frontend-loc", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
 
     root = Path(args.root).resolve()
@@ -396,7 +490,32 @@ def main(argv: list[str] | None = None) -> int:
     if not budget_path.is_absolute():
         budget_path = root / budget_path
 
-    data = measure(root)
+    try:
+        data = measure(root, format_frontend=not args.raw_frontend_loc)
+    except FrontendMetricsError as exc:
+        # 与超长行（SIZE016）分开编号：这是"量不出来"，属于门禁自身故障，
+        # 和"量出来了但超标"是两种处置方式。
+        problem = Problem(
+            "SIZE017",
+            str(exc),
+            "请先在 frontend 执行 npm ci，并确认 Node.js 18+ 可用。",
+        )
+        if args.json:
+            print(
+                json.dumps(
+                    {
+                        "metrics": {},
+                        "budget": load_budget(budget_path).get("budget", {}),
+                        "problems": [problem.__dict__],
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                )
+            )
+        else:
+            print(f"  [{problem.rule}] {problem.message}")
+            print(f"         {problem.hint}")
+        return 1
     metrics = data["metrics"]
 
     if args.update_budget:
@@ -490,7 +609,7 @@ def main(argv: list[str] | None = None) -> int:
                 mark = f"  ↓ 已减 {-delta}"
         print(f"  {rule} {label:<32} {actual:>6}  (预算 {limit}){mark}")
 
-    total_actual = metrics["backend_app_loc"] + metrics["frontend_src_loc"]
+    total_actual = metrics["backend_app_loc"] + metrics["frontend_src_formatted_loc"]
     total_actual += metrics["frontend_styles_loc"]
     print(f"\n  生产代码总量: {total_actual} 行")
 

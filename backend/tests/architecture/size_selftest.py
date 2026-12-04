@@ -19,6 +19,17 @@ sys.path.insert(0, str(_HERE))
 
 import size_rules as size  # noqa: E402
 
+# 自检保持零依赖：内存中的夹具用原始行数，真实 CLI 端到端用例也显式
+# 传 --raw-frontend-loc。Prettier 集成由 size-gate 的正式校验覆盖。
+_original_measure = size.measure
+
+
+def _measure_without_formatter(root: Path, *, format_frontend: bool = True):
+    return _original_measure(root, format_frontend=False)
+
+
+size.measure = _measure_without_formatter
+
 FAILED: list[str] = []
 PASSED: list[str] = []
 _CASE_SEQ = [0]
@@ -135,6 +146,54 @@ def t_measure_counts() -> None:
     assert m["public_functions"] == 5, f"公开函数应为 5，实得 {m['public_functions']}"
     assert m["test_files"] == 1, f"测试文件应为 1，实得 {m['test_files']}"
     assert m["test_functions"] == 2, f"测试函数应为 2，实得 {m['test_functions']}"
+    assert "frontend_src_formatted_loc" in m, "前端预算项应使用格式化后行数"
+    assert "frontend_src_loc" not in m, "旧原始行数预算项应移除，避免压行绕过"
+
+
+def t_long_lines_reported() -> None:
+    root = make_repo(_fresh())
+    data = size.measure(root)
+    data["frontend_long_lines"] = [
+        {"path": "frontend/src/demo.ts", "line": 3, "length": 240, "text": "..."}
+    ]
+    limits = dict(data["metrics"])
+    problems = size.compare_with_budget(data, {"budget": limits})
+    assert any(p.rule == "SIZE016" for p in problems), "前端超长行未被拦截"
+
+
+def t_metrics_failure_reports_size017() -> None:
+    """格式化统计失败必须阻断，且要与超长行（SIZE016）区分开。
+
+    两者处置方式不同：SIZE016 是"量出来了但超标"，SIZE017 是"根本没量出来"。
+    合并成一个号会让 CI 里的人误以为只是格式问题。
+    """
+    root = make_repo(_fresh())
+    budget = root / "size_budget.json"
+    size.write_budget(
+        budget,
+        {
+            "version": 1,
+            "note": "test",
+            "budget": size.measure(root)["metrics"],
+            "unused_endpoints": [],
+        },
+    )
+
+    def boom(*_args, **_kwargs):
+        raise size.FrontendMetricsError("模拟格式化统计失败")
+
+    saved = size.measure
+    size.measure = boom
+    try:
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = size.main(["--root", str(root), "--budget", str(budget), "--json"])
+    finally:
+        size.measure = saved
+
+    payload = json.loads(buf.getvalue())
+    assert rc == 1, f"统计失败应返回 1，实得 {rc}"
+    assert [p["rule"] for p in payload["problems"]] == ["SIZE017"], payload["problems"]
 
 
 def t_endpoint_prefix_applied() -> None:
@@ -350,7 +409,7 @@ def _run_cli(root: Path, *args: str, ci: bool = True) -> tuple[int, str]:
         env.pop("CI", None)
         env.pop("GITHUB_ACTIONS", None)
     proc = subprocess.run(
-        [sys.executable, str(_SIZE_PY), *args],
+        [sys.executable, str(_SIZE_PY), "--raw-frontend-loc", *args],
         cwd=str(root),
         capture_output=True,
         text=True,
@@ -554,8 +613,8 @@ def main() -> int:
 
     # 自检用例数下限：把 t_ 改名或删掉用例会让自检"通过 0 / 0"并返回 0，
     # 那等于门禁被静默解除。宁可失败也不要假绿。
-    # 当前 29 条：新增预算指纹校验用例后，下限随之抬到 29。
-    MIN_CASES = 29
+    # 当前 31 条：新增前端超长行、统计失败两条用例后，下限随之抬到 31。
+    MIN_CASES = 31
     if len(tests) < MIN_CASES:
         print(f"自检用例数 {len(tests)} < {MIN_CASES}，自检被削弱。")
         print("可执行用例：" + ", ".join(name for name, _ in tests))

@@ -272,7 +272,13 @@ export function DefectsView({ data, nav, navigate, onStatusChange, onToast, hasM
                   <section className="detail-section">
                     <h2 className="detail-section-title">缺陷报告</h2>
                     <div className="finding-detail">
-                      <FindingReport summary={finding.summary} impact={finding.impact} expected={finding.expected} actual={finding.actual} rootCause={finding.rootCause} />
+                      <FindingReport
+                        summary={finding.summary}
+                        impact={finding.impact}
+                        expected={finding.expected}
+                        actual={finding.actual}
+                        rootCause={finding.rootCause}
+                      />
                     </div>
                   </section>
                 )}

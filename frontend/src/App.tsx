@@ -151,7 +151,7 @@ function defaultNav(data: AppData, preferredProjectId = '', preferredModule: Mod
     data.projects[0]
   if (!project) return INITIAL_NAV
   const hasPending = data.findings.some(
-    (item) => item.projectId === project.id && item.isClusterRoot && item.status === 'pending'
+    (item) => item.projectId === project.id && item.isClusterRoot && item.status === 'pending',
   )
   return {
     ...INITIAL_NAV,
@@ -167,7 +167,7 @@ function replaceProjectItems<T extends { projectId: string }>(items: T[], projec
 function appendProjectItems<T extends { projectId: string; id: string }>(
   items: T[],
   projectId: string,
-  fresh: T[]
+  fresh: T[],
 ): T[] {
   const known = new Set(items.filter((item) => item.projectId === projectId).map((item) => item.id))
   return [...items, ...fresh.filter((item) => !known.has(item.id))]
@@ -305,26 +305,29 @@ export default function App() {
     })
   }, [])
 
-  const refreshProjectData = useCallback(async (projectId: string, key: string, reportError = true) => {
-    const seq = ++refreshSeq.current
-    try {
-      const bundle = await api.refreshProject(projectId)
-      if (refreshSeq.current !== seq) return null
-      setData((prev) => (prev ? mergeProjectBundle(prev, bundle) : prev))
-      setMore((prev) => {
-        const next = { ...prev }
-        delete next[projectId]
-        return next
-      })
-      lastRefreshKey.current = key
-      return bundle
-    } catch (error) {
-      if (refreshSeq.current !== seq) return null
-      lastRefreshKey.current = ''
-      if (reportError) notify(error instanceof Error ? error.message : '数据刷新失败，请稍后重试', 'danger')
-      return null
-    }
-  }, [notify])
+  const refreshProjectData = useCallback(
+    async (projectId: string, key: string, reportError = true) => {
+      const seq = ++refreshSeq.current
+      try {
+        const bundle = await api.refreshProject(projectId)
+        if (refreshSeq.current !== seq) return null
+        setData((prev) => (prev ? mergeProjectBundle(prev, bundle) : prev))
+        setMore((prev) => {
+          const next = { ...prev }
+          delete next[projectId]
+          return next
+        })
+        lastRefreshKey.current = key
+        return bundle
+      } catch (error) {
+        if (refreshSeq.current !== seq) return null
+        lastRefreshKey.current = ''
+        if (reportError) notify(error instanceof Error ? error.message : '数据刷新失败，请稍后重试', 'danger')
+        return null
+      }
+    },
+    [notify],
+  )
 
   useEffect(() => {
     if (!nav.projectId) return
@@ -373,7 +376,7 @@ export default function App() {
     return data.projects.map((project) => ({
       project,
       pending: data.findings.filter(
-        (item) => item.projectId === project.id && item.isClusterRoot && item.status === 'pending'
+        (item) => item.projectId === project.id && item.isClusterRoot && item.status === 'pending',
       ).length,
       openDefects: data.defects.filter((item) => item.projectId === project.id && item.status !== 'closed').length,
       lastRun: data.runs.find((item) => item.projectId === project.id),
@@ -388,7 +391,7 @@ export default function App() {
       writeStoredProject(projectId)
       setNav((prev) => ({ ...prev, ...projectNavPatch(data, projectId) }))
     },
-    [data]
+    [data],
   )
 
   const handleChangePassword = useCallback(async (currentPassword: string, newPassword: string) => {
@@ -407,14 +410,15 @@ export default function App() {
       const created = await api.createProject(input)
       const fresh = await api.bootstrap()
       const nextNav = { ...INITIAL_NAV, ...projectNavPatch(fresh, created.id) }
-      lastRefreshKey.current = nextNav.projectId === fresh.projects[0]?.id ? `${nextNav.projectId}:${nextNav.module}` : ''
+      lastRefreshKey.current =
+        nextNav.projectId === fresh.projects[0]?.id ? `${nextNav.projectId}:${nextNav.module}` : ''
       writeStoredProject(created.id)
       setData(fresh)
       setNav(nextNav)
       setCreateOpen(false)
       notify(`已创建项目 ${created.name}`, 'success')
     },
-    [notify]
+    [notify],
   )
 
   const handleAssetRefresh = useCallback(
@@ -424,7 +428,7 @@ export default function App() {
       if (!bundle || !patch) return
       setNav((prev) => ({ ...prev, ...projectNavPatch({ projects: [], ...bundle }, bundle.project.id), ...patch }))
     },
-    [nav.module, nav.projectId, refreshProjectData]
+    [nav.module, nav.projectId, refreshProjectData],
   )
 
   const handleUpdateProject = useCallback(
@@ -433,7 +437,7 @@ export default function App() {
       const bundle = await refreshProjectData(projectId, `${projectId}:${nav.module}`, false)
       notify(bundle ? '项目资料已更新' : '资料已保存，但页面数据刷新失败，请稍后重试', bundle ? 'success' : 'danger')
     },
-    [nav.module, notify, refreshProjectData]
+    [nav.module, notify, refreshProjectData],
   )
 
   const handleDeleteProject = useCallback(
@@ -441,14 +445,15 @@ export default function App() {
       await api.deleteProject(projectId)
       const fresh = await api.bootstrap()
       const nextNav = defaultNav(fresh, '', readStoredModule())
-      lastRefreshKey.current = nextNav.projectId === fresh.projects[0]?.id ? `${nextNav.projectId}:${nextNav.module}` : ''
+      lastRefreshKey.current =
+        nextNav.projectId === fresh.projects[0]?.id ? `${nextNav.projectId}:${nextNav.module}` : ''
       writeStoredProject(nextNav.projectId)
       setData(fresh)
       setNav(nextNav)
       setSettingsOpen(false)
       notify('项目已删除', 'info')
     },
-    [notify]
+    [notify],
   )
 
   const handleJudge = useCallback(
@@ -474,7 +479,7 @@ export default function App() {
       }
       return result
     },
-    [nav.projectId, notify]
+    [nav.projectId, notify],
   )
 
   const loadMore = useCallback(
@@ -484,7 +489,7 @@ export default function App() {
       const loadingKey = `${projectId}:${kind}`
       if (moreLoading[loadingKey]) return
       const loaded = data[kind].filter(
-        (item) => item.projectId === projectId && (kind !== 'findings' || (item as Finding).isClusterRoot)
+        (item) => item.projectId === projectId && (kind !== 'findings' || (item as Finding).isClusterRoot),
       ).length
       const page = Math.floor(loaded / PAGE_SIZE[kind]) + 1
       setMoreLoading((prev) => ({ ...prev, [loadingKey]: true }))
@@ -522,13 +527,13 @@ export default function App() {
         })
       }
     },
-    [data, moreLoading, nav.projectId, notify]
+    [data, moreLoading, nav.projectId, notify],
   )
 
   const hasMore = (kind: ListKind) => {
     const loaded =
       data?.[kind].filter(
-        (item) => item.projectId === nav.projectId && (kind !== 'findings' || (item as Finding).isClusterRoot)
+        (item) => item.projectId === nav.projectId && (kind !== 'findings' || (item as Finding).isClusterRoot),
       ).length ?? 0
     return more[nav.projectId]?.[kind] ?? loaded >= PAGE_SIZE[kind]
   }
@@ -545,14 +550,14 @@ export default function App() {
                 ...prev,
                 defects: prev.defects.map((item) => (item.id === updated.id ? updated : item)),
               }
-            : prev
+            : prev,
         )
         notify('缺陷状态已更新', 'success')
       } catch (error) {
         notify(error instanceof Error ? error.message : '缺陷状态更新失败', 'danger')
       }
     },
-    [nav.projectId, notify]
+    [nav.projectId, notify],
   )
 
   if (authChecking) {
@@ -678,7 +683,9 @@ export default function App() {
               title={navCollapsed ? '设置' : undefined}
               onClick={() => openSettings(settingsOpen ? settingsSection : activeProject ? 'basic' : 'prompts')}
             >
-              <span className="nav-icon"><Icon name="gear" size={16} /></span>
+              <span className="nav-icon">
+                <Icon name="gear" size={16} />
+              </span>
               {!navCollapsed && <span className="nav-text">设置</span>}
             </button>
           </nav>
