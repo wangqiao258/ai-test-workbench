@@ -1,12 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import type {
-  AppData,
-  Navigate,
-  NavState,
-  RunStatus,
-  TestCase,
-  ToastTone,
-} from '../types'
+import type { AppData, Navigate, NavState, RunStatus, TestCase, ToastTone } from '../types'
 import { api } from '../services/api'
 import { ConfirmDialog, LoadMore } from './ui'
 import { SpecEditorDialog } from './SpecEditorDialog'
@@ -45,10 +38,7 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
 
   const project = data.projects.find((item) => item.id === nav.projectId)
   const canEdit = project?.role === 'admin' || project?.role === 'tester'
-  const allOperations = useMemo(
-    () => data.openapi.flatMap((item) => item.operations),
-    [data.openapi],
-  )
+  const allOperations = useMemo(() => data.openapi.flatMap((item) => item.operations), [data.openapi])
   const frameworkOptions = useMemo(
     () => Object.entries(FRAMEWORK_LABELS).map(([value, label]) => ({ value, label })),
     [],
@@ -70,7 +60,8 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
   useEffect(() => {
     let alive = true
     setLoading(true)
-    api.fetchCasesPage(nav.projectId, { ...filterQuery, page: 1 })
+    api
+      .fetchCasesPage(nav.projectId, { ...filterQuery, page: 1 })
       .then((result) => {
         if (!alive) return
         setCases(result.items)
@@ -78,16 +69,35 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
         setPage(1)
       })
       .catch(() => {
-        if (alive) { setCases([]); setTotal(0); onToast('用例加载失败，请稍后重试', 'danger') }
+        if (alive) {
+          setCases([])
+          setTotal(0)
+          onToast('用例加载失败，请稍后重试', 'danger')
+        }
       })
-      .finally(() => { if (alive) setLoading(false) })
-    return () => { alive = false }
-  }, [nav.projectId, query, statusFilter, requirementFilter, operationFilter, frameworkFilter, includeArchived, reload, onToast])
+      .finally(() => {
+        if (alive) setLoading(false)
+      })
+    return () => {
+      alive = false
+    }
+  }, [
+    nav.projectId,
+    query,
+    statusFilter,
+    requirementFilter,
+    operationFilter,
+    frameworkFilter,
+    includeArchived,
+    reload,
+    onToast,
+  ])
 
   const loadMore = () => {
     if (loading || cases.length >= total) return
     setLoading(true)
-    api.fetchCasesPage(nav.projectId, { ...filterQuery, page: page + 1 })
+    api
+      .fetchCasesPage(nav.projectId, { ...filterQuery, page: page + 1 })
       .then((result) => {
         setCases((prev) => [...prev, ...result.items])
         setPage(page + 1)
@@ -98,10 +108,17 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
   }
 
   useEffect(() => {
-    if (!nav.caseNodeid) { setSelectedCase(undefined); return }
+    if (!nav.caseNodeid) {
+      setSelectedCase(undefined)
+      return
+    }
     const local = cases.find((item) => item.nodeid === nav.caseNodeid)
-    if (local) { setSelectedCase(local); return }
-    api.fetchCasesPage(nav.projectId, { nodeid: nav.caseNodeid, includeArchived: true, page: 1 })
+    if (local) {
+      setSelectedCase(local)
+      return
+    }
+    api
+      .fetchCasesPage(nav.projectId, { nodeid: nav.caseNodeid, includeArchived: true, page: 1 })
       .then((result) => setSelectedCase(result.items[0]))
       .catch(() => setSelectedCase(undefined))
   }, [cases, nav.caseNodeid, nav.projectId])
@@ -142,9 +159,7 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
       <header className="view-head">
         <div>
           <h1 className="view-title">用例覆盖</h1>
-          <p className="view-desc">
-            Git 与规格文件中的用例，自动关联需求、接口与运行。
-          </p>
+          <p className="view-desc">Git 与规格文件中的用例，自动关联需求、接口与运行。</p>
         </div>
       </header>
 

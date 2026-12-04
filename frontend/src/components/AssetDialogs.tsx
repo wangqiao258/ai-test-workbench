@@ -104,11 +104,23 @@ export function RequirementDialog({ open, initial, onCancel, onSubmit }: Require
         </label>
         <label className="form-field form-field-wide">
           <span>标签</span>
-          <input value={tags} placeholder="doc:DOC-ORDER, order:3.1" onChange={(event) => setTags(event.target.value)} />
+          <input
+            value={tags}
+            placeholder="doc:DOC-ORDER, order:3.1"
+            onChange={(event) => setTags(event.target.value)}
+          />
         </label>
         <label className="btn btn-ghost btn-xs" style={{ justifySelf: 'start' }}>
           导入 .md 文件
-          <input type="file" accept=".md,.markdown,text/markdown" hidden onChange={(event) => { const file = event.target.files?.[0]; if (file) void file.text().then(setContentMd) }} />
+          <input
+            type="file"
+            accept=".md,.markdown,text/markdown"
+            hidden
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              if (file) void file.text().then(setContentMd)
+            }}
+          />
         </label>
         <label className="form-field form-field-wide">
           <span>需求正文（Markdown）</span>

@@ -1,8 +1,41 @@
+import { execFileSync } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-/** 版本号由部署环境通过 APP_VERSION 注入，本地未注入时显示 dev。 */
-const APP_VERSION = (process.env.APP_VERSION?.trim() || 'dev').replace(/^v/, '')
+const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const normalizeVersion = (value?: string) => value?.trim().replace(/^v/, '') || ''
+
+/** 优先使用部署注入，其次读取 version.env，最后回退到 Git tag，避免本地构建显示 vdev。 */
+function resolveAppVersion() {
+  const injected = normalizeVersion(process.env.APP_VERSION)
+  if (injected) return injected
+
+  const versionFile = resolve(rootDir, 'version.env')
+  if (existsSync(versionFile)) {
+    const match = readFileSync(versionFile, 'utf8').match(/^\s*(?:export\s+)?APP_VERSION\s*=\s*(.*?)\s*$/m)
+    const fromFile = normalizeVersion(match?.[1].replace(/^(['"])(.*)\1$/, '$2'))
+    if (fromFile) return fromFile
+  }
+
+  try {
+    const fromGit = execFileSync('git', ['describe', '--tags', '--abbrev=0'], {
+      cwd: rootDir,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+    const version = normalizeVersion(fromGit)
+    if (version) return version
+  } catch {
+    // 源码包可能不包含 .git，此时保留 dev 作为最后回退。
+  }
+
+  return 'dev'
+}
+
+const APP_VERSION = resolveAppVersion()
 
 export default defineConfig({
   plugins: [react()],

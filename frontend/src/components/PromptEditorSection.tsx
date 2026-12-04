@@ -10,8 +10,14 @@ export function PromptEditorSection() {
   const [isError, setIsError] = useState(false)
   const [busy, setBusy] = useState(false)
 
-  const show = (value: string, error = false) => { setMessage(value); setIsError(error) }
-  const apply = (data: PromptState) => { setState(data); setText(JSON.stringify(data.content, null, 2)) }
+  const show = (value: string, error = false) => {
+    setMessage(value)
+    setIsError(error)
+  }
+  const apply = (data: PromptState) => {
+    setState(data)
+    setText(JSON.stringify(data.content, null, 2))
+  }
 
   const load = useCallback(async () => {
     setBusy(true)
@@ -25,7 +31,9 @@ export function PromptEditorSection() {
     }
   }, [])
 
-  useEffect(() => { void load() }, [load])
+  useEffect(() => {
+    void load()
+  }, [load])
 
   const run = async (body: Parameters<typeof api.savePrompts>[0], done: string) => {
     setBusy(true)
@@ -40,12 +48,22 @@ export function PromptEditorSection() {
   }
 
   const format = () => {
-    try { setText(JSON.stringify(JSON.parse(text), null, 2)); show('已格式化') } catch { show('JSON 解析失败，请检查格式', true) }
+    try {
+      setText(JSON.stringify(JSON.parse(text), null, 2))
+      show('已格式化')
+    } catch {
+      show('JSON 解析失败，请检查格式', true)
+    }
   }
 
   const publish = () => {
     let content: Record<string, unknown>
-    try { content = JSON.parse(text) } catch { show('JSON 解析失败，请检查格式', true); return }
+    try {
+      content = JSON.parse(text)
+    } catch {
+      show('JSON 解析失败，请检查格式', true)
+      return
+    }
     if (!confirm('发布后所有项目都会使用新提示词，确认发布？')) return
     void run({ action: 'publish', content, note: note.trim() }, '已发布新版本，服务重载后生效')
   }
@@ -100,7 +118,13 @@ export function PromptEditorSection() {
                 {item.note ? ` · ${item.note}` : ''}
                 {item.savedAt ? ` · ${new Date(item.savedAt).toLocaleString('zh-CN', { hour12: false })}` : ''}
               </span>
-              <button type="button" className="btn btn-ghost btn-xs" style={{ marginLeft: 'auto' }} disabled={busy} onClick={() => activate(item.id)}>
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs"
+                style={{ marginLeft: 'auto' }}
+                disabled={busy}
+                onClick={() => activate(item.id)}
+              >
                 回滚
               </button>
             </div>
