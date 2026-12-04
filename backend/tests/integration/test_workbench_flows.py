@@ -1026,21 +1026,27 @@ def test_action_detail_compact_view(client: TestClient, seed) -> None:
 
 
 def test_requirement_queue_returns_whole_documents(client: TestClient, seed) -> None:
-    """需求以整篇文档入库，队列不再按 doc/order 标签过滤。"""
-    for external_id, title in (("登录文档", "登录"), ("下单文档", "下单")):
+    """需求以整篇文档入库，队列不再按 doc/order 标签过滤，并暴露规模字段。"""
+    for external_id, title, content in (
+        ("登录文档", "登录", "# 登录\n正文"),
+        ("下单文档", "下单", ""),
+    ):
         created = client.post(
             f"/api/v1/projects/{seed.project_id}/requirements",
             headers=jwt_header(seed, "admin"),
-            json={"external_id": external_id, "title": title},
+            json={"external_id": external_id, "title": title, "content_md": content},
         )
         assert created.status_code == 200, created.text
     queue = client.get("/ingest/v1/requirements/next", headers=token_header(seed)).json()
     assert {item["id"] for item in queue["items"]} == {"登录文档", "下单文档"}
     assert queue["total"] == 2
+    login = next(item for item in queue["items"] if item["id"] == "登录文档")
+    assert (login["chars"], login["lines"], login["headings"]) == (len("# 登录\n正文"), 2, 1)
 
 
-def test_requirement_outline_chunk_and_search(client: TestClient, seed) -> None:
-    content = "# 登录\n第一段说明\n\n## 验收标准\n第二段说明"
+def test_requirement_outline_section_and_cursor(client: TestClient, seed) -> None:
+    """大纲树 + 节点读取 + 续读游标 + 大文档 full 降级。"""
+    content = "# 登录\n第一段说明\n\n## 验收标准\n" + "第二段说明\n" * 1500
     response = client.post(
         f"/api/v1/projects/{seed.project_id}/requirements",
         headers=jwt_header(seed, "admin"),
@@ -1048,15 +1054,27 @@ def test_requirement_outline_chunk_and_search(client: TestClient, seed) -> None:
     )
     assert response.status_code == 200, response.text
     url = "/ingest/v1/requirements/REQ-MD"
-    outline = client.get(f"{url}?mode=outline", headers=token_header(seed)).json()["contentMd"]
-    assert "# 登录" in outline and "## 验收标准" in outline
-    chunk = client.get(f"{url}?mode=chunk&chunk=1&before=0&after=0", headers=token_header(seed)).json()
+    outline = client.get(f"{url}?mode=outline", headers=token_header(seed)).json()
+    assert outline["contentMd"].splitlines()[0].startswith("0-1504 [h1] 登录")
+    assert "[h2] 验收标准" in outline["contentMd"]
+    assert outline["headings"] == 2 and outline["totalChars"] == len(content)
+
+    section = client.get(f"{url}?mode=section&line=3&limit=200", headers=token_header(seed)).json()
+    assert section["path"] == ["登录", "验收标准"]
+    assert section["nodeLines"] == [3, 1504]
+    assert section["truncated"] is True and section["nextLine"] == 4
+
+    rest = client.get(
+        f"{url}?mode=section&line=3&from_line={section['nextLine']}&limit=20000",
+        headers=token_header(seed),
+    ).json()
+    assert rest["truncated"] is False and "第二段说明" in rest["contentMd"]
+
+    chunk = client.get(f"{url}?mode=chunk&line=1&limit=200", headers=token_header(seed)).json()
     assert "第一段说明" in chunk["contentMd"] and "验收标准" not in chunk["contentMd"]
-    search = client.get(f"{url}?mode=search&q=第二段", headers=token_header(seed)).json()
-    assert "第二段说明" in search["contentMd"]
-    section = client.get(f"{url}?mode=section&q=第二段", headers=token_header(seed)).json()
-    assert section["contentMd"].startswith("## 验收标准")
-    assert "第二段说明" in section["contentMd"]
+
+    degraded = client.get(url, headers=token_header(seed)).json()
+    assert degraded["degraded"] is True and "验收标准" in degraded["contentMd"]
 
 
 def test_stale_job_is_failed_on_poll(client: TestClient, seed) -> None:

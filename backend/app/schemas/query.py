@@ -135,6 +135,13 @@ class RequirementOut(ApiModel):
     operation_count: int = 0
     last_status: str | None = None
     last_run_at: datetime | None = None
+    total_chars: int = 0
+    headings: int = 0
+    degraded: bool = False
+    truncated: bool = False
+    next_line: int | None = None
+    node_lines: list[int] | None = None
+    path: list[str] = []
 
 
 class RequirementQueueItem(ApiModel):
@@ -150,6 +157,9 @@ class RequirementQueueItem(ApiModel):
     last_run_at: datetime | None = None
     operation_count: int = 0
     preview: str = ""
+    chars: int = 0
+    lines: int = 0
+    headings: int = 0
 
 
 class RequirementQueueOut(ApiModel):

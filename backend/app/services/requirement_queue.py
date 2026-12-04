@@ -180,6 +180,9 @@ def build_requirement_queue(
                 last_run_at=item.last_run_at,
                 operation_count=item.operation_count,
                 preview=_preview(item.requirement.content_md),
+                chars=len(md := (item.requirement.content_md or "")),
+                lines=len(md.splitlines()),
+                headings=sum(1 for line in md.splitlines() if line.lstrip().startswith("#")),
             )
             for item in page
         ],
