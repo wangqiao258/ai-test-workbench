@@ -10,7 +10,9 @@ export interface RequirementDraft {
 }
 
 const stripMarkdownExt = (name: string) => name.replace(/\.(md|markdown)$/i, '').trim()
-const firstHeading = (markdown: string) => markdown.match(/^\s*#\s+(.+)$/m)?.[1].trim() ?? ''
+/** 标题取首个一级标题，并去掉 Markdown 转义（如 \_ \&），避免列表里出现反斜杠。 */
+const firstHeading = (markdown: string) =>
+  (markdown.match(/^\s*#\s+(.+)$/m)?.[1] ?? '').replace(/\\([!-/:-@[-`{-~])/g, '$1').trim()
 
 interface RequirementImportDialogProps {
   open: boolean
