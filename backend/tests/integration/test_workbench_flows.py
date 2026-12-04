@@ -1320,3 +1320,33 @@ def test_operation_detail_accepts_ids_with_slashes(client, seed) -> None:
     body = response.json()
     assert body["method"] == "DELETE"
     assert body["path"] == "/admin-api/ai/api-key/delete"
+
+
+def test_first_project_can_be_created_without_membership(client: TestClient, seed) -> None:
+    """新部署没有任何项目成员身份时，仍可在界面创建首个项目。"""
+    from app.core.security import create_access_token, hash_password
+    from app.db.models.identity import AppUser
+
+    with SessionLocal() as db:
+        newcomer = AppUser(
+            username="newcomer",
+            display_name="Newcomer",
+            password_hash=hash_password("NewcomerPass123"),
+        )
+        db.add(newcomer)
+        db.commit()
+        jwt = create_access_token(newcomer.id)
+
+    created = client.post(
+        "/api/v1/projects",
+        headers={"Authorization": f"Bearer {jwt}"},
+        json={"name": "首个项目", "entries": []},
+    )
+    assert created.status_code == 201, created.text
+
+    denied = client.post(
+        "/api/v1/projects",
+        headers=jwt_header(seed, "viewer"),
+        json={"name": "无权限项目", "entries": []},
+    )
+    assert denied.status_code == 403, denied.text

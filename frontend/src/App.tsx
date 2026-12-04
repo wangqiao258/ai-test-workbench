@@ -383,7 +383,10 @@ export default function App() {
     }))
   }, [data])
 
-  const canCreateProject = Boolean(session) && (projectData?.projects.some((item) => item.role === 'admin') ?? false)
+  const canCreateProject =
+    Boolean(session) &&
+    ((projectData?.projects.length ?? 0) === 0 ||
+      (projectData?.projects.some((item) => item.role === 'admin') ?? false))
 
   const switchProject = useCallback(
     (projectId: string) => {
@@ -416,7 +419,9 @@ export default function App() {
       setData(fresh)
       setNav(nextNav)
       setCreateOpen(false)
-      notify(`已创建项目 ${created.name}`, 'success')
+      setSettingsSection('basic')
+      setSettingsOpen(true)
+      notify(`已创建项目 ${created.name}，请补全测试入口与测试仓库`, 'success')
     },
     [notify],
   )
@@ -595,7 +600,7 @@ export default function App() {
           </div>
         </div>
 
-        {projectSummaries.length > 0 && (
+        {projectSummaries.length > 0 ? (
           <ProjectSwitcher
             items={projectSummaries}
             activeId={nav.projectId}
@@ -605,6 +610,13 @@ export default function App() {
             canManage={canManageProject}
             onManage={() => openSettings('basic')}
           />
+        ) : (
+          canCreateProject && (
+            <button type="button" className="btn btn-ghost btn-xs" onClick={() => setCreateOpen(true)}>
+              <Icon name="plus" size={13} />
+              新建项目
+            </button>
+          )
         )}
 
         <div className="topbar-route">

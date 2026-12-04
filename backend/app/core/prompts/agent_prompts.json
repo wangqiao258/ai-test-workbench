@@ -1,7 +1,7 @@
 {
-  "version": "2026-12-03.1",
+  "version": "2026-12-04.1",
   "rules": [
-    {"key": "entry.truth", "layer": "core", "text": "测试入口见 project.entries（名称、地址、备注，可能是页面或接口）；接口地址以 OpenAPI 文档 server、实际请求或有效 HAR 为准，不要用入口地址直接拼接 operation.path"},
+    {"key": "entry.truth", "layer": "core", "text": "测试入口见 project.entries（名称、地址、备注；可能是页面、接口，也可能是 SSH/FTP/数据库等任意连接信息，仅供 AI 参考）；接口地址以 OpenAPI 文档 server、实际请求或有效 HAR 为准，不要用入口地址直接拼接 operation.path"},
     {"key": "action.detail_first", "layer": "core", "text": "动作需要参数或请求体先读 action.detail?view=compact 取字段清单，不足再读 full，不要猜；requirements/next 默认处理返回条目，勿问总数或全量读取"},
     {"key": "action.order", "layer": "core", "text": "按 actions 顺序执行；需求与接口关联由测试请求自动建立"},
     {"key": "operation.reuse_first", "layer": "core", "text": "已测接口优先复用，未覆盖的再按 tag / q 检索；禁止猜端点，路径以 actions 为准；whoami readiness.operations=0 时先用 write_openapi 导入 SUT 契约，不要每次会话读 SUT 文档"},
