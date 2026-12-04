@@ -97,6 +97,19 @@ def catalog_case(
     }
 
 
+def configure_test_repo(client: TestClient, seed, url: str = "git@example.test:qa/order.git") -> None:
+    response = client.patch(
+        f"/api/v1/projects/{seed.project_id}",
+        headers=jwt_header(seed, "admin"),
+        json={"testRepoUrl": url, "testRepoRef": "main"},
+    )
+    assert response.status_code == 200, response.text
+
+
+def catalog_source(repo: str = "git@example.test:qa/order.git") -> dict:
+    return {"repo": repo, "ref": "main", "commit": "abc1234"}
+
+
 def run_body(
     run_id: str,
     cases: list[dict],
@@ -728,11 +741,12 @@ def test_finding_cluster_regression_and_reopen(client: TestClient, seed) -> None
 
 
 def test_case_fingerprint_dedupes_catalog_and_run(client: TestClient, seed) -> None:
+    configure_test_repo(client, seed)
     response = client.post(
         "/ingest/v1/catalog",
         headers={**token_header(seed), "Idempotency-Key": "catalog-dedupe"},
         json={
-            "source": None,
+            "source": catalog_source(),
             "cases": [
                 catalog_case("tests/test_dedupe_a.py::test_login", "登录成功"),
                 catalog_case("tests/test_dedupe_b.py::test_login_copy", "登录成功"),
@@ -890,10 +904,14 @@ def test_strict_case_policy_and_claim(client: TestClient, seed) -> None:
     ).json()
     assert cases["total"] == 0
 
+    configure_test_repo(client, seed)
     register = client.post(
         "/ingest/v1/catalog",
         headers={**token_header(seed), "Idempotency-Key": "register-strict"},
-        json={"cases": [catalog_case("tests/test_strict.py::test_login", "登录成功")]},
+        json={
+            "source": catalog_source(),
+            "cases": [catalog_case("tests/test_strict.py::test_login", "登录成功")],
+        },
     )
     assert register.status_code == 200, register.text
 
@@ -1392,3 +1410,62 @@ def test_last_project_can_be_deleted_then_recreated(
         assert recreated.status_code == 201, recreated.text
     finally:
         get_storage.cache_clear()
+
+
+def test_requirement_read_marks_are_recorded_and_reset(client: TestClient, seed) -> None:
+    """读过节点会被标记，unread/level 可过滤；重新导入会清空标记。"""
+    payload = {
+        "external_id": "REQ-MARKS",
+        "title": "登录",
+        "content_md": "# 登录\n第一段\n\n## 验收标准\n第二段\n",
+    }
+    created = client.post(
+        f"/api/v1/projects/{seed.project_id}/requirements",
+        headers=jwt_header(seed, "admin"),
+        json=payload,
+    )
+    assert created.status_code == 200, created.text
+    url = "/ingest/v1/requirements/REQ-MARKS"
+    assert "已读" not in client.get(f"{url}?mode=outline", headers=token_header(seed)).json()["contentMd"]
+
+    client.get(f"{url}?mode=section&line=3", headers=token_header(seed))
+    marked = client.get(f"{url}?mode=outline", headers=token_header(seed)).json()["contentMd"]
+    assert marked.splitlines()[1].startswith("已读 3-")
+
+    unread = client.get(f"{url}?mode=outline&unread=true", headers=token_header(seed)).json()
+    assert unread["contentMd"].splitlines()[0].startswith("0-")
+    coarse = client.get(f"{url}?mode=outline&level=1", headers=token_header(seed)).json()
+    assert len(coarse["contentMd"].splitlines()) == 1
+
+    client.post(
+        f"/api/v1/projects/{seed.project_id}/requirements",
+        headers=jwt_header(seed, "admin"),
+        json=payload,
+    )
+    assert "已读" not in client.get(f"{url}?mode=outline", headers=token_header(seed)).json()["contentMd"]
+
+
+def test_catalog_rejects_missing_or_mismatched_source(client: TestClient, seed) -> None:
+    """catalog 登记必须带 source，且 repo 要与项目测试仓库一致。"""
+    case = catalog_case("tests/test_source.py::test_login", "登录成功")
+    missing = client.post(
+        "/ingest/v1/catalog",
+        headers={**token_header(seed), "Idempotency-Key": "source-missing"},
+        json={"cases": [case]},
+    )
+    assert missing.status_code == 422, missing.text
+
+    configure_test_repo(client, seed)
+    mismatch = client.post(
+        "/ingest/v1/catalog",
+        headers={**token_header(seed), "Idempotency-Key": "source-mismatch"},
+        json={"source": catalog_source("git@example.test:other/repo.git"), "cases": [case]},
+    )
+    assert mismatch.status_code == 422, mismatch.text
+
+    accepted = client.post(
+        "/ingest/v1/catalog",
+        headers={**token_header(seed), "Idempotency-Key": "source-ok"},
+        json={"source": catalog_source("https://example.test/qa/order.git"), "cases": [case]},
+    )
+    assert accepted.status_code == 200, accepted.text

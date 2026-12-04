@@ -38,6 +38,12 @@ from app.services.storage import LocalStorage
 
 BODY_INLINE_LIMIT = 64 * 1024
 _EVIDENCE_REQUIRED_TYPES = frozenset({"contract", "regression", "spec-mismatch"})
+
+
+def _normalize_repo(value: str) -> str:
+    """去掉协议、账号与 .git 后缀，并把 scp 写法的 host:path 归一为 host/path。"""
+    text = re.sub(r"^[a-z0-9+.-]+://", "", (value or "").strip().lower()).split("@")[-1]
+    return re.sub(r":(?!\d)", "/", text, count=1).removesuffix(".git").rstrip("/")
 _REGRESSION_TYPES = frozenset({"regression", "duplicate"})
 _NORMALIZE_RE = re.compile(r"[\W_]+", re.UNICODE)
 
@@ -248,6 +254,14 @@ def upsert_catalog(db: Session, project_id: uuid.UUID, payload: CatalogIn) -> Ca
     affected_case_ids: list[uuid.UUID] = []
     duplicates: list[DuplicateCaseOut] = []
     source = payload.source
+    if source is None or not (source.repo and source.ref and source.commit):
+        raise ApiError(422, "catalog_source_required", "catalog 登记必须提供 source(repo/ref/commit)")
+    project = db.get(Project, project_id)
+    expected = _normalize_repo(project.test_repo_url if project else "")
+    if not expected:
+        raise ApiError(422, "test_repo_not_configured", "项目未配置测试仓库，请先在项目设置填写")
+    if _normalize_repo(source.repo) != expected:
+        raise ApiError(422, "catalog_source_mismatch", "source.repo 与项目设置的测试仓库不一致")
     for case in payload.cases:
         test_case = _upsert_case(db, project_id, case, now)
         if test_case.nodeid != case.nodeid:

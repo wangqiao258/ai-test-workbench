@@ -58,10 +58,8 @@ def upsert_requirements(
             requirement = Requirement(project_id=project_id, external_id=item.external_id)
             db.add(requirement)
         requirement.title = item.title
-        requirement.version = item.version
-        requirement.tags = item.tags
-        requirement.owner = item.owner
         requirement.content_md = item.content_md
+        requirement.read_marks = []
         requirement.updated_at = item.updated_at or now
     db.flush()
     return len(payload.requirements)

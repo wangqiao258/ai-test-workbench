@@ -151,7 +151,7 @@ def _case_context(
     )
     if run_case is None:
         return None, None, [], None
-    limit = 300 if brief else body_limit
+    limit = 200 if brief else body_limit
     case_detail = run_case_detail(db, run_case, limit)
     picked = pick_exchange(db, run_case, exchange_index)
     exchange = exchange_detail(db, picked, limit) if picked is not None else None

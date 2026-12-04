@@ -125,9 +125,6 @@ class CaseArchiveOut(ApiModel):
 class RequirementOut(ApiModel):
     id: str
     title: str
-    version: str
-    tags: list[str]
-    owner: str
     updated_at: datetime
     content_md: str
     operation_ids: list[str]
@@ -147,8 +144,6 @@ class RequirementOut(ApiModel):
 class RequirementQueueItem(ApiModel):
     id: str
     title: str
-    category: str
-    tags: list[str]
     priority: str
     reason: str
     updated_at: datetime
