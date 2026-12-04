@@ -678,7 +678,7 @@ export default function App() {
               title={navCollapsed ? '设置' : undefined}
               onClick={() => openSettings(settingsOpen ? settingsSection : activeProject ? 'basic' : 'prompts')}
             >
-              <span className="nav-icon"><Icon name="server" size={16} /></span>
+              <span className="nav-icon"><Icon name="gear" size={16} /></span>
               {!navCollapsed && <span className="nav-text">设置</span>}
             </button>
           </nav>
