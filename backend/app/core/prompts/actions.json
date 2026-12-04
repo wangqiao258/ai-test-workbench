@@ -1,13 +1,12 @@
 {
   "workflow": [
-    "next_requirements", "requirement_detail", "requirement_associations",
+    "next_requirements", "requirement_detail",
     "find_operations", "operation_detail", "upload_specs", "upload_run",
     "read_run_stats", "write_analysis"
   ],
   "actions": [
     {"step": "next_requirements", "method": "GET", "path": "/ingest/v1/requirements/next", "query": {"limit": 3}, "scope": "assets:read"},
     {"step": "requirement_detail", "method": "GET", "path": "/ingest/v1/requirements/{requirement_id}", "scope": "assets:read"},
-    {"step": "requirement_associations", "method": "GET", "path": "/ingest/v1/requirements/{requirement_id}/associations", "query": {"limit": 5}, "scope": "assets:read"},
     {"step": "find_operations", "method": "GET", "path": "/ingest/v1/operations", "query": {"limit": 10}, "scope": "assets:read"},
     {"step": "operation_detail", "method": "GET", "path": "/ingest/v1/operations/{operation_id}", "scope": "assets:read"},
     {"step": "upload_specs", "method": "POST", "path": "/ingest/v1/specs", "scope": "specs:write"},
