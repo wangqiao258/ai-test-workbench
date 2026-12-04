@@ -11,32 +11,22 @@ export function emptyEntry(): ProjectEntry {
   return { name: '', url: '', note: '' }
 }
 
-export function validateEntries(
-  entries: ProjectEntry[],
-): { entries: ProjectEntry[]; error: string } {
+export function validateEntries(entries: ProjectEntry[]): { entries: ProjectEntry[]; error: string } {
   const cleaned = entries
     .map((entry) => ({
       name: entry.name.trim(),
-      url: entry.url.trim().replace(/\/+$/, ''),
+      url: entry.url.trim(),
       note: entry.note.trim(),
     }))
     .filter((entry) => entry.name || entry.url || entry.note)
 
-  const seen = new Set<string>()
   for (const entry of cleaned) {
     if (!entry.name || !entry.url) {
       return { entries: [], error: '入口名称和地址需要同时填写' }
     }
-    if (!/^https?:\/\//i.test(entry.url)) {
-      return {
-        entries: [],
-        error: `入口地址需以 http:// 或 https:// 开头：${entry.url}`,
-      }
+    if (entry.name.length > 120 || entry.url.length > 512 || entry.note.length > 255) {
+      return { entries: [], error: '入口名称不超过 120 字、地址不超过 512 字、备注不超过 255 字' }
     }
-    if (seen.has(entry.url)) {
-      return { entries: [], error: `入口地址重复：${entry.url}` }
-    }
-    seen.add(entry.url)
   }
   return { entries: cleaned, error: '' }
 }
@@ -69,7 +59,7 @@ export function ProjectEntriesEditor({ entries, onChange }: Props) {
             />
             <input
               aria-label="入口地址"
-              placeholder="https://..."
+              placeholder="如 https://… 或 ssh://host:22"
               value={entry.url}
               spellCheck={false}
               onChange={(event) => update(index, { url: event.target.value })}
@@ -80,26 +70,17 @@ export function ProjectEntriesEditor({ entries, onChange }: Props) {
               value={entry.note}
               onChange={(event) => update(index, { note: event.target.value })}
             />
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() => remove(index)}
-            >
+            <button type="button" className="btn btn-ghost" onClick={() => remove(index)}>
               删除
             </button>
           </div>
         ))}
       </div>
       <div className="entry-actions">
-        <button
-          type="button"
-          className="btn"
-          onClick={add}
-          disabled={entries.length >= MAX_ENTRIES}
-        >
+        <button type="button" className="btn" onClick={add} disabled={entries.length >= MAX_ENTRIES}>
           添加入口
         </button>
-        <em>名称和地址必填；页面或接口地址均可，由 AI 探测</em>
+        <em>名称和地址必填；页面、接口、SSH、FTP、数据库等连接信息均可，供 AI 参考</em>
       </div>
     </div>
   )
