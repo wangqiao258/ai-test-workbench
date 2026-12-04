@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import type { Navigate, Operation, Requirement, TestCase } from '../../types'
 import { formatDateTime } from '../../utils/format'
 import { Icon, LoadMore, MethodTag, RunStatusBadge, Segmented } from '../ui'
@@ -42,13 +42,6 @@ export function RequirementSection({
   onEdit,
   onDelete,
 }: RequirementSectionProps) {
-  const docs = useMemo(
-    () => Array.from(new Set(requirements.flatMap((item) => item.tags.filter((tag) => tag.startsWith('doc:'))))),
-    [requirements],
-  )
-  const [docFilter, setDocFilter] = useState('all')
-  const [docsOnly, setDocsOnly] = useState(false)
-  const isDoc = requirement.tags.includes('type:doc') || requirement.tags.includes('doc')
   const headings = useMemo(() => {
     const out: { level: number; text: string; index: number }[] = []
     const pattern = /^(#{1,6})\s+(.+)$/gm
@@ -57,36 +50,16 @@ export function RequirementSection({
       out.push({ level: match[1].length, text: match[2].trim(), index: out.length })
     return out
   }, [requirement.contentMd])
-  const visible = (
-    docFilter === 'all' ? requirements : requirements.filter((item) => item.tags.includes(docFilter))
-  ).filter((item) => !docsOnly || item.tags.includes('type:doc') || item.tags.includes('doc'))
 
   return (
     <div className="assets-body">
       <div className="asset-list">
         <div className="asset-list-head">
           <span>需求文档</span>
-          <span className="count-pill">{visible.length}</span>
-          <button
-            type="button"
-            className={`btn btn-ghost btn-xs ${docsOnly ? 'is-active' : ''}`}
-            onClick={() => setDocsOnly((value) => !value)}
-          >
-            {docsOnly ? '全部' : '文档'}
-          </button>
+          <span className="count-pill">{requirements.length}</span>
         </div>
-        {docs.length > 1 && (
-          <select className="select select-sm" value={docFilter} onChange={(event) => setDocFilter(event.target.value)}>
-            <option value="all">全部文档</option>
-            {docs.map((doc) => (
-              <option key={doc} value={doc}>
-                {doc.replace('doc:', '')}
-              </option>
-            ))}
-          </select>
-        )}
         <div className="asset-list-scroll">
-          {visible.map((item) => (
+          {requirements.map((item) => (
             <button
               key={item.id}
               type="button"
@@ -95,17 +68,9 @@ export function RequirementSection({
             >
               <div className="asset-item-top">
                 <span className="mono-id">{item.id}</span>
-                <span className="asset-version">{item.version}</span>
-              </div>
-              <div className="asset-item-title">{item.title}</div>
-              <div className="asset-item-meta">
-                {item.tags.slice(0, 2).map((tag) => (
-                  <span className="tag" key={tag}>
-                    {tag}
-                  </span>
-                ))}
                 <span className="asset-time">{formatDateTime(item.updatedAt)}</span>
               </div>
+              <div className="asset-item-title">{item.title}</div>
             </button>
           ))}
         </div>
@@ -115,8 +80,6 @@ export function RequirementSection({
         <div className="doc-toolbar">
           <div className="doc-breadcrumb">
             <span className="mono-id">{requirement.id}</span>
-            <span className="dot-sep" />
-            <span>{requirement.owner}</span>
             <span className="dot-sep" />
             <span>更新于 {formatDateTime(requirement.updatedAt)}</span>
           </div>
@@ -147,13 +110,6 @@ export function RequirementSection({
         <div className="doc-scroll">
           <div className="doc-body">
             <div className="doc-headline">
-              <div className="doc-tags">
-                {requirement.tags.map((tag) => (
-                  <span className="tag tag-strong" key={tag}>
-                    {tag}
-                  </span>
-                ))}
-              </div>
               <span className="source-note">
                 {mode === 'render' ? 'Markdown 渲染视图' : '原始 Markdown · 入库格式'}
               </span>
@@ -170,7 +126,7 @@ export function RequirementSection({
       </div>
 
       <aside className="doc-rail">
-        {isDoc && headings.length > 0 && (
+        {headings.length > 0 && (
           <section className="rail-section">
             <div className="rail-title">
               章节大纲<span className="count-pill">{headings.length}</span>
@@ -239,24 +195,6 @@ export function RequirementSection({
             <p className="rail-empty">{caseLoading ? '正在加载用例…' : '暂无关联用例'}</p>
           )}
           <LoadMore show={caseHasMore} loading={caseLoading} onClick={onLoadMoreCases} />
-        </section>
-
-        <section className="rail-section">
-          <div className="rail-title">归属与版本</div>
-          <dl className="meta-list">
-            <div>
-              <dt>负责人</dt>
-              <dd>{requirement.owner}</dd>
-            </div>
-            <div>
-              <dt>版本</dt>
-              <dd>{requirement.version}</dd>
-            </div>
-            <div>
-              <dt>更新时间</dt>
-              <dd>{formatDateTime(requirement.updatedAt)}</dd>
-            </div>
-          </dl>
         </section>
       </aside>
     </div>

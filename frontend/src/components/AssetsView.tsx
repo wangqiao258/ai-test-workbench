@@ -1,10 +1,17 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { AppData, NavState, Navigate, Requirement, TestCase, ToastTone } from '../types'
 import { api } from '../services/api'
-import type { OpenApiImportInput, OperationInput, RequirementInput } from '../services/api'
+import type { OpenApiImportInput, OperationInput } from '../services/api'
 import { renderMarkdown } from '../utils/markdown'
 import { ConfirmDialog } from './ui'
-import { DocSettingsDialog, OpenApiImportDialog, OperationDialog, RequirementDialog } from './AssetDialogs'
+import {
+  DocSettingsDialog,
+  OpenApiImportDialog,
+  OperationDialog,
+  RequirementEditDialog,
+  RequirementImportDialog,
+  type RequirementDraft,
+} from './AssetDialogs'
 import { AssetsEmptyView, AssetsHeader } from './assets/AssetsShell'
 import { RequirementSection } from './assets/RequirementSection'
 import { OpenApiList } from './assets/OpenApiList'
@@ -109,25 +116,21 @@ export function AssetsView({ data, nav, navigate, canEdit, onRefresh, onToast }:
   const hasRequirements = data.requirements.length > 0
   const hasDocs = data.openapi.length > 0
 
-  const saveRequirement = async (input: RequirementInput) => {
-    if (dialog === 'requirement-edit' && requirement) {
-      await api.updateRequirement(nav.projectId, requirement.id, {
-        title: input.title,
-        version: input.version,
-        owner: input.owner,
-        tags: input.tags,
-        contentMd: input.contentMd,
-      })
-      onToast('需求已更新', 'success')
-    } else {
-      await api.upsertRequirement(nav.projectId, input)
-      onToast('需求已导入', 'success')
+  const importRequirements = async (drafts: RequirementDraft[]) => {
+    for (const draft of drafts) {
+      await api.upsertRequirement(nav.projectId, draft)
     }
     setDialog(null)
-    await onRefresh({
-      assetTab: 'requirements',
-      requirementId: input.externalId,
-    })
+    onToast(`已导入 ${drafts.length} 篇需求文档`, 'success')
+    await onRefresh({ assetTab: 'requirements', requirementId: drafts[0].externalId })
+  }
+
+  const saveRequirement = async (input: { title: string; contentMd: string }) => {
+    if (!requirement) return
+    await api.updateRequirement(nav.projectId, requirement.id, input)
+    setDialog(null)
+    onToast('需求已更新', 'success')
+    await onRefresh({ assetTab: 'requirements', requirementId: requirement.id })
   }
 
   const removeRequirement = async () => {
@@ -183,9 +186,15 @@ export function AssetsView({ data, nav, navigate, canEdit, onRefresh, onToast }:
 
   const renderDialogs = () => (
     <>
-      <RequirementDialog
-        open={dialog === 'requirement-new' || dialog === 'requirement-edit'}
-        initial={dialog === 'requirement-edit' ? requirement : null}
+      <RequirementImportDialog
+        open={dialog === 'requirement-new'}
+        existingIds={data.requirements.map((item) => item.id)}
+        onCancel={() => setDialog(null)}
+        onSubmit={importRequirements}
+      />
+      <RequirementEditDialog
+        open={dialog === 'requirement-edit'}
+        initial={requirement}
         onCancel={() => setDialog(null)}
         onSubmit={saveRequirement}
       />

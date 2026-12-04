@@ -12,18 +12,8 @@ export interface CaseDrawerProps {
   onRestore: (nodeid: string) => void
 }
 
-export function CaseDrawer({
-  testCase,
-  data,
-  navigate,
-  canEdit,
-  onEditSpec,
-  onArchive,
-  onRestore,
-}: CaseDrawerProps) {
-  const requirements = data.requirements.filter((item) =>
-    testCase.requirementIds.includes(item.id),
-  )
+export function CaseDrawer({ testCase, data, navigate, canEdit, onEditSpec, onArchive, onRestore }: CaseDrawerProps) {
+  const requirements = data.requirements.filter((item) => testCase.requirementIds.includes(item.id))
   const operations = data.openapi
     .flatMap((item) => item.operations)
     .filter((item) => testCase.operationIds.includes(item.id))
@@ -32,11 +22,7 @@ export function CaseDrawer({
 
   return (
     <>
-      <div
-        className="drawer-scrim"
-        onClick={() => navigate({ caseNodeid: '' })}
-        aria-hidden="true"
-      />
+      <div className="drawer-scrim" onClick={() => navigate({ caseNodeid: '' })} aria-hidden="true" />
       <aside className="detail-drawer" aria-label="用例详情">
         <div className="drawer-head">
           <div className="drawer-heading">
@@ -110,7 +96,6 @@ export function CaseDrawer({
                 >
                   <span className="mono-id">{item.id}</span>
                   <strong>{item.title}</strong>
-                  <span className="rail-requirement-version">{item.version}</span>
                 </button>
               ))
             ) : (
@@ -178,30 +163,18 @@ export function CaseDrawer({
         <div className="drawer-foot">
           <div className="drawer-actions">
             {canEdit && testCase.specPath && (
-              <button
-                type="button"
-                className="btn"
-                onClick={() => onEditSpec(testCase.specPath!)}
-              >
+              <button type="button" className="btn" onClick={() => onEditSpec(testCase.specPath!)}>
                 <Icon name="file" size={14} />
                 编辑规格
               </button>
             )}
             {canEdit &&
               (testCase.archivedAt ? (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => onRestore(testCase.nodeid)}
-                >
+                <button type="button" className="btn" onClick={() => onRestore(testCase.nodeid)}>
                   恢复用例
                 </button>
               ) : (
-                <button
-                  type="button"
-                  className="btn btn-danger"
-                  onClick={() => onArchive(testCase)}
-                >
+                <button type="button" className="btn btn-danger" onClick={() => onArchive(testCase)}>
                   归档用例
                 </button>
               ))}

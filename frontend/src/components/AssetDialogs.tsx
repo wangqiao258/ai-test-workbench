@@ -1,39 +1,163 @@
 import { useEffect, useState, type ChangeEvent } from 'react'
 import type { HttpMethod, OpenApiDoc, Operation, Requirement } from '../types'
-import type { OpenApiImportInput, OperationInput, RequirementInput } from '../services/api'
+import type { OpenApiImportInput, OperationInput } from '../services/api'
 import { DialogShell } from './ui'
 
-const splitTags = (value: string) =>
-  value
-    .split(/[,，、\s]+/)
-    .map((item) => item.trim())
-    .filter(Boolean)
+export interface RequirementDraft {
+  externalId: string
+  title: string
+  contentMd: string
+}
 
-interface RequirementDialogProps {
+const stripMarkdownExt = (name: string) => name.replace(/\.(md|markdown)$/i, '').trim()
+const firstHeading = (markdown: string) => markdown.match(/^\s*#\s+(.+)$/m)?.[1].trim() ?? ''
+
+interface RequirementImportDialogProps {
+  open: boolean
+  existingIds: string[]
+  onCancel: () => void
+  onSubmit: (drafts: RequirementDraft[]) => Promise<void>
+}
+
+/** 导入需求文档：每篇 Markdown 一条记录，编号取文件名，标题取首个一级标题。 */
+export function RequirementImportDialog({ open, existingIds, onCancel, onSubmit }: RequirementImportDialogProps) {
+  const [drafts, setDrafts] = useState<RequirementDraft[]>([])
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (!open) return
+    setDrafts([])
+    setError('')
+    setBusy(false)
+  }, [open])
+
+  const pickFiles = async (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? [])
+    event.target.value = ''
+    if (!files.length) return
+    try {
+      const loaded = await Promise.all(
+        files.map(async (file) => {
+          const contentMd = await file.text()
+          const externalId = stripMarkdownExt(file.name)
+          return { externalId, title: firstHeading(contentMd) || externalId, contentMd }
+        }),
+      )
+      setDrafts((prev) => [...prev, ...loaded])
+      setError('')
+    } catch {
+      setError('读取文件失败')
+    }
+  }
+
+  const patch = (index: number, next: Partial<RequirementDraft>) =>
+    setDrafts((prev) => prev.map((item, i) => (i === index ? { ...item, ...next } : item)))
+
+  const submit = async () => {
+    if (busy) return
+    if (!drafts.length) {
+      setError('请先选择 Markdown 文件')
+      return
+    }
+    const cleaned = drafts.map((item) => ({
+      ...item,
+      externalId: item.externalId.trim(),
+      title: item.title.trim(),
+    }))
+    if (cleaned.some((item) => !item.externalId || item.externalId.length > 128)) {
+      setError('需求编号不能为空，且不超过 128 个字符')
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      await onSubmit(cleaned)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '导入需求失败')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <DialogShell
+      open={open}
+      className="dialog-project"
+      title="导入需求文档"
+      description="每篇 Markdown 导入为一条需求文档：编号取文件名，标题取首个一级标题；同编号会覆盖已有文档，图片引用按原样保留。"
+      icon="file"
+      wide
+      busy={busy}
+      busyText="导入中…"
+      error={error}
+      submitText="导入需求"
+      canSubmit={drafts.length > 0}
+      onCancel={onCancel}
+      onSubmit={submit}
+    >
+      <div className="form-grid">
+        <label className="btn btn-ghost btn-xs form-field-wide" style={{ justifySelf: 'start' }}>
+          选择 .md 文件（可多选）
+          <input
+            type="file"
+            accept=".md,.markdown,text/markdown"
+            multiple
+            hidden
+            onChange={(event) => void pickFiles(event)}
+          />
+        </label>
+        <div className="form-field form-field-wide">
+          <span>待导入文档</span>
+          <div className="entry-list">
+            {drafts.map((item, index) => (
+              <div className="entry-row" key={index}>
+                <input
+                  aria-label="需求编号"
+                  value={item.externalId}
+                  spellCheck={false}
+                  onChange={(event) => patch(index, { externalId: event.target.value })}
+                />
+                <input
+                  aria-label="标题"
+                  value={item.title}
+                  onChange={(event) => patch(index, { title: event.target.value })}
+                />
+                <em>
+                  {item.contentMd.length} 字符
+                  {existingIds.includes(item.externalId.trim()) ? ' · 将覆盖已有文档' : ''}
+                </em>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => setDrafts((prev) => prev.filter((_, i) => i !== index))}
+                >
+                  移除
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </DialogShell>
+  )
+}
+
+interface RequirementEditDialogProps {
   open: boolean
   initial?: Requirement | null
   onCancel: () => void
-  onSubmit: (input: RequirementInput) => Promise<void>
+  onSubmit: (input: { title: string; contentMd: string }) => Promise<void>
 }
 
-export function RequirementDialog({ open, initial, onCancel, onSubmit }: RequirementDialogProps) {
-  const editing = Boolean(initial)
-  const [externalId, setExternalId] = useState('')
+export function RequirementEditDialog({ open, initial, onCancel, onSubmit }: RequirementEditDialogProps) {
   const [title, setTitle] = useState('')
-  const [version, setVersion] = useState('')
-  const [owner, setOwner] = useState('')
-  const [tags, setTags] = useState('')
   const [contentMd, setContentMd] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     if (!open) return
-    setExternalId(initial?.id ?? '')
     setTitle(initial?.title ?? '')
-    setVersion(initial?.version ?? '')
-    setOwner(initial?.owner ?? '')
-    setTags((initial?.tags ?? []).join(', '))
     setContentMd(initial?.contentMd ?? '')
     setError('')
     setBusy(false)
@@ -41,22 +165,10 @@ export function RequirementDialog({ open, initial, onCancel, onSubmit }: Require
 
   const submit = async () => {
     if (busy) return
-    const id = externalId.trim()
-    if (!id) {
-      setError('请填写需求编号')
-      return
-    }
     setBusy(true)
     setError('')
     try {
-      await onSubmit({
-        externalId: id,
-        title: title.trim(),
-        version: version.trim(),
-        owner: owner.trim(),
-        tags: splitTags(tags),
-        contentMd,
-      })
+      await onSubmit({ title: title.trim(), contentMd })
     } catch (err) {
       setError(err instanceof Error ? err.message : '保存需求失败')
       setBusy(false)
@@ -67,60 +179,21 @@ export function RequirementDialog({ open, initial, onCancel, onSubmit }: Require
     <DialogShell
       open={open}
       className="dialog-project"
-      title={editing ? '编辑需求' : '导入需求文档'}
-      description="需求以 Markdown 正文入库，与接口契约、测试用例建立追溯关系。"
+      title="编辑需求文档"
+      description={`编号 ${initial?.id ?? ''} 是追溯主键，创建后不可修改；正文中的图片引用按原样保留。`}
       icon="file"
       wide
       busy={busy}
       error={error}
-      submitText={editing ? '保存修改' : '导入需求'}
-      canSubmit={Boolean(externalId.trim())}
+      submitText="保存修改"
+      canSubmit
       onCancel={onCancel}
       onSubmit={submit}
     >
       <div className="form-grid">
-        <label className="form-field">
-          <span>需求编号 *</span>
-          <input
-            value={externalId}
-            disabled={editing}
-            placeholder="REQ-ORDER-01"
-            spellCheck={false}
-            onChange={(event) => setExternalId(event.target.value)}
-          />
-          {editing && <em>编号是追溯主键，创建后不可修改</em>}
-        </label>
-        <label className="form-field">
-          <span>标题</span>
-          <input value={title} placeholder="订单创建与库存锁定" onChange={(event) => setTitle(event.target.value)} />
-        </label>
-        <label className="form-field">
-          <span>版本</span>
-          <input value={version} placeholder="v1.2" onChange={(event) => setVersion(event.target.value)} />
-        </label>
-        <label className="form-field">
-          <span>负责人</span>
-          <input value={owner} placeholder="交易产品组" onChange={(event) => setOwner(event.target.value)} />
-        </label>
         <label className="form-field form-field-wide">
-          <span>标签</span>
-          <input
-            value={tags}
-            placeholder="doc:DOC-ORDER, order:3.1"
-            onChange={(event) => setTags(event.target.value)}
-          />
-        </label>
-        <label className="btn btn-ghost btn-xs" style={{ justifySelf: 'start' }}>
-          导入 .md 文件
-          <input
-            type="file"
-            accept=".md,.markdown,text/markdown"
-            hidden
-            onChange={(event) => {
-              const file = event.target.files?.[0]
-              if (file) void file.text().then(setContentMd)
-            }}
-          />
+          <span>标题</span>
+          <input value={title} onChange={(event) => setTitle(event.target.value)} />
         </label>
         <label className="form-field form-field-wide">
           <span>需求正文（Markdown）</span>
@@ -128,7 +201,6 @@ export function RequirementDialog({ open, initial, onCancel, onSubmit }: Require
             className="textarea"
             rows={13}
             value={contentMd}
-            placeholder={'# 背景\n\n## 验收标准\n\n- ...'}
             spellCheck={false}
             onChange={(event) => setContentMd(event.target.value)}
           />

@@ -1,15 +1,6 @@
-import type {
-  HttpMethod,
-  OpenApiDoc,
-  Operation,
-  Requirement,
-} from '../../types'
+import type { HttpMethod, OpenApiDoc, Operation, Requirement } from '../../types'
 import { fetchJson, request } from './client'
-import type {
-  BackendDoc,
-  BackendOperation,
-  BackendRequirement,
-} from './contracts'
+import type { BackendDoc, BackendOperation, BackendRequirement } from './contracts'
 
 /**
  * 需求、OpenAPI 契约、接口与规格文件。
@@ -18,9 +9,6 @@ import type {
 export interface RequirementInput {
   externalId: string
   title?: string
-  version?: string
-  tags?: string[]
-  owner?: string
   contentMd?: string
 }
 
@@ -59,17 +47,11 @@ export interface SpecSaveResult {
   caseCount: number
 }
 
-export function mapRequirement(
-  projectId: string,
-  item: BackendRequirement,
-): Requirement {
+export function mapRequirement(projectId: string, item: BackendRequirement): Requirement {
   return {
     projectId,
     id: item.id,
     title: item.title,
-    version: item.version,
-    tags: item.tags,
-    owner: item.owner,
     updatedAt: item.updatedAt,
     contentMd: item.contentMd,
     operationIds: item.operationIds,
@@ -105,24 +87,16 @@ export function mapDoc(projectId: string, doc: BackendDoc): OpenApiDoc {
   }
 }
 
-export async function fetchRequirement(
-  projectId: string,
-  id: string,
-): Promise<Requirement> {
-  const result = await fetchJson<BackendRequirement>(
-    `/projects/${projectId}/requirements/${encodeURIComponent(id)}`,
-  )
+export async function fetchRequirement(projectId: string, id: string): Promise<Requirement> {
+  const result = await fetchJson<BackendRequirement>(`/projects/${projectId}/requirements/${encodeURIComponent(id)}`)
   return mapRequirement(projectId, result)
 }
 
-export async function upsertRequirement(
-  projectId: string,
-  input: RequirementInput,
-): Promise<Requirement> {
-  const result = await fetchJson<BackendRequirement>(
-    `/projects/${projectId}/requirements`,
-    { method: 'POST', body: JSON.stringify(input) },
-  )
+export async function upsertRequirement(projectId: string, input: RequirementInput): Promise<Requirement> {
+  const result = await fetchJson<BackendRequirement>(`/projects/${projectId}/requirements`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
   return mapRequirement(projectId, result)
 }
 
@@ -131,31 +105,22 @@ export async function updateRequirement(
   id: string,
   input: Partial<Omit<RequirementInput, 'externalId'>>,
 ): Promise<Requirement> {
-  const result = await fetchJson<BackendRequirement>(
-    `/projects/${projectId}/requirements/${encodeURIComponent(id)}`,
-    { method: 'PATCH', body: JSON.stringify(input) },
-  )
+  const result = await fetchJson<BackendRequirement>(`/projects/${projectId}/requirements/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  })
   return mapRequirement(projectId, result)
 }
 
-export async function deleteRequirement(
-  projectId: string,
-  id: string,
-): Promise<void> {
-  await request(
-    `/projects/${projectId}/requirements/${encodeURIComponent(id)}`,
-    { method: 'DELETE' },
-  )
+export async function deleteRequirement(projectId: string, id: string): Promise<void> {
+  await request(`/projects/${projectId}/requirements/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }
 
-export async function importOpenApiDoc(
-  projectId: string,
-  input: OpenApiImportInput,
-): Promise<OpenApiDoc> {
-  const result = await fetchJson<BackendDoc>(
-    `/projects/${projectId}/openapi/import`,
-    { method: 'POST', body: JSON.stringify(input) },
-  )
+export async function importOpenApiDoc(projectId: string, input: OpenApiImportInput): Promise<OpenApiDoc> {
+  const result = await fetchJson<BackendDoc>(`/projects/${projectId}/openapi/import`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
   return mapDoc(projectId, result)
 }
 
@@ -166,27 +131,20 @@ export async function updateOpenApiDoc(
     description?: string
   },
 ): Promise<OpenApiDoc> {
-  const result = await fetchJson<BackendDoc>(
-    `/projects/${projectId}/openapi/${encodeURIComponent(id)}`,
-    { method: 'PATCH', body: JSON.stringify(input) },
-  )
+  const result = await fetchJson<BackendDoc>(`/projects/${projectId}/openapi/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  })
   return mapDoc(projectId, result)
 }
 
-export async function deleteOpenApiDoc(
-  projectId: string,
-  id: string,
-): Promise<void> {
+export async function deleteOpenApiDoc(projectId: string, id: string): Promise<void> {
   await request(`/projects/${projectId}/openapi/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   })
 }
 
-export async function updateOperation(
-  projectId: string,
-  id: string,
-  input: OperationInput,
-): Promise<Operation> {
+export async function updateOperation(projectId: string, id: string, input: OperationInput): Promise<Operation> {
   const result = await fetchJson<BackendOperation>(
     `/projects/${projectId}/openapi/operations/${encodeURIComponent(id)}`,
     { method: 'PATCH', body: JSON.stringify(input) },
@@ -194,19 +152,11 @@ export async function updateOperation(
   return mapOperation(result)
 }
 
-export async function fetchSpecContent(
-  projectId: string,
-  path: string,
-): Promise<SpecContent> {
-  return fetchJson<SpecContent>(
-    `/projects/${projectId}/specs/content?path=${encodeURIComponent(path)}`,
-  )
+export async function fetchSpecContent(projectId: string, path: string): Promise<SpecContent> {
+  return fetchJson<SpecContent>(`/projects/${projectId}/specs/content?path=${encodeURIComponent(path)}`)
 }
 
-export async function saveSpecContent(
-  projectId: string,
-  input: SaveSpecInput,
-): Promise<SpecSaveResult> {
+export async function saveSpecContent(projectId: string, input: SaveSpecInput): Promise<SpecSaveResult> {
   return fetchJson<SpecSaveResult>(`/projects/${projectId}/specs/content`, {
     method: 'PUT',
     body: JSON.stringify(input),
@@ -217,8 +167,5 @@ export async function deleteSpec(
   projectId: string,
   path: string,
 ): Promise<{ path: string; archivedCaseCount: number }> {
-  return fetchJson(
-    `/projects/${projectId}/specs?path=${encodeURIComponent(path)}`,
-    { method: 'DELETE' },
-  )
+  return fetchJson(`/projects/${projectId}/specs?path=${encodeURIComponent(path)}`, { method: 'DELETE' })
 }

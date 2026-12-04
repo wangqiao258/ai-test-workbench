@@ -3,23 +3,10 @@ export type AssetTab = 'requirements' | 'openapi'
 export type RunStatus = 'passed' | 'failed' | 'skipped' | 'error'
 export type Severity = 'blocker' | 'critical' | 'major' | 'minor'
 export type DefectStatus = 'open' | 'closed'
-export type FindingType =
-  | 'regression'
-  | 'spec-mismatch'
-  | 'contract'
-  | 'duplicate'
-  | 'flaky'
+export type FindingType = 'regression' | 'spec-mismatch' | 'contract' | 'duplicate' | 'flaky'
 export type Verdict = 'confirm' | 'reject' | 'false-positive'
 export type FindingStatus = 'pending' | 'confirmed' | 'rejected' | 'false-positive' | 'linked'
-export type HttpMethod =
-  | 'GET'
-  | 'POST'
-  | 'PUT'
-  | 'PATCH'
-  | 'DELETE'
-  | 'HEAD'
-  | 'OPTIONS'
-  | 'TRACE'
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS' | 'TRACE'
 export type ToastTone = 'success' | 'info' | 'danger'
 
 export interface ProjectEntry {
@@ -70,9 +57,6 @@ export interface Requirement {
   projectId: string
   id: string
   title: string
-  version: string
-  tags: string[]
-  owner: string
   updatedAt: string
   contentMd: string
   operationIds: string[]

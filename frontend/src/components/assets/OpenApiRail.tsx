@@ -1,8 +1,4 @@
-import type {
-  Navigate,
-  OpenApiDoc,
-  Requirement,
-} from '../../types'
+import type { Navigate, OpenApiDoc, Requirement } from '../../types'
 
 interface OpenApiRailProps {
   doc: OpenApiDoc
@@ -10,11 +6,7 @@ interface OpenApiRailProps {
   navigate: Navigate
 }
 
-export function OpenApiRail({
-  doc,
-  requirement,
-  navigate,
-}: OpenApiRailProps) {
+export function OpenApiRail({ doc, requirement, navigate }: OpenApiRailProps) {
   return (
     <aside className="doc-rail">
       <section className="rail-section">
@@ -33,9 +25,6 @@ export function OpenApiRail({
           >
             <span className="mono-id">{requirement.id}</span>
             <strong>{requirement.title}</strong>
-            <span className="rail-requirement-version">
-              {requirement.version}
-            </span>
           </button>
         ) : (
           <p className="rail-empty">该接口尚未关联需求。</p>
