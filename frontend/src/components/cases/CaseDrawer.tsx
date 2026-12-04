@@ -77,7 +77,7 @@ export function CaseDrawer({ testCase, data, navigate, canEdit, onEditSpec, onAr
           <section className="drawer-section">
             <div className="rail-title">
               关联需求
-              <span className="count-pill">{requirements.length}</span>
+              <span className="count-pill">{testCase.requirementRefs.length}</span>
             </div>
             {testCase.requirementRefs.length ? (
               testCase.requirementRefs.map((ref) => (
