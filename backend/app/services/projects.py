@@ -49,7 +49,12 @@ def create_project(db: Session, user_id: uuid.UUID, payload: ProjectCreateIn) ->
         .limit(1)
     )
     if is_admin is None:
-        raise ApiError(403, "forbidden", "仅项目管理员可以创建项目")
+        # 尚无任何项目成员身份时放行首个项目，避免新部署无法在界面创建项目。
+        has_membership = db.scalar(
+            select(ProjectMember).where(ProjectMember.user_id == user_id).limit(1)
+        )
+        if has_membership is not None:
+            raise ApiError(403, "forbidden", "仅项目管理员可以创建项目")
 
     project = Project(
         name=payload.name,
