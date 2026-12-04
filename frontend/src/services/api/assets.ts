@@ -55,6 +55,7 @@ export function mapRequirement(projectId: string, item: BackendRequirement): Req
     updatedAt: item.updatedAt,
     contentMd: item.contentMd,
     operationIds: item.operationIds,
+    sections: item.sections ?? [],
   }
 }
 

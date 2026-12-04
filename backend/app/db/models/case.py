@@ -42,7 +42,10 @@ class CaseRequirementMarker(Base):
     __tablename__ = "case_requirement_marker"
     __table_args__ = (
         UniqueConstraint(
-            "case_id", "requirement_external_id", name="uq_case_requirement_marker_case_req"
+            "case_id",
+            "requirement_external_id",
+            "section_key",
+            name="uq_case_requirement_marker_case_req_section",
         ),
     )
 
@@ -54,5 +57,10 @@ class CaseRequirementMarker(Base):
         UUID(as_uuid=True), ForeignKey("test_case.id", ondelete="CASCADE"), nullable=False, index=True
     )
     requirement_external_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    section_key: Mapped[str] = mapped_column(String(32), nullable=False, default="")
+    section_title: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    section_path: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    line_start: Mapped[int | None] = mapped_column(Integer)
+    line_end: Mapped[int | None] = mapped_column(Integer)
     source: Mapped[str] = mapped_column(String(20), nullable=False, default="marker")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

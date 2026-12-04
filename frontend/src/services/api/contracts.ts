@@ -121,6 +121,27 @@ export interface BackendExchange {
   error?: string | null
 }
 
+export interface BackendRequirementSection {
+  key: string
+  title: string
+  level: number
+  path: string[]
+  start: number
+  end: number
+  chars: number
+  leaf: boolean
+  caseCount: number
+  lastStatus?: string | null
+  covered: boolean
+}
+
+export interface BackendRequirementRef {
+  id: string
+  sectionKey?: string
+  sectionTitle?: string
+  sectionPath?: string[]
+}
+
 export interface BackendCase {
   nodeid: string
   name?: string | null
@@ -129,6 +150,7 @@ export interface BackendCase {
   framework?: string
   tags?: string[]
   requirementIds?: string[]
+  requirementRefs?: BackendRequirementRef[]
   operationIds?: string[]
   lastRunId?: string | null
   lastStatus?: string | null
@@ -143,6 +165,7 @@ export interface BackendRequirement {
   updatedAt: string
   contentMd: string
   operationIds: string[]
+  sections?: BackendRequirementSection[]
 }
 
 export interface BackendOperation {

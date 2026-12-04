@@ -59,7 +59,6 @@ def upsert_requirements(
             db.add(requirement)
         requirement.title = item.title
         requirement.content_md = item.content_md
-        requirement.read_marks = []
         requirement.updated_at = item.updated_at or now
     db.flush()
     return len(payload.requirements)
@@ -118,7 +117,6 @@ def upsert_openapi(
             operation.params = op_in.params
             operation.request_body = op_in.request_body
             operation.responses = op_in.responses
-            operation.requirement_external_ids = op_in.requirement_ids
             operation_count += 1
 
         for external_id, operation in existing.items():

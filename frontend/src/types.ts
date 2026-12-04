@@ -53,6 +53,27 @@ export interface ProjectSecret {
   expired: boolean
 }
 
+export interface RequirementSection {
+  key: string
+  title: string
+  level: number
+  path: string[]
+  start: number
+  end: number
+  chars: number
+  leaf: boolean
+  caseCount: number
+  lastStatus?: string | null
+  covered: boolean
+}
+
+export interface RequirementRef {
+  id: string
+  sectionKey?: string
+  sectionTitle?: string
+  sectionPath?: string[]
+}
+
 export interface Requirement {
   projectId: string
   id: string
@@ -60,6 +81,7 @@ export interface Requirement {
   updatedAt: string
   contentMd: string
   operationIds: string[]
+  sections?: RequirementSection[]
 }
 
 export interface SchemaField {
@@ -117,6 +139,7 @@ export interface TestCase {
   framework: string
   tags: string[]
   requirementIds: string[]
+  requirementRefs: RequirementRef[]
   operationIds: string[]
   lastRunId: string
   lastStatus: RunStatus

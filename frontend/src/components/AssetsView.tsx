@@ -30,7 +30,6 @@ interface Props {
 type DialogKey = 'requirement-new' | 'requirement-edit' | 'openapi-import' | 'doc-edit' | 'operation-edit'
 
 export function AssetsView({ data, nav, navigate, canEdit, onRefresh, onToast }: Props) {
-  const [mode, setMode] = useState<'render' | 'source'>('render')
   const [opSearch, setOpSearch] = useState('')
   const [dialog, setDialog] = useState<DialogKey | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<'requirement' | 'doc' | null>(null)
@@ -111,7 +110,6 @@ export function AssetsView({ data, nav, navigate, canEdit, onRefresh, onToast }:
     return Array.from(groups.entries())
   }, [doc, opSearch])
 
-  const opRequirement = data.requirements.find((item) => operation?.requirementIds.includes(item.id))
   const totalOperations = data.openapi.reduce((acc, item) => acc + item.operations.length, 0)
   const hasRequirements = data.requirements.length > 0
   const hasDocs = data.openapi.length > 0
@@ -321,8 +319,6 @@ export function AssetsView({ data, nav, navigate, canEdit, onRefresh, onToast }:
             requirements={data.requirements}
             requirement={requirement}
             rendered={rendered}
-            mode={mode}
-            onModeChange={(value) => setMode(value)}
             canEdit={canEdit}
             linkedOperations={linkedOperations}
             linkedCases={linkedCases}
@@ -355,7 +351,7 @@ export function AssetsView({ data, nav, navigate, canEdit, onRefresh, onToast }:
             canEdit={canEdit}
             onEditOperation={() => setDialog('operation-edit')}
           />
-          <OpenApiRail doc={doc} requirement={opRequirement} navigate={navigate} />
+          <OpenApiRail doc={doc} />
         </div>
       ) : null}
 

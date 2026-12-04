@@ -88,6 +88,13 @@ class AnalysisQueryOut(ApiModel):
     finding_count: int
 
 
+class RequirementRefOut(ApiModel):
+    id: str
+    section_key: str = ""
+    section_title: str = ""
+    section_path: list[str] = []
+
+
 class CaseOut(ApiModel):
     nodeid: str
     fingerprint: str = ""
@@ -97,6 +104,7 @@ class CaseOut(ApiModel):
     framework: str = ""
     tags: list[str]
     requirement_ids: list[str]
+    requirement_refs: list[RequirementRefOut] = []
     operation_ids: list[str]
     last_run_id: UUID | None = None
     last_status: str | None = None
@@ -122,18 +130,34 @@ class CaseArchiveOut(ApiModel):
     archived: bool
 
 
+class RequirementSectionOut(ApiModel):
+    key: str
+    title: str
+    level: int
+    path: list[str]
+    start: int
+    end: int
+    chars: int
+    leaf: bool
+    case_count: int = 0
+    last_status: str | None = None
+    covered: bool = False
+
+
 class RequirementOut(ApiModel):
     id: str
     title: str
     updated_at: datetime
     content_md: str
     operation_ids: list[str]
+    sections: list[RequirementSectionOut] = []
     total_chars: int = 0
     headings: int = 0
     degraded: bool = False
     truncated: bool = False
     next_line: int | None = None
     node_lines: list[int] | None = None
+    node_key: str = ""
     path: list[str] = []
 
 
@@ -147,6 +171,9 @@ class RequirementQueueItem(ApiModel):
     last_status: str | None = None
     last_run_at: datetime | None = None
     operation_count: int = 0
+    node_count: int = 0
+    covered_nodes: int = 0
+    uncovered_nodes: int = 0
     chars: int = 0
     lines: int = 0
     headings: int = 0

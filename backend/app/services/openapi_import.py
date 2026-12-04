@@ -59,7 +59,6 @@ def parse_openapi_document(
                     params=_params(document, operation),
                     request_body=_request_body(document, operation),
                     responses=_responses(document, operation),
-                    requirement_ids=_requirement_ids(operation),
                 )
             )
 
@@ -214,13 +213,6 @@ def _responses(
         )
     responses.sort(key=lambda item: (item["status"] == 0, item["status"]))
     return responses
-
-
-def _requirement_ids(operation: dict[str, Any]) -> list[str]:
-    raw = operation.get("x-requirement-ids")
-    if not isinstance(raw, list):
-        return []
-    return [str(item) for item in raw if str(item).strip()]
 
 
 def _server_url(document: dict[str, Any]) -> str:

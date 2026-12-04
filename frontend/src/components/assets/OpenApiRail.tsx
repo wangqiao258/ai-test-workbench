@@ -1,36 +1,12 @@
-import type { Navigate, OpenApiDoc, Requirement } from '../../types'
+import type { OpenApiDoc } from '../../types'
 
 interface OpenApiRailProps {
   doc: OpenApiDoc
-  requirement?: Requirement
-  navigate: Navigate
 }
 
-export function OpenApiRail({ doc, requirement, navigate }: OpenApiRailProps) {
+export function OpenApiRail({ doc }: OpenApiRailProps) {
   return (
     <aside className="doc-rail">
-      <section className="rail-section">
-        <div className="rail-title">关联需求</div>
-        {requirement ? (
-          <button
-            type="button"
-            className="rail-requirement"
-            onClick={() =>
-              navigate({
-                module: 'assets',
-                assetTab: 'requirements',
-                requirementId: requirement.id,
-              })
-            }
-          >
-            <span className="mono-id">{requirement.id}</span>
-            <strong>{requirement.title}</strong>
-          </button>
-        ) : (
-          <p className="rail-empty">该接口尚未关联需求。</p>
-        )}
-      </section>
-
       <section className="rail-section">
         <div className="rail-title">契约信息</div>
         <dl className="meta-list">

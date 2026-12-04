@@ -45,7 +45,6 @@ class OperationIn(ApiModel):
     params: list[dict] = Field(default_factory=list)
     request_body: list[dict] | None = None
     responses: list[dict] = Field(default_factory=list)
-    requirement_ids: list[str] = Field(default_factory=list)
 
 
 class OpenApiDocIn(ApiModel):

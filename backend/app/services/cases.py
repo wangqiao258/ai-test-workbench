@@ -12,7 +12,12 @@ from app.core.pagination import paginate
 from app.core.time import utcnow
 from app.db.models.asset import CaseOperationMarker
 from app.db.models.case import CaseRequirementMarker, TestCase
-from app.schemas.query import CaseArchiveOut, CaseListOut, CaseOut
+from app.schemas.query import (
+    CaseArchiveOut,
+    CaseListOut,
+    CaseOut,
+    RequirementRefOut,
+)
 from app.services.specs import relative_spec_path
 
 RunStatus = Literal["passed", "failed", "skipped", "error"]
@@ -77,15 +82,27 @@ def cases_page(
 
     case_ids = [case.id for case in cases]
     requirement_map: dict[UUID, list[str]] = defaultdict(list)
+    ref_map: dict[UUID, list[RequirementRefOut]] = defaultdict(list)
     operation_map: dict[UUID, list[str]] = defaultdict(list)
     if case_ids:
-        for case_id, external_id in db.execute(
+        for case_id, external_id, section_key, section_title, section_path in db.execute(
             select(
                 CaseRequirementMarker.case_id,
                 CaseRequirementMarker.requirement_external_id,
+                CaseRequirementMarker.section_key,
+                CaseRequirementMarker.section_title,
+                CaseRequirementMarker.section_path,
             ).where(CaseRequirementMarker.case_id.in_(case_ids))
         ).all():
             requirement_map[case_id].append(external_id)
+            ref_map[case_id].append(
+                RequirementRefOut(
+                    id=external_id,
+                    section_key=section_key,
+                    section_title=section_title,
+                    section_path=section_path or [],
+                )
+            )
         for case_id, external_id in db.execute(
             select(
                 CaseOperationMarker.case_id,
@@ -108,7 +125,8 @@ def cases_page(
                 ),
                 framework=case.framework,
                 tags=case.tags,
-                requirement_ids=sorted(requirement_map[case.id]),
+                requirement_ids=sorted(set(requirement_map[case.id])),
+                requirement_refs=ref_map[case.id],
                 operation_ids=sorted(operation_map[case.id]),
                 last_run_id=case.last_run_id,
                 last_status=case.last_status,
