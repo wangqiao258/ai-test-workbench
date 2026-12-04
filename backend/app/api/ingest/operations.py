@@ -32,7 +32,7 @@ def list_operations(
     )
 
 
-@router.get("/{operation_id}", response_model=OperationOut)
+@router.get("/{operation_id:path}", response_model=OperationOut)
 def get_operation(
     operation_id: str,
     project: Project = Depends(require_token_scope(SCOPE_ASSETS_READ)),
