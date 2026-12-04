@@ -109,7 +109,8 @@ def get_requirement(
             if start < from_line or (level and node_level > level) or (unread and start in marks):
                 continue
             read = "已读 " if start in marks else ""
-            row = f"{read}{start}-{end} [h{node_level}] {title} ({sum(len(item) + 1 for item in lines[start:end])}字)"
+            chars = sum(len(item) + 1 for item in lines[start:end])
+            row = f"{read}{start}-{end} [h{node_level}] {title} ({chars}字)"
             if size + len(row) + 1 > limit:
                 stop = start
                 break
