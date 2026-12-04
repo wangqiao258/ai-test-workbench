@@ -86,6 +86,8 @@ def get_requirement(
     mode: Literal["full", "outline", "section", "chunk"] = "full",
     line: int = Query(default=0, ge=0),
     from_line: int = Query(default=0, ge=0),
+    level: int = Query(default=0, ge=0, le=6),
+    unread: bool = Query(default=False),
     limit: int = Query(default=4000, ge=200, le=20000),
     project: Project = Depends(require_token_scope(SCOPE_ASSETS_READ)),
     db: Session = Depends(get_db),
@@ -102,10 +104,12 @@ def get_requirement(
         result.degraded = mode == "full"
         rows: list[str] = []
         size, stop = 0, None
-        for start, end, level, title in nodes:
-            row = f"{start}-{end} [h{level}] {title} ({sum(len(item) + 1 for item in lines[start:end])}字)"
-            if start < from_line:
+        marks = set(requirement.read_marks or [])
+        for start, end, node_level, title in nodes:
+            if start < from_line or (level and node_level > level) or (unread and start in marks):
                 continue
+            read = "已读 " if start in marks else ""
+            row = f"{read}{start}-{end} [h{node_level}] {title} ({sum(len(item) + 1 for item in lines[start:end])}字)"
             if size + len(row) + 1 > limit:
                 stop = start
                 break
@@ -117,6 +121,9 @@ def get_requirement(
         index = max((i for i, node in enumerate(nodes) if node[0] <= line), default=None)
         start, end = (nodes[index][0], nodes[index][1]) if index is not None else (0, len(lines))
         result.path = _path(nodes, index) if index is not None else []
+        if index is not None:
+            requirement.read_marks = sorted({*(requirement.read_marks or []), start})
+            db.commit()
     else:
         start, end = min(line, max(len(lines) - 1, 0)), min(line + 1, len(lines))
         while start > 0 and lines[start - 1].strip():

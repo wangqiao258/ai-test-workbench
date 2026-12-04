@@ -1,6 +1,6 @@
 """按覆盖缺口与风险生成 AI 需求工作队列，避免把全部需求一次塞进上下文。"""
 
-from collections import defaultdict, deque
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
@@ -21,7 +21,6 @@ _STALE_AFTER = timedelta(days=14)
 @dataclass
 class _Candidate:
     requirement: Requirement
-    category: str
     priority: str
     reason: str
     score: int
@@ -99,10 +98,8 @@ def _candidate(
 
     score += max(0, 5 - min(case_count, 5))
     score += min(operation_count, 10)
-    tags = list(requirement.tags or [])
     return _Candidate(
         requirement=requirement,
-        category=tags[0] if tags else "未分类",
         priority=priority,
         reason=reason,
         score=score,
@@ -111,24 +108,6 @@ def _candidate(
         last_run_at=last_run_at,
         operation_count=operation_count,
     )
-
-
-def _interleave(candidates: list[_Candidate]) -> list[_Candidate]:
-    """按分类轮转，避免一页里全是同一模块的需求。"""
-    buckets: dict[str, deque[_Candidate]] = {}
-    for candidate in candidates:
-        buckets.setdefault(candidate.category, deque()).append(candidate)
-    categories = list(buckets)
-    ordered: list[_Candidate] = []
-    while True:
-        added = False
-        for category in categories:
-            bucket = buckets[category]
-            if bucket:
-                ordered.append(bucket.popleft())
-                added = True
-        if not added:
-            return ordered
 
 
 def build_requirement_queue(
@@ -161,7 +140,7 @@ def build_requirement_queue(
             item.requirement.external_id,
         )
     )
-    ordered = _interleave(candidates)
+    ordered = candidates
     page = ordered[offset : offset + limit]
     next_offset = offset + limit if offset + limit < len(ordered) else None
 
@@ -170,8 +149,6 @@ def build_requirement_queue(
             RequirementQueueItem(
                 id=item.requirement.external_id,
                 title=item.requirement.title,
-                category=item.category,
-                tags=list(item.requirement.tags or []),
                 priority=item.priority,
                 reason=item.reason,
                 updated_at=item.requirement.updated_at,

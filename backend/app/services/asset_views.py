@@ -100,9 +100,6 @@ def requirement_out(
     return RequirementOut(
         id=requirement.external_id,
         title=requirement.title,
-        version=requirement.version,
-        tags=requirement.tags,
-        owner=requirement.owner,
         updated_at=requirement.updated_at,
         content_md=requirement.content_md if with_content else "",
         operation_ids=sorted(operation_ids),

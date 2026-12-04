@@ -25,6 +25,8 @@ class Requirement(Base):
     tags: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     owner: Mapped[str] = mapped_column(String(120), nullable=False, default="")
     content_md: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    # AI 已读过的标题节点起始行，用于跨会话避免重复读取同一章节。
+    read_marks: Mapped[list[int]] = mapped_column(JSON, nullable=False, default=list)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
