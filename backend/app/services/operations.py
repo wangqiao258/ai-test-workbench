@@ -5,9 +5,10 @@ from collections import defaultdict
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.db.models.asset import CaseOperationMarker, Operation
+from app.db.models.asset import CaseOperationMarker, Operation, Requirement
 from app.db.models.case import CaseRequirementMarker, TestCase
 from app.db.models.run import Exchange, RunCase
+from app.services.requirement_doc import RequirementDoc
 
 _PLACEHOLDER = re.compile(r"(\{[^}]+\})")
 
@@ -98,26 +99,48 @@ def replace_requirement_markers(
     case_id: uuid.UUID,
     requirements: list[str],
 ) -> int:
-    """用用例上的 requirement marks 覆盖 marker 来源的关联，保留人工关联。"""
-    wanted = [item.strip() for item in requirements if item.strip()]
-    wanted_set = set(wanted)
+    """用用例上的 requirement refs 覆盖 marker 关联；保留人工关联。"""
+    wanted: list[tuple[str, str]] = []
+    for item in requirements:
+        doc_id, key = RequirementDoc.split_ref(item)
+        if doc_id and (doc_id, key) not in wanted:
+            wanted.append((doc_id, key))
+    doc_ids = {doc_id for doc_id, _ in wanted}
+    docs = {
+        item.external_id: RequirementDoc(item.content_md or "")
+        for item in db.scalars(
+            select(Requirement).where(
+                Requirement.project_id == project_id,
+                Requirement.external_id.in_(doc_ids),
+            )
+        )
+    } if doc_ids else {}
     existing = {
-        marker.requirement_external_id: marker
+        (marker.requirement_external_id, marker.section_key): marker
         for marker in db.scalars(
             select(CaseRequirementMarker).where(CaseRequirementMarker.case_id == case_id)
         )
     }
-    for requirement_id in dict.fromkeys(wanted):
-        if requirement_id not in existing:
+    wanted_set = set(wanted)
+    for doc_id, key in wanted:
+        doc = docs.get(doc_id)
+        node = doc.by_key.get(key) if doc is not None and key else None
+        marker = existing.get((doc_id, key))
+        if marker is None:
             db.add(
                 CaseRequirementMarker(
                     project_id=project_id,
                     case_id=case_id,
-                    requirement_external_id=requirement_id,
+                    requirement_external_id=doc_id,
+                    section_key=key,
+                    section_title=node.title if node else "",
+                    section_path=list(node.path) if node else [],
+                    line_start=node.start if node else None,
+                    line_end=node.end if node else None,
                     source="marker",
                 )
             )
-    for requirement_id, marker in existing.items():
-        if marker.source == "marker" and requirement_id not in wanted_set:
+    for pair, marker in existing.items():
+        if marker.source == "marker" and pair not in wanted_set:
             db.delete(marker)
-    return len(wanted_set)
+    return len(wanted)

@@ -117,6 +117,7 @@ export function mapCase(
     framework: item.framework ?? '',
     tags: item.tags ?? [],
     requirementIds: item.requirementIds ?? [],
+    requirementRefs: item.requirementRefs ?? [],
     operationIds: item.operationIds ?? [],
     lastRunId: item.lastRunId ? runIdByUuid.get(item.lastRunId) ?? '' : '',
     lastStatus: (item.lastStatus ?? 'skipped') as RunStatus,

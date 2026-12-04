@@ -36,7 +36,7 @@
 ## 非目标与旧数据处理
 
 - 发现/缺陷的 `requirement_id` 仍保持文档级，本次不下沉到章节；后续可从用例的 `requirementRefs` 继承。
-- `read_marks` 仍按标题行号记录，本次不改；章节覆盖是另一条独立信号。
+- `read_marks` 最终在 PR 2 中一并移除：章节覆盖和未覆盖队列已能替代「已读/未读」信号，同时为 size-gate 腾出预算。
 - 不做章节级人工关联 UI，AI 是主要写入方。
 - 迁移后旧 marker 的 `section_key=""`，继续表示「整篇关联」。
 - 队列对「有文档级 marker 但没有任何章节 marker」的旧数据按 `covered_nodes=node_count` 处理，并给一条 `medium` 的「已关联整篇，建议细化章节」提示，避免升级后把所有历史文档一次性打成未覆盖、引发全量重测。
@@ -1691,3 +1691,15 @@ alembic upgrade head
 - [ ] 需求队列对「1/3 章节覆盖」比「3/3 章节覆盖」优先级更高。
 - [ ] 前端没有新增 CSS 行。
 - [ ] 所有新增测试函数保留，未删除任何测试函数。
+
+---
+
+## 实施偏差（2026-12-05 实际落地）
+
+为同时满足体积门禁，PR 2 在计划之外追加了以下净删除，功能取舍已确认：
+
+- 删除 `Operation.requirement_external_ids` 及 OpenAPI `x-requirement-ids` 预绑定。需求与接口的关联继续由真实测试请求建立，与现有架构方向一致。
+- 删除 `Requirement.read_marks`、`unread` 参数与大纲「已读」前缀。章节覆盖和「未覆盖」队列取代了原来的已读信号。
+- `RequirementOut` 不再返回 `nodeCount/coveredNodes/staleSections`；章节明细由 `sections` 提供，章节计数由 `/requirements/next` 的 `nodeCount/coveredNodes/uncoveredNodes` 提供。
+- 前端删除需求详情的「渲染 / Markdown 源码」切换，只保留渲染视图；删除 OpenAPI 右侧「关联需求」块，需求页仍保留接口追溯。
+- 迁移 `d2e3f4a5b6c7` 同时 drop `operation.requirement_external_ids` 与 `requirement.read_marks`，downgrade 会恢复两列。

@@ -7,24 +7,18 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.db.models.asset import CaseOperationMarker, OpenApiDoc, Operation, Requirement
-from app.db.models.case import CaseRequirementMarker
+from app.db.models.case import CaseRequirementMarker, TestCase
 from app.schemas.query import (
     OpenApiDocOut,
     OperationOut,
     OperationSummaryListOut,
     OperationSummaryOut,
     RequirementOut,
+    RequirementSectionOut,
 )
+from app.services.requirement_doc import RequirementDoc
 
 STATUS_RANK = {"error": 4, "failed": 3, "skipped": 2, "passed": 1}
-
-
-def _operation_requirement_map(operations: list[Operation]) -> dict[str, list[str]]:
-    mapping: dict[str, list[str]] = defaultdict(list)
-    for operation in operations:
-        for requirement_id in operation.requirement_external_ids:
-            mapping[requirement_id].append(operation.external_id)
-    return mapping
 
 
 def requirement_operation_map(db: Session, project_id: UUID) -> dict[str, list[str]]:
@@ -56,14 +50,72 @@ def operation_requirement_map(db: Session, project_id: UUID) -> dict[str, list[s
     return {key: sorted(value) for key, value in mapping.items()}
 
 
+def _section_rows(
+    db: Session, project_id: UUID, requirement_id: str
+) -> dict[str, dict]:
+    rows = db.execute(
+        select(
+            CaseRequirementMarker.section_key,
+            TestCase.id,
+            TestCase.last_status,
+            TestCase.last_run_at,
+        )
+        .join(TestCase, TestCase.id == CaseRequirementMarker.case_id)
+        .where(
+            CaseRequirementMarker.project_id == project_id,
+            CaseRequirementMarker.requirement_external_id == requirement_id,
+            CaseRequirementMarker.section_key != "",
+        )
+    ).all()
+    stats: dict[str, dict] = defaultdict(
+        lambda: {"cases": set(), "worst": None, "last": None}
+    )
+    for key, case_id, status, last_run_at in rows:
+        bucket = stats[key]
+        bucket["cases"].add(case_id)
+        if status and STATUS_RANK.get(status, 0) > STATUS_RANK.get(bucket["worst"], 0):
+            bucket["worst"] = status
+        if last_run_at and (bucket["last"] is None or last_run_at > bucket["last"]):
+            bucket["last"] = last_run_at
+    return stats
+
+
+def _section_outs(
+    doc: RequirementDoc, stats: dict[str, dict]
+) -> list[RequirementSectionOut]:
+    covered = set(stats)
+    for node in doc.nodes:
+        if node.key in covered:
+            covered.update(
+                parent.key
+                for parent in doc.nodes
+                if parent.start <= node.start and node.end <= parent.end
+            )
+    items = [
+        RequirementSectionOut(
+            key=node.key,
+            title=node.title,
+            level=node.level,
+            path=list(node.path),
+            start=node.start,
+            end=node.end,
+            chars=node.chars,
+            leaf=node.leaf,
+            case_count=len(stats.get(node.key, {}).get("cases", set())),
+            last_status=stats.get(node.key, {}).get("worst"),
+            covered=node.key in covered,
+        )
+        for node in doc.nodes
+    ]
+    return items
+
+
 def requirement_out(
     requirement: Requirement,
-    operation_map: dict[str, list[str]],
     tested_operation_map: dict[str, list[str]],
     with_content: bool = True,
 ) -> RequirementOut:
-    operation_ids = set(operation_map.get(requirement.external_id, []))
-    operation_ids.update(tested_operation_map.get(requirement.external_id, []))
+    operation_ids = set(tested_operation_map.get(requirement.external_id, []))
     return RequirementOut(
         id=requirement.external_id,
         title=requirement.title,
@@ -78,8 +130,7 @@ def operation_out(
     doc: OpenApiDoc,
     tested_requirement_map: dict[str, list[str]],
 ) -> OperationOut:
-    requirement_ids = set(operation.requirement_external_ids or [])
-    requirement_ids.update(tested_requirement_map.get(operation.external_id, []))
+    requirement_ids = set(tested_requirement_map.get(operation.external_id, []))
     return OperationOut(
         id=operation.external_id,
         doc_id=doc.external_id,
@@ -102,11 +153,9 @@ def requirement_outs(
         select(Requirement).where(Requirement.project_id == project_id)
         .order_by(Requirement.updated_at.desc(), Requirement.external_id)
     ))
-    operations = list(db.scalars(select(Operation).where(Operation.project_id == project_id)))
-    operation_map = _operation_requirement_map(operations)
     tested_operation_map = requirement_operation_map(db, project_id)
     return [
-        requirement_out(item, operation_map, tested_operation_map, with_content)
+        requirement_out(item, tested_operation_map, with_content)
         for item in requirements
     ]
 
@@ -118,15 +167,17 @@ def requirement_out_one(
     *,
     with_content: bool = True,
 ) -> RequirementOut:
-    operations = list(
-        db.scalars(select(Operation).where(Operation.project_id == project_id))
-    )
-    return requirement_out(
+    result = requirement_out(
         requirement,
-        _operation_requirement_map(operations),
         requirement_operation_map(db, project_id),
         with_content,
     )
+    if with_content:
+        doc = RequirementDoc(requirement.content_md or "")
+        result.sections = _section_outs(
+            doc, _section_rows(db, project_id, requirement.external_id)
+        )
+    return result
 
 
 def openapi_doc_outs(db: Session, project_id: UUID) -> list[OpenApiDocOut]:

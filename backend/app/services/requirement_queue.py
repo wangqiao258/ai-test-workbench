@@ -13,6 +13,7 @@ from app.db.models.asset import Requirement
 from app.db.models.case import CaseRequirementMarker, TestCase
 from app.schemas.query import RequirementQueueItem, RequirementQueueOut
 from app.services.asset_views import STATUS_RANK, requirement_operation_map
+from app.services.requirement_doc import RequirementDoc
 
 _STALE_AFTER = timedelta(days=14)
 
@@ -27,12 +28,15 @@ class _Candidate:
     last_status: str | None
     last_run_at: datetime | None
     operation_count: int
+    node_count: int
+    covered_nodes: int
 
 
 def _case_stats(db: Session, project_id: UUID) -> dict[str, dict]:
     rows = db.execute(
         select(
             CaseRequirementMarker.requirement_external_id,
+            CaseRequirementMarker.section_key,
             TestCase.last_status,
             TestCase.last_run_at,
             TestCase.file, TestCase.name, TestCase.archived_at, TestCase.nodeid,
@@ -41,12 +45,14 @@ def _case_stats(db: Session, project_id: UUID) -> dict[str, dict]:
         .where(CaseRequirementMarker.project_id == project_id)
     ).all()
     stats: dict[str, dict] = defaultdict(
-        lambda: {"keys": set(), "worst": None, "last": None}
+        lambda: {"keys": set(), "section_keys": set(), "worst": None, "last": None}
     )
-    for requirement_id, status, last_run_at, file, name, archived_at, nodeid in rows:
+    for requirement_id, section_key, status, last_run_at, file, name, archived_at, nodeid in rows:
         if archived_at is not None:
             continue
         bucket = stats[requirement_id]
+        if section_key:
+            bucket["section_keys"].add(section_key)
         bucket["keys"].add(f"{file.replace(chr(92), '/').rsplit('/', 1)[-1]}::{name}" if name else nodeid)
         if status and STATUS_RANK.get(status, 0) > STATUS_RANK.get(bucket["worst"], 0):
             bucket["worst"] = status
@@ -75,8 +81,26 @@ def _candidate(
     case_count = stats["count"]
     last_status = stats["worst"]
     last_run_at = stats["last"]
+    doc = RequirementDoc(requirement.content_md or "")
+    leaves = doc.leaves()
+    node_count = len(leaves)
+    section_keys = stats.get("section_keys", set())
+    covered_nodes = len({node.key for node in leaves} & section_keys)
+    uncovered = node_count - covered_nodes
 
-    if case_count == 0:
+    if node_count and case_count and not section_keys:
+        covered_nodes = node_count
+        priority, reason, score = "medium", f"已关联整篇，建议细化 {node_count} 个章节", 20
+    elif node_count and uncovered:
+        mostly = uncovered * 2 > node_count
+        priority = "high" if covered_nodes == 0 or mostly else "medium"
+        score = 100 if covered_nodes == 0 else (85 if mostly else 50)
+        reason = (
+            f"仍有 {node_count} 个章节未被用例覆盖"
+            if covered_nodes == 0
+            else f"仍有 {uncovered}/{node_count} 个章节未覆盖"
+        )
+    elif case_count == 0:
         priority, reason, score = "high", "未被用例覆盖", 100
     elif last_status in ("failed", "error"):
         priority, reason, score = "high", "最近运行失败", 80
@@ -100,6 +124,8 @@ def _candidate(
         last_status=last_status,
         last_run_at=last_run_at,
         operation_count=operation_count,
+        node_count=node_count,
+        covered_nodes=covered_nodes,
     )
 
 
@@ -120,7 +146,10 @@ def build_requirement_queue(
     candidates = [
         _candidate(
             item,
-            case_stats.get(item.external_id, {"count": 0, "worst": None, "last": None}),
+            case_stats.get(
+                item.external_id,
+                {"count": 0, "worst": None, "last": None, "section_keys": set()},
+            ),
             operation_counts.get(item.external_id, 0),
             now,
         )
@@ -149,6 +178,9 @@ def build_requirement_queue(
                 last_status=item.last_status,
                 last_run_at=item.last_run_at,
                 operation_count=item.operation_count,
+                node_count=item.node_count,
+                covered_nodes=item.covered_nodes,
+                uncovered_nodes=item.node_count - item.covered_nodes,
                 chars=len(md := (item.requirement.content_md or "")),
                 lines=len(md.splitlines()),
                 headings=sum(1 for line in md.splitlines() if line.lstrip().startswith("#")),

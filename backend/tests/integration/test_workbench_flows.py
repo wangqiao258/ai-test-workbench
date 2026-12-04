@@ -13,6 +13,7 @@ from app.core.agent_rules import MANIFEST_VERSION, PROMPT_VERSION
 from app.core.config import get_settings
 from app.core.security import hash_api_token
 from app.core.time import utcnow
+from app.db.models.case import CaseRequirementMarker
 from app.db.models.ingest import IdempotencyRecord, IngestionJob
 from app.db.models.review import AiTicket
 from app.db.session import SessionLocal
@@ -1077,9 +1078,12 @@ def test_requirement_outline_section_and_cursor(client: TestClient, seed) -> Non
     assert outline["contentMd"].splitlines()[0].startswith("0-1504 [h1] 登录")
     assert "[h2] 验收标准" in outline["contentMd"]
     assert outline["headings"] == 2 and outline["totalChars"] == len(content)
+    node_key = outline["contentMd"].splitlines()[1].rsplit("#", 1)[-1].strip()
+    assert len(node_key) == 12
 
     section = client.get(f"{url}?mode=section&line=3&limit=200", headers=token_header(seed)).json()
     assert section["path"] == ["登录", "验收标准"]
+    assert section["nodeKey"] == node_key
     assert section["nodeLines"] == [3, 1504]
     assert section["truncated"] is True and section["nextLine"] == 4
 
@@ -1413,37 +1417,31 @@ def test_last_project_can_be_deleted_then_recreated(
         get_storage.cache_clear()
 
 
-def test_requirement_read_marks_are_recorded_and_reset(client: TestClient, seed) -> None:
-    """读过节点会被标记，unread/level 可过滤；重新导入会清空标记。"""
-    payload = {
-        "external_id": "REQ-MARKS",
-        "title": "登录",
-        "content_md": "# 登录\n第一段\n\n## 验收标准\n第二段\n",
-    }
+def test_requirement_outline_level_and_cursor(client: TestClient, seed) -> None:
+    """大纲带节点 key，level 可只看粗树，from_line 可续读。"""
     created = client.post(
         f"/api/v1/projects/{seed.project_id}/requirements",
         headers=jwt_header(seed, "admin"),
-        json=payload,
+        json={
+            "external_id": "REQ-OUTLINE",
+            "title": "登录",
+            "content_md": "# 登录\n第一段\n\n## 验收标准\n第二段\n",
+        },
     )
     assert created.status_code == 200, created.text
-    url = "/ingest/v1/requirements/REQ-MARKS"
-    assert "已读" not in client.get(f"{url}?mode=outline", headers=token_header(seed)).json()["contentMd"]
+    url = "/ingest/v1/requirements/REQ-OUTLINE"
+    outline = client.get(f"{url}?mode=outline", headers=token_header(seed)).json()
+    lines = outline["contentMd"].splitlines()
+    assert len(lines) == 2
+    assert "#" in lines[0] and "#" in lines[1]
 
-    client.get(f"{url}?mode=section&line=3", headers=token_header(seed))
-    marked = client.get(f"{url}?mode=outline", headers=token_header(seed)).json()["contentMd"]
-    assert marked.splitlines()[1].startswith("已读 3-")
-
-    unread = client.get(f"{url}?mode=outline&unread=true", headers=token_header(seed)).json()
-    assert unread["contentMd"].splitlines()[0].startswith("0-")
     coarse = client.get(f"{url}?mode=outline&level=1", headers=token_header(seed)).json()
     assert len(coarse["contentMd"].splitlines()) == 1
-
-    client.post(
-        f"/api/v1/projects/{seed.project_id}/requirements",
-        headers=jwt_header(seed, "admin"),
-        json=payload,
-    )
-    assert "已读" not in client.get(f"{url}?mode=outline", headers=token_header(seed)).json()["contentMd"]
+    rest = client.get(
+        f"{url}?mode=outline&from_line=3",
+        headers=token_header(seed),
+    ).json()
+    assert rest["contentMd"].startswith("3-")
 
 
 def test_catalog_rejects_missing_or_mismatched_source(client: TestClient, seed) -> None:
@@ -1470,3 +1468,104 @@ def test_catalog_rejects_missing_or_mismatched_source(client: TestClient, seed) 
         json={"source": catalog_source("https://example.test/qa/order.git"), "cases": [case]},
     )
     assert accepted.status_code == 200, accepted.text
+
+
+def test_catalog_links_case_to_requirement_section(client: TestClient, seed) -> None:
+    configure_test_repo(client, seed)
+    content = "# 登录\n## 密码登录\n正文\n## 短信登录\n正文"
+    created = client.post(
+        f"/api/v1/projects/{seed.project_id}/requirements",
+        headers=jwt_header(seed, "admin"),
+        json={"external_id": "REQ-SECTION", "title": "登录", "content_md": content},
+    )
+    assert created.status_code == 200, created.text
+    outline = client.get(
+        "/ingest/v1/requirements/REQ-SECTION?mode=outline",
+        headers=token_header(seed),
+    ).json()
+    key = outline["contentMd"].splitlines()[1].rsplit("#", 1)[-1].strip()
+
+    response = client.post(
+        "/ingest/v1/catalog",
+        headers={**token_header(seed), "Idempotency-Key": "section-link"},
+        json={
+            "source": catalog_source(),
+            "cases": [
+                catalog_case(
+                    "tests/test_section.py::test_pwd",
+                    "密码登录",
+                    requirements=[f"REQ-SECTION#{key}"],
+                )
+            ],
+        },
+    )
+    assert response.status_code == 200, response.text
+    with SessionLocal() as db:
+        marker = db.scalar(
+            select(CaseRequirementMarker).where(
+                CaseRequirementMarker.requirement_external_id == "REQ-SECTION",
+                CaseRequirementMarker.section_key == key,
+            )
+        )
+        assert marker is not None
+        assert marker.section_title == "密码登录"
+        assert marker.section_path == ["登录", "密码登录"]
+
+    detail = client.get(
+        "/ingest/v1/requirements/REQ-SECTION",
+        headers=token_header(seed),
+    ).json()
+    cover = {item["title"]: item for item in detail["sections"]}
+    assert cover["密码登录"]["caseCount"] == 1
+    assert cover["密码登录"]["covered"] is True
+    assert cover["短信登录"]["covered"] is False
+
+    linked = client.get(
+        f"/api/v1/projects/{seed.project_id}/cases",
+        params={"requirement": "REQ-SECTION"},
+        headers=jwt_header(seed),
+    ).json()
+    assert linked["total"] == 1
+    assert linked["items"][0]["requirementRefs"][0]["sectionKey"] == key
+    assert linked["items"][0]["requirementRefs"][0]["sectionTitle"] == "密码登录"
+
+
+def test_catalog_links_case_to_multiple_sections(client: TestClient, seed) -> None:
+    """一个用例可以同时关联同一文档的多个章节。"""
+    configure_test_repo(client, seed)
+    content = "# 登录\n## 密码登录\n正文\n## 短信登录\n正文"
+    client.post(
+        f"/api/v1/projects/{seed.project_id}/requirements",
+        headers=jwt_header(seed, "admin"),
+        json={"external_id": "REQ-MULTI", "title": "登录", "content_md": content},
+    )
+    outline = client.get(
+        "/ingest/v1/requirements/REQ-MULTI?mode=outline",
+        headers=token_header(seed),
+    ).json()
+    keys = [
+        line.rsplit("#", 1)[-1].strip()
+        for line in outline["contentMd"].splitlines()[1:]
+    ]
+    response = client.post(
+        "/ingest/v1/catalog",
+        headers={**token_header(seed), "Idempotency-Key": "section-multi"},
+        json={
+            "source": catalog_source(),
+            "cases": [
+                catalog_case(
+                    "tests/test_section.py::test_both",
+                    "两种登录",
+                    requirements=[f"REQ-MULTI#{key}" for key in keys],
+                )
+            ],
+        },
+    )
+    assert response.status_code == 200, response.text
+    with SessionLocal() as db:
+        markers = db.scalars(
+            select(CaseRequirementMarker).where(
+                CaseRequirementMarker.requirement_external_id == "REQ-MULTI"
+            )
+        ).all()
+        assert len(markers) == 2

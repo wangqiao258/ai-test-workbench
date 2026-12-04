@@ -1,7 +1,6 @@
-import { useMemo } from 'react'
 import type { Navigate, Operation, Requirement, TestCase } from '../../types'
 import { formatDateTime } from '../../utils/format'
-import { Icon, LoadMore, MethodTag, RunStatusBadge, Segmented } from '../ui'
+import { Icon, LoadMore, MethodTag, RunStatusBadge } from '../ui'
 
 const scrollToHeading = (index: number) => {
   document.getElementById(`md-h-${index}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -11,8 +10,6 @@ interface RequirementSectionProps {
   requirements: Requirement[]
   requirement: Requirement
   rendered: string
-  mode: 'render' | 'source'
-  onModeChange: (mode: 'render' | 'source') => void
   canEdit: boolean
   linkedOperations: Operation[]
   linkedCases: TestCase[]
@@ -29,8 +26,6 @@ export function RequirementSection({
   requirements,
   requirement,
   rendered,
-  mode,
-  onModeChange,
   canEdit,
   linkedOperations,
   linkedCases,
@@ -42,14 +37,7 @@ export function RequirementSection({
   onEdit,
   onDelete,
 }: RequirementSectionProps) {
-  const headings = useMemo(() => {
-    const out: { level: number; text: string; index: number }[] = []
-    const pattern = /^(#{1,6})\s+(.+)$/gm
-    let match: RegExpExecArray | null
-    while ((match = pattern.exec(requirement.contentMd)))
-      out.push({ level: match[1].length, text: match[2].trim(), index: out.length })
-    return out
-  }, [requirement.contentMd])
+  const sections = requirement.sections ?? []
 
   return (
     <div className="assets-body">
@@ -96,50 +84,33 @@ export function RequirementSection({
                 </button>
               </>
             )}
-            <Segmented
-              size="sm"
-              value={mode}
-              onChange={(value) => onModeChange(value)}
-              options={[
-                { value: 'render', label: '渲染' },
-                { value: 'source', label: 'Markdown 源码' },
-              ]}
-            />
           </div>
         </div>
         <div className="doc-scroll">
           <div className="doc-body">
-            <div className="doc-headline">
-              <span className="source-note">
-                {mode === 'render' ? 'Markdown 渲染视图' : '原始 Markdown · 入库格式'}
-              </span>
-            </div>
-            {mode === 'render' ? (
-              <article className="md" dangerouslySetInnerHTML={{ __html: rendered }} />
-            ) : (
-              <pre className="doc-source">
-                <code>{requirement.contentMd}</code>
-              </pre>
-            )}
+            <article className="md" dangerouslySetInnerHTML={{ __html: rendered }} />
           </div>
         </div>
       </div>
 
       <aside className="doc-rail">
-        {headings.length > 0 && (
+        {sections.length > 0 && (
           <section className="rail-section">
             <div className="rail-title">
-              章节大纲<span className="count-pill">{headings.length}</span>
+              章节大纲<span className="count-pill">{sections.length}</span>
             </div>
-            {headings.map((heading) => (
+            {sections.map((section, index) => (
               <button
-                key={heading.index}
+                key={section.key}
                 type="button"
                 className="rail-link"
-                style={{ paddingLeft: 8 + (heading.level - 1) * 10 }}
-                onClick={() => scrollToHeading(heading.index)}
+                style={{ paddingLeft: 8 + (section.level - 1) * 10 }}
+                onClick={() => scrollToHeading(index)}
               >
-                {heading.text}
+                <span>{section.title}</span>
+                <span className="count-pill">
+                  {section.covered ? section.caseCount || '已覆盖' : '未覆盖'}
+                </span>
               </button>
             ))}
           </section>

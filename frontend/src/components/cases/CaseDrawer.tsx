@@ -77,25 +77,26 @@ export function CaseDrawer({ testCase, data, navigate, canEdit, onEditSpec, onAr
           <section className="drawer-section">
             <div className="rail-title">
               关联需求
-              <span className="count-pill">{requirements.length}</span>
+              <span className="count-pill">{testCase.requirementRefs.length}</span>
             </div>
-            {requirements.length ? (
-              requirements.map((item) => (
+            {testCase.requirementRefs.length ? (
+              testCase.requirementRefs.map((ref) => (
                 <button
                   type="button"
-                  key={item.id}
+                  key={`${ref.id}:${ref.sectionKey ?? ''}`}
                   className="rail-requirement rail-requirement-inline"
                   onClick={() =>
                     navigate({
                       module: 'assets',
                       assetTab: 'requirements',
-                      requirementId: item.id,
+                      requirementId: ref.id,
                       caseNodeid: '',
                     })
                   }
                 >
-                  <span className="mono-id">{item.id}</span>
-                  <strong>{item.title}</strong>
+                  <span className="mono-id">{ref.id}</span>
+                  <strong>{requirements.find((item) => item.id === ref.id)?.title ?? ref.id}</strong>
+                  <span className="asset-time">{ref.sectionTitle || '整篇'}</span>
                 </button>
               ))
             ) : (
