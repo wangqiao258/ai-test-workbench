@@ -59,6 +59,6 @@ def delete_project(
     db: Session = Depends(get_db),
 ) -> None:
     project = project_service.get_project_or_404(db, project_id)
-    project_service.delete_project(db, project, member.user_id)
+    project_service.delete_project(db, project)
     db.commit()
     get_storage().move_project_to_trash(project_id)

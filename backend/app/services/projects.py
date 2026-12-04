@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
@@ -73,21 +73,8 @@ def update_project(db: Session, project: Project, payload: ProjectUpdateIn) -> P
     return project
 
 
-def delete_project(db: Session, project: Project, actor_user_id: uuid.UUID) -> None:
-    membership_count = (
-        db.scalar(
-            select(func.count(ProjectMember.project_id)).where(
-                ProjectMember.user_id == actor_user_id
-            )
-        )
-        or 0
-    )
-    if membership_count <= 1:
-        raise ApiError(
-            409,
-            "last_project",
-            "这是你唯一参与的项目，删除后将无法进入工作台；请先创建或加入其他项目",
-        )
+def delete_project(db: Session, project: Project) -> None:
+    """允许删除唯一参与的项目：删除后顶栏仍可新建项目，不会被锁在工作台外。"""
     db.delete(project)
 
 

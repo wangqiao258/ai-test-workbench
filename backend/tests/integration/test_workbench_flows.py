@@ -1350,3 +1350,29 @@ def test_first_project_can_be_created_without_membership(client: TestClient, see
         json={"name": "无权限项目", "entries": []},
     )
     assert denied.status_code == 403, denied.text
+
+
+def test_last_project_can_be_deleted_then_recreated(
+    client: TestClient, seed, monkeypatch, tmp_path
+) -> None:
+    """删除唯一参与的项目后仍可重新创建，不再被 last_project 拦截。"""
+    monkeypatch.setattr(get_settings(), "storage_dir", str(tmp_path))
+    get_storage.cache_clear()
+    try:
+        deleted = client.delete(
+            f"/api/v1/projects/{seed.project_id}", headers=jwt_header(seed, "admin")
+        )
+        assert deleted.status_code == 204, deleted.text
+
+        listed = client.get("/api/v1/projects", headers=jwt_header(seed, "admin"))
+        assert listed.status_code == 200, listed.text
+        assert listed.json() == []
+
+        recreated = client.post(
+            "/api/v1/projects",
+            headers=jwt_header(seed, "admin"),
+            json={"name": "重建项目", "entries": []},
+        )
+        assert recreated.status_code == 201, recreated.text
+    finally:
+        get_storage.cache_clear()
