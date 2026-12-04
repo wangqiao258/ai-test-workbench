@@ -21,11 +21,10 @@ router = APIRouter(prefix="/requirements", tags=["ingest"])
 def next_requirements(
     limit: int = Query(default=3, ge=1, le=20),
     offset: int = Query(default=0, ge=0),
-    tag: str | None = Query(default=None),
     project: Project = Depends(require_token_scope(SCOPE_ASSETS_READ)),
     db: Session = Depends(get_db),
 ) -> RequirementQueueOut:
-    return build_requirement_queue(db, project.id, limit=limit, offset=offset, tag=tag)
+    return build_requirement_queue(db, project.id, limit=limit, offset=offset)
 
 
 @router.get("/{requirement_id}/associations", response_model=RequirementAssociationsOut)

@@ -1,10 +1,4 @@
-import type {
-  OperationParam,
-  OperationResponse,
-  ProjectToken,
-  Run,
-  SchemaField,
-} from '../../types'
+import type { OperationParam, OperationResponse, ProjectToken, Run, SchemaField } from '../../types'
 
 /**
  * 后端 DTO 与共享类型。
@@ -146,9 +140,6 @@ export interface BackendCase {
 export interface BackendRequirement {
   id: string
   title: string
-  version: string
-  tags: string[]
-  owner: string
   updatedAt: string
   contentMd: string
   operationIds: string[]

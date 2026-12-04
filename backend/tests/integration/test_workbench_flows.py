@@ -909,9 +909,9 @@ def test_strict_case_policy_and_claim(client: TestClient, seed) -> None:
     assert reuse["match"] == "nodeid"
 
     uploaded = client.post(
-        "/ingest/v1/requirements",
-        headers={**token_header(seed), "Idempotency-Key": "dedupe-requirement"},
-        json={"requirements": [{"external_id": "REQ-DEDUPE", "title": "去重需求"}]},
+        f"/api/v1/projects/{seed.project_id}/requirements",
+        headers=jwt_header(seed, "admin"),
+        json={"external_id": "REQ-DEDUPE", "title": "去重需求"},
     )
     assert uploaded.status_code == 200, uploaded.text
     associations = client.get(
@@ -1025,28 +1025,26 @@ def test_action_detail_compact_view(client: TestClient, seed) -> None:
     assert len(json.dumps(compact, ensure_ascii=False).encode()) < 4096
 
 
-def test_requirement_queue_filters_by_doc_tag(client: TestClient, seed) -> None:
-    response = client.post(
-        "/ingest/v1/requirements",
-        headers={**token_header(seed), "Idempotency-Key": "doc-tags"},
-        json={"requirements": [
-            {"external_id": "DOC-1-R1", "title": "登录", "tags": ["doc:DOC-1", "order:1"]},
-            {"external_id": "DOC-2-R1", "title": "下单", "tags": ["doc:DOC-2", "order:1"]},
-        ]},
-    )
-    assert response.status_code == 200, response.text
-    queue = client.get(
-        "/ingest/v1/requirements/next?tag=doc:DOC-1", headers=token_header(seed)
-    ).json()
-    assert [item["id"] for item in queue["items"]] == ["DOC-1-R1"]
+def test_requirement_queue_returns_whole_documents(client: TestClient, seed) -> None:
+    """需求以整篇文档入库，队列不再按 doc/order 标签过滤。"""
+    for external_id, title in (("登录文档", "登录"), ("下单文档", "下单")):
+        created = client.post(
+            f"/api/v1/projects/{seed.project_id}/requirements",
+            headers=jwt_header(seed, "admin"),
+            json={"external_id": external_id, "title": title},
+        )
+        assert created.status_code == 200, created.text
+    queue = client.get("/ingest/v1/requirements/next", headers=token_header(seed)).json()
+    assert {item["id"] for item in queue["items"]} == {"登录文档", "下单文档"}
+    assert queue["total"] == 2
 
 
 def test_requirement_outline_chunk_and_search(client: TestClient, seed) -> None:
     content = "# 登录\n第一段说明\n\n## 验收标准\n第二段说明"
     response = client.post(
-        "/ingest/v1/requirements",
-        headers={**token_header(seed), "Idempotency-Key": "md-modes"},
-        json={"requirements": [{"external_id": "REQ-MD", "title": "登录", "content_md": content}]},
+        f"/api/v1/projects/{seed.project_id}/requirements",
+        headers=jwt_header(seed, "admin"),
+        json={"external_id": "REQ-MD", "title": "登录", "content_md": content},
     )
     assert response.status_code == 200, response.text
     url = "/ingest/v1/requirements/REQ-MD"

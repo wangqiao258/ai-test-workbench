@@ -1,7 +1,7 @@
 {
   "scopes": [
     {"id": "assets:read", "label": "读资产", "description": "读取需求与 OpenAPI"},
-    {"id": "assets:write", "label": "资产读写", "description": "写入需求、契约，含读取"},
+    {"id": "assets:write", "label": "资产读写", "description": "写入契约，含读取"},
     {"id": "catalog:write", "label": "写用例目录", "description": "上报用例索引与 Git 来源"},
     {"id": "runs:read", "label": "读运行", "description": "读取运行批次与任务"},
     {"id": "runs:write", "label": "运行读写", "description": "上传运行结果与证据，含读取"},
@@ -27,7 +27,7 @@
     {
       "id": "assets",
       "label": "资产管理",
-      "hint": "读写需求与 OpenAPI，不读取测试凭据、不能上传运行",
+      "hint": "写入 OpenAPI 契约并读取需求，不读取测试凭据、不能上传运行",
       "scopes": ["assets:write"]
     }
   ]
