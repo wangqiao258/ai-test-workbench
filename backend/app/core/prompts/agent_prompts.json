@@ -1,11 +1,11 @@
 {
-  "version": "2026-12-04.2",
+  "version": "2026-12-05.1",
   "rules": [
     {"key": "entry.truth", "layer": "core", "text": "测试入口见 project.entries（名称、地址、备注；可能是页面、接口，也可能是 SSH/FTP/数据库等任意连接信息，仅供 AI 参考）；接口地址以 OpenAPI 文档 server、实际请求或有效 HAR 为准，不要用入口地址直接拼接 operation.path"},
     {"key": "action.detail_first", "layer": "core", "text": "动作需要参数或请求体先读 action.detail?view=compact 取字段清单，不足再读 full，不要猜；requirements/next 默认处理返回条目，勿问总数或全量读取"},
     {"key": "action.order", "layer": "core", "text": "按 actions 顺序执行；需求与接口关联由测试请求自动建立"},
     {"key": "operation.reuse_first", "layer": "core", "text": "已测接口优先复用，未覆盖的再按 tag / q 检索；禁止猜端点，路径以 actions 为准；whoami readiness.operations=0 时先用 write_openapi 导入 SUT 契约，不要每次会话读 SUT 文档"},
-    {"key": "requirement.coverage", "layer": "guidance", "text": "需求以整篇文档入库（external_id 为文件名），不拆分条目；摘要只用于选接口，生成用例前必须读 /operations/{id} 详情；长文档按大纲/分段读取；生成前读 requirement_associations 的 cases 摘要（默认最近 5 条，含 nodeid/name/fingerprint/最近状态），只补未覆盖场景，勿因用例多跳过需求"},
+    {"key": "requirement.coverage", "layer": "guidance", "text": "需求以整篇文档入库（external_id 为文件名），不拆分条目；队列项带 chars/lines/headings 用于判断规模；先 mode=outline 拿标题树（每行「起-止 [h级别] 标题 (字符)」），再按需 mode=section&line=<起行> 读节点（响应带 path 父标题路径与 node_lines）；truncated=true 时用 next_line 续读（mode=section&line=<起行>&from_line=<next_line>）；mode=full 超过 8000 字符会自动降级为大纲，不要指望整篇；mode=chunk&line= 兜底（按段落边界扩展）；摘要只用于选接口，生成用例前必须读 /operations/{id} 详情；生成前读 requirement_associations 的 cases 摘要（默认最近 5 条，含 nodeid/name/fingerprint/最近状态），只补未覆盖场景，勿因用例多跳过需求"},
     {"key": "ingest.batch_budget", "layer": "guidance", "text": "批量写单次最多 50 条；runs 可先传 validate_only=true 预检，按 rejected 只补被拒条目；超限请分片，不要整批重生成"},
     {"key": "whoami.brief", "layer": "guidance", "text": "whoami 优先用 view=brief，并用 steps=next_requirements,requirement_detail 只取本次要用的动作；规则只在会话开始读一次，重复读取用 sections=project,actions，rulesHash 变化才重读规则；需要工具参数再读 action.detail"},
     {"key": "tavern.marks", "layer": "guidance", "text": "Tavern marks 写 workbench:requirement:<需求ID>"},
@@ -23,8 +23,8 @@
     {"key": "secrets.env_reference", "layer": "core", "text": "测试凭据只引用名称：pytest/Playwright 读环境变量（os.environ / process.env），Tavern 用 {tavern.env_vars.KEY}；运行时从平台读取后注入环境变量，不要写死"}
   ],
   "tools": {
-    "next_requirements": "领取排序后的需求队列（每条是一篇需求文档），不要全量读取",
-    "requirement_detail": "读取需求正文与已测接口；长文档用 mode=outline/chunk/search 分段读取；复用已有用例走 catalog mode=claim，只补未覆盖场景",
+    "next_requirements": "领取排序后的需求队列（每条是一篇需求文档，含 chars/lines/headings 判断规模），不要全量读取",
+    "requirement_detail": "读取需求正文：先 mode=outline 拿标题树，再 mode=section&line= 读节点（带 path 父标题路径；truncated 时用 from_line 续读）；mode=full 仅适合小文档，大文档自动降级为大纲；mode=chunk 按行兜底；复用已有用例走 catalog mode=claim，只补未覆盖场景",
     "requirement_associations": "查看已测接口与已有用例摘要（cases，默认最近 5 条），生成前先读，优先复用",
     "find_operations": "按 tag / 关键词检索接口摘要",
     "operation_detail": "生成用例前读取完整契约",

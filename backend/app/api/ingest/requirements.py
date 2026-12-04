@@ -16,6 +16,8 @@ from app.services.requirement_queue import build_requirement_queue
 
 router = APIRouter(prefix="/requirements", tags=["ingest"])
 
+FULL_LIMIT = 8000
+
 
 @router.get("/next", response_model=RequirementQueueOut)
 def next_requirements(
@@ -38,40 +40,89 @@ def get_requirement_associations(
     return requirement_associations(db, project.id, requirement_id, limit=limit)
 
 
+def _nodes(lines: list[str]) -> list[tuple[int, int, int, str]]:
+    """每个标题的 (起, 止, 级别, 标题)：止于下一个同级或更高级标题。"""
+    heads: list[tuple[int, int, str]] = []
+    for index, line in enumerate(lines):
+        text = line.lstrip()
+        if text.startswith("#"):
+            level = len(text) - len(text.lstrip("#"))
+            heads.append((index, level, text[level:].strip()))
+    nodes: list[tuple[int, int, int, str]] = []
+    for index, (start, level, title) in enumerate(heads):
+        end = next((h[0] for h in heads[index + 1:] if h[1] <= level), len(lines))
+        nodes.append((start, end, level, title))
+    return nodes
+
+
+def _path(nodes: list[tuple[int, int, int, str]], index: int) -> list[str]:
+    """从根标题到该节点的标题路径，补齐 AI 读片段时缺失的上下文。"""
+    chain, level = [nodes[index][3]], nodes[index][2]
+    for j in range(index - 1, -1, -1):
+        if nodes[j][2] < level:
+            chain.append(nodes[j][3])
+            level = nodes[j][2]
+    return chain[::-1]
+
+
+def _read(lines: list[str], start: int, end: int, limit: int) -> tuple[str, bool, int | None]:
+    """读 [start, end)，按段落边界在 limit 字符内截断，返回 (正文, 是否截断, 续读行号)。"""
+    taken, size, stop = [], 0, end
+    for index in range(start, end):
+        if size + len(lines[index]) + 1 > limit:
+            stop = index
+            break
+        taken.append(lines[index])
+        size += len(lines[index]) + 1
+    while stop < end and len(taken) > 1 and taken[-1].strip():
+        taken.pop()
+        stop -= 1
+    return "\n".join(taken), stop < end, (stop if stop < end else None)
+
+
 @router.get("/{requirement_id}", response_model=RequirementOut)
 def get_requirement(
     requirement_id: str,
-    mode: Literal["full", "outline", "chunk", "search", "section"] = "full",
-    q: str | None = Query(default=None, max_length=120),
-    chunk: int = Query(default=0, ge=0), before: int = Query(default=1, ge=0, le=20),
-    after: int = Query(default=1, ge=0, le=20),
+    mode: Literal["full", "outline", "section", "chunk"] = "full",
+    line: int = Query(default=0, ge=0),
+    from_line: int = Query(default=0, ge=0),
+    limit: int = Query(default=4000, ge=200, le=20000),
     project: Project = Depends(require_token_scope(SCOPE_ASSETS_READ)),
     db: Session = Depends(get_db),
 ) -> RequirementOut:
     requirement = load_requirement(db, project.id, requirement_id)
     result = requirement_out_one(db, project.id, requirement)
-    if mode == "full":
+    text = requirement.content_md or ""
+    lines = text.splitlines()
+    nodes = _nodes(lines)
+    result.total_chars, result.headings = len(text), len(nodes)
+    if mode == "full" and result.total_chars <= FULL_LIMIT:
         return result
-    lines = (requirement.content_md or "").splitlines()
-    if mode == "outline":
-        heads = [f"{i}: {line}" for i, line in enumerate(lines) if line.lstrip().startswith("#")]
-        result.content_md = "\n".join(heads or [f"{i}: {line}" for i, line in enumerate(lines[:20])])[:4000]
+    if mode in ("full", "outline"):
+        result.degraded = mode == "full"
+        rows: list[str] = []
+        size, stop = 0, None
+        for start, end, level, title in nodes:
+            row = f"{start}-{end} [h{level}] {title} ({sum(len(item) + 1 for item in lines[start:end])}字)"
+            if start < from_line:
+                continue
+            if size + len(row) + 1 > limit:
+                stop = start
+                break
+            rows.append(row)
+            size += len(row) + 1
+        result.content_md, result.truncated, result.next_line = "\n".join(rows), stop is not None, stop
         return result
-    if mode in ("search", "section"):
-        chunk = next((i for i, line in enumerate(lines) if q and q.lower() in line.lower()), -1)
-        if chunk < 0:
-            result.content_md = ""
-            return result
-        if mode == "section":
-            head = next((i for i in range(chunk, -1, -1) if lines[i][:3] in {"# ", "## "}), 0)
-            end = next((i for i in range(head + 1, len(lines)) if lines[i][:3] in {"# ", "## "}),
-                       len(lines))
-            result.content_md = "\n".join(lines[head:end])[:4000]
-            return result
-    start, end = max(0, chunk - before), min(len(lines), chunk + after + 1)
-    while start > 0 and lines[start - 1].strip():
-        start -= 1
-    while end < len(lines) and lines[end].strip():
-        end += 1
-    result.content_md = "\n".join(lines[start:end])[:4000]
+    if mode == "section":
+        index = max((i for i, node in enumerate(nodes) if node[0] <= line), default=None)
+        start, end = (nodes[index][0], nodes[index][1]) if index is not None else (0, len(lines))
+        result.path = _path(nodes, index) if index is not None else []
+    else:
+        start, end = min(line, max(len(lines) - 1, 0)), min(line + 1, len(lines))
+        while start > 0 and lines[start - 1].strip():
+            start -= 1
+        while end < len(lines) and lines[end].strip():
+            end += 1
+    result.node_lines = [start, end]
+    result.content_md, result.truncated, result.next_line = _read(lines, max(start, from_line), end, limit)
     return result
