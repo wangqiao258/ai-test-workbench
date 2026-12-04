@@ -1,12 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AppData, Defect, Finding, Navigate, NavState, Run, ToastTone, Verdict } from '../types'
-import {
-  findingTarget,
-  formatDateTime,
-  latestOccurrence,
-  occurrenceForCase,
-  severityRank,
-} from '../utils/format'
+import { findingTarget, formatDateTime, latestOccurrence, occurrenceForCase, severityRank } from '../utils/format'
 import { EmptyState, FindingTypeBadge, Icon, Segmented, SeverityBadge, VerdictStamp } from './ui'
 import { FindingReport } from './FindingReport'
 
@@ -50,7 +44,7 @@ export function FindingsPanel({ run, nodeid, data, nav, navigate, onJudge, onToa
     .sort(
       (left, right) =>
         severityRank[left.suggestedSeverity] - severityRank[right.suggestedSeverity] ||
-        right.createdAt.localeCompare(left.createdAt)
+        right.createdAt.localeCompare(left.createdAt),
     )
 
   useEffect(() => {
@@ -89,7 +83,7 @@ export function FindingsPanel({ run, nodeid, data, nav, navigate, onJudge, onToa
         .sort(
           (left, right) =>
             severityRank[left.suggestedSeverity] - severityRank[right.suggestedSeverity] ||
-            right.createdAt.localeCompare(left.createdAt)
+            right.createdAt.localeCompare(left.createdAt),
         )[0]
       navigate(next ? findingTarget(next) : { findingId: '' })
     } catch {
@@ -177,15 +171,31 @@ export function FindingsPanel({ run, nodeid, data, nav, navigate, onJudge, onToa
 
                   {active && (
                     <div className="finding-detail">
-                      <FindingReport summary={finding.summary} impact={finding.impact}
-                        expected={current?.expected || finding.expected} actual={current?.actual || finding.actual} rootCause={finding.rootCause}>
+                      <FindingReport
+                        summary={finding.summary}
+                        impact={finding.impact}
+                        expected={current?.expected || finding.expected}
+                        actual={current?.actual || finding.actual}
+                        rootCause={finding.rootCause}
+                      >
                         {!!current?.evidence?.length && (
                           <div className="finding-field">
                             <span className="field-label">证据位置</span>
                             <div className="case-row-meta">
                               {current.evidence.map((index, position) => (
-                                <button key={`${index}-${position}`} type="button" className="inline-link"
-                                  onClick={(event) => { event.stopPropagation(); navigate({ exchangeIndex: index, evidenceNodeid: current.nodeid, findingId: current.id }) }}>
+                                <button
+                                  key={`${index}-${position}`}
+                                  type="button"
+                                  className="inline-link"
+                                  onClick={(event) => {
+                                    event.stopPropagation()
+                                    navigate({
+                                      exchangeIndex: index,
+                                      evidenceNodeid: current.nodeid,
+                                      findingId: current.id,
+                                    })
+                                  }}
+                                >
                                   步骤 {position + 1} · 第 {index + 1} 次
                                 </button>
                               ))}
@@ -197,8 +207,20 @@ export function FindingsPanel({ run, nodeid, data, nav, navigate, onJudge, onToa
                             <span className="field-label">回归记录 {finding.occurrences.length} 次</span>
                             <div className="case-row-meta">
                               {finding.occurrences.map((occurrence) => (
-                                <button key={occurrence.id} type="button" className="inline-link"
-                                  onClick={(event) => { event.stopPropagation(); navigate({ runId: occurrence.runId, evidenceNodeid: occurrence.nodeid, exchangeIndex: occurrence.exchangeIndex ?? 0, findingId: occurrence.id }) }}>
+                                <button
+                                  key={occurrence.id}
+                                  type="button"
+                                  className="inline-link"
+                                  onClick={(event) => {
+                                    event.stopPropagation()
+                                    navigate({
+                                      runId: occurrence.runId,
+                                      evidenceNodeid: occurrence.nodeid,
+                                      exchangeIndex: occurrence.exchangeIndex ?? 0,
+                                      findingId: occurrence.id,
+                                    })
+                                  }}
+                                >
                                   {occurrence.runId} · {formatDateTime(occurrence.createdAt)}
                                 </button>
                               ))}

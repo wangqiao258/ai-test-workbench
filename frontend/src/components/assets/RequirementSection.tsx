@@ -1,12 +1,11 @@
 import { useMemo, useState } from 'react'
-import type {
-  Navigate,
-  Operation,
-  Requirement,
-  TestCase,
-} from '../../types'
+import type { Navigate, Operation, Requirement, TestCase } from '../../types'
 import { formatDateTime } from '../../utils/format'
 import { Icon, LoadMore, MethodTag, RunStatusBadge, Segmented } from '../ui'
+
+const scrollToHeading = (index: number) => {
+  document.getElementById(`md-h-${index}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
 
 interface RequirementSectionProps {
   requirements: Requirement[]
@@ -17,7 +16,10 @@ interface RequirementSectionProps {
   canEdit: boolean
   linkedOperations: Operation[]
   linkedCases: TestCase[]
-  caseTotal: number; caseHasMore: boolean; caseLoading: boolean; onLoadMoreCases: () => void
+  caseTotal: number
+  caseHasMore: boolean
+  caseLoading: boolean
+  onLoadMoreCases: () => void
   navigate: Navigate
   onEdit: () => void
   onDelete: () => void
@@ -32,7 +34,10 @@ export function RequirementSection({
   canEdit,
   linkedOperations,
   linkedCases,
-  caseTotal, caseHasMore, caseLoading, onLoadMoreCases,
+  caseTotal,
+  caseHasMore,
+  caseLoading,
+  onLoadMoreCases,
   navigate,
   onEdit,
   onDelete,
@@ -48,11 +53,13 @@ export function RequirementSection({
     const out: { level: number; text: string; index: number }[] = []
     const pattern = /^(#{1,6})\s+(.+)$/gm
     let match: RegExpExecArray | null
-    while ((match = pattern.exec(requirement.contentMd))) out.push({ level: match[1].length, text: match[2].trim(), index: out.length })
+    while ((match = pattern.exec(requirement.contentMd)))
+      out.push({ level: match[1].length, text: match[2].trim(), index: out.length })
     return out
   }, [requirement.contentMd])
-  const visible = (docFilter === 'all' ? requirements : requirements.filter((item) => item.tags.includes(docFilter)))
-    .filter((item) => !docsOnly || item.tags.includes('type:doc') || item.tags.includes('doc'))
+  const visible = (
+    docFilter === 'all' ? requirements : requirements.filter((item) => item.tags.includes(docFilter))
+  ).filter((item) => !docsOnly || item.tags.includes('type:doc') || item.tags.includes('doc'))
 
   return (
     <div className="assets-body">
@@ -60,25 +67,43 @@ export function RequirementSection({
         <div className="asset-list-head">
           <span>需求文档</span>
           <span className="count-pill">{visible.length}</span>
-          <button type="button" className={`btn btn-ghost btn-xs ${docsOnly ? 'is-active' : ''}`} onClick={() => setDocsOnly((value) => !value)}>{docsOnly ? '全部' : '文档'}</button>
+          <button
+            type="button"
+            className={`btn btn-ghost btn-xs ${docsOnly ? 'is-active' : ''}`}
+            onClick={() => setDocsOnly((value) => !value)}
+          >
+            {docsOnly ? '全部' : '文档'}
+          </button>
         </div>
         {docs.length > 1 && (
           <select className="select select-sm" value={docFilter} onChange={(event) => setDocFilter(event.target.value)}>
             <option value="all">全部文档</option>
-            {docs.map((doc) => <option key={doc} value={doc}>{doc.replace('doc:', '')}</option>)}
+            {docs.map((doc) => (
+              <option key={doc} value={doc}>
+                {doc.replace('doc:', '')}
+              </option>
+            ))}
           </select>
         )}
         <div className="asset-list-scroll">
           {visible.map((item) => (
-            <button key={item.id} type="button" className={`asset-item ${item.id === requirement.id ? 'is-active' : ''}`}
-              onClick={() => navigate({ assetTab: 'requirements', requirementId: item.id })}>
+            <button
+              key={item.id}
+              type="button"
+              className={`asset-item ${item.id === requirement.id ? 'is-active' : ''}`}
+              onClick={() => navigate({ assetTab: 'requirements', requirementId: item.id })}
+            >
               <div className="asset-item-top">
                 <span className="mono-id">{item.id}</span>
                 <span className="asset-version">{item.version}</span>
               </div>
               <div className="asset-item-title">{item.title}</div>
               <div className="asset-item-meta">
-                {item.tags.slice(0, 2).map((tag) => <span className="tag" key={tag}>{tag}</span>)}
+                {item.tags.slice(0, 2).map((tag) => (
+                  <span className="tag" key={tag}>
+                    {tag}
+                  </span>
+                ))}
                 <span className="asset-time">{formatDateTime(item.updatedAt)}</span>
               </div>
             </button>
@@ -99,15 +124,24 @@ export function RequirementSection({
             {canEdit && (
               <>
                 <button type="button" className="btn btn-ghost btn-xs" onClick={onEdit}>
-                  <Icon name="file" size={13} />编辑
+                  <Icon name="file" size={13} />
+                  编辑
                 </button>
                 <button type="button" className="btn btn-ghost btn-xs" onClick={onDelete}>
-                  <Icon name="x" size={13} />删除
+                  <Icon name="x" size={13} />
+                  删除
                 </button>
               </>
             )}
-            <Segmented size="sm" value={mode} onChange={(value) => onModeChange(value)}
-              options={[{ value: 'render', label: '渲染' }, { value: 'source', label: 'Markdown 源码' }]} />
+            <Segmented
+              size="sm"
+              value={mode}
+              onChange={(value) => onModeChange(value)}
+              options={[
+                { value: 'render', label: '渲染' },
+                { value: 'source', label: 'Markdown 源码' },
+              ]}
+            />
           </div>
         </div>
         <div className="doc-scroll">
@@ -121,16 +155,11 @@ export function RequirementSection({
                 ))}
               </div>
               <span className="source-note">
-                {mode === 'render'
-                  ? 'Markdown 渲染视图'
-                  : '原始 Markdown · 入库格式'}
+                {mode === 'render' ? 'Markdown 渲染视图' : '原始 Markdown · 入库格式'}
               </span>
             </div>
             {mode === 'render' ? (
-              <article
-                className="md"
-                dangerouslySetInnerHTML={{ __html: rendered }}
-              />
+              <article className="md" dangerouslySetInnerHTML={{ __html: rendered }} />
             ) : (
               <pre className="doc-source">
                 <code>{requirement.contentMd}</code>
@@ -143,8 +172,20 @@ export function RequirementSection({
       <aside className="doc-rail">
         {isDoc && headings.length > 0 && (
           <section className="rail-section">
-            <div className="rail-title">章节大纲<span className="count-pill">{headings.length}</span></div>
-            {headings.map((heading) => <button key={heading.index} type="button" className="rail-link" style={{ paddingLeft: 8 + (heading.level - 1) * 10 }} onClick={() => document.getElementById(`md-h-${heading.index}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{heading.text}</button>)}
+            <div className="rail-title">
+              章节大纲<span className="count-pill">{headings.length}</span>
+            </div>
+            {headings.map((heading) => (
+              <button
+                key={heading.index}
+                type="button"
+                className="rail-link"
+                style={{ paddingLeft: 8 + (heading.level - 1) * 10 }}
+                onClick={() => scrollToHeading(heading.index)}
+              >
+                {heading.text}
+              </button>
+            ))}
           </section>
         )}
         <section className="rail-section">
@@ -188,9 +229,7 @@ export function RequirementSection({
                 key={item.nodeid}
                 type="button"
                 className="rail-case"
-                onClick={() =>
-                  navigate({ module: 'cases', caseNodeid: item.nodeid })
-                }
+                onClick={() => navigate({ module: 'cases', caseNodeid: item.nodeid })}
               >
                 <RunStatusBadge status={item.lastStatus} />
                 <span className="rail-case-name">{item.name}</span>

@@ -41,26 +41,44 @@ export function AssetsView({ data, nav, navigate, canEdit, onRefresh, onToast }:
   useEffect(() => {
     if (!requirementId) return
     let alive = true
-    api.fetchRequirement(nav.projectId, requirementId)
-      .then((item) => { if (alive) setDetail(item) })
+    api
+      .fetchRequirement(nav.projectId, requirementId)
+      .then((item) => {
+        if (alive) setDetail(item)
+      })
       .catch(() => {})
-    return () => { alive = false }
+    return () => {
+      alive = false
+    }
   }, [nav.projectId, requirementId, requirementSummary?.updatedAt])
 
   useEffect(() => {
     if (!requirementId) return
     setCasesLoading(true)
-    api.fetchCasesPage(nav.projectId, { requirement: requirementId, page: 1 })
-      .then((result) => { setLinkedCases(result.items); setCaseTotal(result.total); setCasePage(1) })
-      .catch(() => { setLinkedCases([]); setCaseTotal(0) })
+    api
+      .fetchCasesPage(nav.projectId, { requirement: requirementId, page: 1 })
+      .then((result) => {
+        setLinkedCases(result.items)
+        setCaseTotal(result.total)
+        setCasePage(1)
+      })
+      .catch(() => {
+        setLinkedCases([])
+        setCaseTotal(0)
+      })
       .finally(() => setCasesLoading(false))
   }, [nav.projectId, requirementId])
 
   const loadMoreCases = () => {
     if (!requirementId || casesLoading) return
     setCasesLoading(true)
-    api.fetchCasesPage(nav.projectId, { requirement: requirementId, page: casePage + 1 })
-      .then((result) => { setLinkedCases((prev) => [...prev, ...result.items]); setCaseTotal(result.total); setCasePage(casePage + 1) })
+    api
+      .fetchCasesPage(nav.projectId, { requirement: requirementId, page: casePage + 1 })
+      .then((result) => {
+        setLinkedCases((prev) => [...prev, ...result.items])
+        setCaseTotal(result.total)
+        setCasePage(casePage + 1)
+      })
       .catch(() => onToast('加载关联用例失败', 'danger'))
       .finally(() => setCasesLoading(false))
   }
@@ -69,7 +87,7 @@ export function AssetsView({ data, nav, navigate, canEdit, onRefresh, onToast }:
 
   const linkedOperations = useMemo(
     () => data.openapi.flatMap((item) => item.operations).filter((item) => requirement?.operationIds.includes(item.id)),
-    [data.openapi, requirement]
+    [data.openapi, requirement],
   )
 
   const opGroups = useMemo(() => {
@@ -242,7 +260,7 @@ export function AssetsView({ data, nav, navigate, canEdit, onRefresh, onToast }:
             导入 OpenAPI
           </button>
         </div>
-      ) : undefined
+      ) : undefined,
     )
   }
 
@@ -256,7 +274,7 @@ export function AssetsView({ data, nav, navigate, canEdit, onRefresh, onToast }:
             导入需求
           </button>
         </div>
-      ) : undefined
+      ) : undefined,
     )
   }
 
@@ -270,7 +288,7 @@ export function AssetsView({ data, nav, navigate, canEdit, onRefresh, onToast }:
             导入 OpenAPI
           </button>
         </div>
-      ) : undefined
+      ) : undefined,
     )
   }
 

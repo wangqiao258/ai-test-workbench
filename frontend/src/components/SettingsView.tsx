@@ -10,13 +10,21 @@ import { PromptEditorSection } from './PromptEditorSection'
 export type SettingsSection = 'prompts' | 'basic' | 'rules' | 'tokens' | 'secrets' | 'danger' | 'account'
 
 const PROJECT_TABS: { id: SettingsSection; label: string }[] = [
-  { id: 'basic', label: '基本资料' }, { id: 'rules', label: 'AI 规则' }, { id: 'tokens', label: '接入令牌' },
-  { id: 'secrets', label: '测试凭据' }, { id: 'danger', label: '危险操作' },
+  { id: 'basic', label: '基本资料' },
+  { id: 'rules', label: 'AI 规则' },
+  { id: 'tokens', label: '接入令牌' },
+  { id: 'secrets', label: '测试凭据' },
+  { id: 'danger', label: '危险操作' },
 ]
 
 const SCOPE: Record<SettingsSection, string> = {
-  prompts: '平台配置 · 影响所有项目', basic: '项目配置 · 仅当前项目', rules: '项目配置 · 覆盖平台规则',
-  tokens: '项目配置 · 仅当前项目', secrets: '项目配置 · 仅当前项目', danger: '项目配置 · 不可恢复', account: '个人配置 · 仅本人',
+  prompts: '平台配置 · 影响所有项目',
+  basic: '项目配置 · 仅当前项目',
+  rules: '项目配置 · 覆盖平台规则',
+  tokens: '项目配置 · 仅当前项目',
+  secrets: '项目配置 · 仅当前项目',
+  danger: '项目配置 · 不可恢复',
+  account: '个人配置 · 仅本人',
 }
 
 interface Props {
@@ -30,7 +38,16 @@ interface Props {
   onChangePassword: (currentPassword: string, newPassword: string) => Promise<void>
 }
 
-export function SettingsView({ section, onSection, onClose, project, canEdit, onUpdateProject, onDeleteProject, onChangePassword }: Props) {
+export function SettingsView({
+  section,
+  onSection,
+  onClose,
+  project,
+  canEdit,
+  onUpdateProject,
+  onDeleteProject,
+  onChangePassword,
+}: Props) {
   const [name, setName] = useState('')
   const [entries, setEntries] = useState<ProjectEntry[]>([emptyEntry()])
   const [testRepoUrl, setTestRepoUrl] = useState('')
@@ -64,7 +81,13 @@ export function SettingsView({ section, onSection, onClose, project, canEdit, on
     setProjectBusy(true)
     setProjectError('')
     try {
-      await onUpdateProject(project.id, { name: name.trim(), entries: checked.entries, testRepoUrl: testRepoUrl.trim(), testRepoRef: testRepoRef.trim(), casePolicy })
+      await onUpdateProject(project.id, {
+        name: name.trim(),
+        entries: checked.entries,
+        testRepoUrl: testRepoUrl.trim(),
+        testRepoRef: testRepoRef.trim(),
+        casePolicy,
+      })
     } catch (err) {
       setProjectError(err instanceof Error ? err.message : '保存项目失败')
     } finally {
@@ -104,38 +127,100 @@ export function SettingsView({ section, onSection, onClose, project, canEdit, on
 
   const basicPanel = (
     <div className="form-grid">
-      <label className="form-field form-field-wide"><span>项目名称 *</span>
-        <input value={name} onChange={(event) => setName(event.target.value)} /></label>
+      <label className="form-field form-field-wide">
+        <span>项目名称 *</span>
+        <input value={name} onChange={(event) => setName(event.target.value)} />
+      </label>
       <ProjectEntriesEditor entries={entries} onChange={setEntries} />
-      <label className="form-field form-field-wide"><span>测试仓库地址</span>
-        <input value={testRepoUrl} placeholder="git@github.com:acme/qa.git" spellCheck={false} onChange={(event) => setTestRepoUrl(event.target.value)} /></label>
-      <label className="form-field"><span>测试仓库分支</span>
-        <input value={testRepoRef} placeholder="main" spellCheck={false} onChange={(event) => setTestRepoRef(event.target.value)} /></label>
-      <label className="form-field"><span>用例策略</span>
-        <select className="select" value={casePolicy} onChange={(event) => setCasePolicy(event.target.value as 'advisory' | 'strict')}>
-          <option value="advisory">宽松：重复用例自动合并</option><option value="strict">严格：只接受已登记用例</option></select></label>
-      <p className="dialog-note form-field-wide">AI 生成用例后先 commit 并 push 到该仓库，再上报用例索引；平台只存索引与证据，不克隆仓库。</p>
+      <label className="form-field form-field-wide">
+        <span>测试仓库地址</span>
+        <input
+          value={testRepoUrl}
+          placeholder="git@github.com:acme/qa.git"
+          spellCheck={false}
+          onChange={(event) => setTestRepoUrl(event.target.value)}
+        />
+      </label>
+      <label className="form-field">
+        <span>测试仓库分支</span>
+        <input
+          value={testRepoRef}
+          placeholder="main"
+          spellCheck={false}
+          onChange={(event) => setTestRepoRef(event.target.value)}
+        />
+      </label>
+      <label className="form-field">
+        <span>用例策略</span>
+        <select
+          className="select"
+          value={casePolicy}
+          onChange={(event) => setCasePolicy(event.target.value as 'advisory' | 'strict')}
+        >
+          <option value="advisory">宽松：重复用例自动合并</option>
+          <option value="strict">严格：只接受已登记用例</option>
+        </select>
+      </label>
+      <p className="dialog-note form-field-wide">
+        AI 生成用例后先 commit 并 push 到该仓库，再上报用例索引；平台只存索引与证据，不克隆仓库。
+      </p>
       {projectError && <p className="dialog-error form-field-wide">{projectError}</p>}
       <div className="token-create form-field-wide">
-        <button type="button" className="btn btn-primary btn-xs" onClick={() => void saveProject()} disabled={projectBusy}>
-          {projectBusy ? '保存中…' : '保存修改'}</button>
+        <button
+          type="button"
+          className="btn btn-primary btn-xs"
+          onClick={() => void saveProject()}
+          disabled={projectBusy}
+        >
+          {projectBusy ? '保存中…' : '保存修改'}
+        </button>
       </div>
     </div>
   )
 
   const accountPanel = (
     <div className="form-grid">
-      <label className="form-field form-field-wide"><span>当前密码</span>
-        <input type="password" value={currentPassword} autoComplete="current-password" placeholder="请输入当前密码" onChange={(event) => setCurrentPassword(event.target.value)} /></label>
-      <label className="form-field"><span>新密码</span>
-        <input type="password" value={newPassword} autoComplete="new-password" placeholder="至少 8 位" onChange={(event) => setNewPassword(event.target.value)} /></label>
-      <label className="form-field"><span>确认新密码</span>
-        <input type="password" value={confirmPassword} autoComplete="new-password" placeholder="再次输入新密码" onChange={(event) => setConfirmPassword(event.target.value)} /></label>
+      <label className="form-field form-field-wide">
+        <span>当前密码</span>
+        <input
+          type="password"
+          value={currentPassword}
+          autoComplete="current-password"
+          placeholder="请输入当前密码"
+          onChange={(event) => setCurrentPassword(event.target.value)}
+        />
+      </label>
+      <label className="form-field">
+        <span>新密码</span>
+        <input
+          type="password"
+          value={newPassword}
+          autoComplete="new-password"
+          placeholder="至少 8 位"
+          onChange={(event) => setNewPassword(event.target.value)}
+        />
+      </label>
+      <label className="form-field">
+        <span>确认新密码</span>
+        <input
+          type="password"
+          value={confirmPassword}
+          autoComplete="new-password"
+          placeholder="再次输入新密码"
+          onChange={(event) => setConfirmPassword(event.target.value)}
+        />
+      </label>
       <p className="dialog-note form-field-wide">修改成功后会退出登录，需要使用新密码重新登录。</p>
       {passwordError && <p className="dialog-error form-field-wide">{passwordError}</p>}
       <div className="token-create form-field-wide">
-        <button type="button" className="btn btn-primary btn-xs" onClick={() => void savePassword()} disabled={passwordBusy}>
-          {passwordBusy ? '修改中…' : '修改密码'}</button>
+        <button
+          type="button"
+          className="btn btn-primary btn-xs"
+          onClick={() => void savePassword()}
+          disabled={passwordBusy}
+        >
+          {passwordBusy ? '修改中…' : '修改密码'}
+        </button>
       </div>
     </div>
   )
@@ -143,11 +228,21 @@ export function SettingsView({ section, onSection, onClose, project, canEdit, on
   const dangerPanel = (
     <>
       <p className="dialog-note">删除项目会一并移除其需求、接口、用例、运行、证据与缺陷，且不可恢复。</p>
-      {confirmDelete && <p className="dialog-note dialog-note-danger">再次点击「确认删除」将永久删除项目 {project?.name}，该操作不可撤销。</p>}
+      {confirmDelete && (
+        <p className="dialog-note dialog-note-danger">
+          再次点击「确认删除」将永久删除项目 {project?.name}，该操作不可撤销。
+        </p>
+      )}
       {projectError && <p className="dialog-error">{projectError}</p>}
       <div className="token-create">
-        <button type="button" className="btn btn-danger btn-xs" onClick={() => void removeProject()} disabled={projectBusy}>
-          {confirmDelete ? '确认删除' : '删除项目'}</button>
+        <button
+          type="button"
+          className="btn btn-danger btn-xs"
+          onClick={() => void removeProject()}
+          disabled={projectBusy}
+        >
+          {confirmDelete ? '确认删除' : '删除项目'}
+        </button>
       </div>
     </>
   )
@@ -173,21 +268,56 @@ export function SettingsView({ section, onSection, onClose, project, canEdit, on
           <p className="view-desc">{SCOPE[section]}</p>
         </div>
         <div className="view-head-actions">
-          <button type="button" className="btn btn-ghost btn-xs" onClick={onClose}>返回工作台</button>
+          <button type="button" className="btn btn-ghost btn-xs" onClick={onClose}>
+            返回工作台
+          </button>
         </div>
       </div>
       <div className="view-body" style={{ overflow: 'auto' }}>
         <div className="settings-tabs" role="tablist" aria-label="设置分区">
-          <button type="button" role="tab" aria-selected={primary === 'prompts'} className={`settings-tab ${primary === 'prompts' ? 'is-active' : ''}`} onClick={() => onSection('prompts')}>全局提示词</button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={primary === 'prompts'}
+            className={`settings-tab ${primary === 'prompts' ? 'is-active' : ''}`}
+            onClick={() => onSection('prompts')}
+          >
+            全局提示词
+          </button>
           {project && (
-            <button type="button" role="tab" aria-selected={primary === 'project'} className={`settings-tab ${primary === 'project' ? 'is-active' : ''}`} onClick={() => onSection('basic')}>项目设置</button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={primary === 'project'}
+              className={`settings-tab ${primary === 'project' ? 'is-active' : ''}`}
+              onClick={() => onSection('basic')}
+            >
+              项目设置
+            </button>
           )}
-          <button type="button" role="tab" aria-selected={primary === 'account'} className={`settings-tab ${primary === 'account' ? 'is-active' : ''}`} onClick={() => onSection('account')}>账号与密码</button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={primary === 'account'}
+            className={`settings-tab ${primary === 'account' ? 'is-active' : ''}`}
+            onClick={() => onSection('account')}
+          >
+            账号与密码
+          </button>
         </div>
         {project && primary === 'project' && (
           <div className="settings-tabs" role="tablist" aria-label="项目设置分区">
             {PROJECT_TABS.map((item) => (
-              <button key={item.id} type="button" role="tab" aria-selected={section === item.id} className={`settings-tab ${section === item.id ? 'is-active' : ''}`} onClick={() => onSection(item.id)}>{item.label}</button>
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={section === item.id}
+                className={`settings-tab ${section === item.id ? 'is-active' : ''}`}
+                onClick={() => onSection(item.id)}
+              >
+                {item.label}
+              </button>
             ))}
           </div>
         )}
