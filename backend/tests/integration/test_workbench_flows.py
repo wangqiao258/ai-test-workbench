@@ -1291,3 +1291,32 @@ def test_whoami_steps_filter(client: TestClient, seed) -> None:
         "/ingest/v1/whoami", params={"steps": "unknown_step"}, headers=token_header(seed)
     ).json()
     assert empty["actions"] == [] and empty["start"] is None
+
+
+def test_operation_detail_accepts_ids_with_slashes(client, seed) -> None:
+    from app.db.models.asset import OpenApiDoc, Operation
+
+    with SessionLocal() as db:
+        project_id = UUID(seed.project_id)
+        doc = OpenApiDoc(project_id=project_id, external_id="spec-1", title="接口文档")
+        db.add(doc)
+        db.flush()
+        db.add(
+            Operation(
+                project_id=project_id,
+                doc_id=doc.id,
+                external_id="DELETE /admin-api/ai/api-key/delete",
+                method="DELETE",
+                path="/admin-api/ai/api-key/delete",
+                summary="删除密钥",
+                tag="ai",
+            )
+        )
+        db.commit()
+
+    quoted = quote("DELETE /admin-api/ai/api-key/delete", safe="/")
+    response = client.get(f"/ingest/v1/operations/{quoted}", headers=token_header(seed))
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["method"] == "DELETE"
+    assert body["path"] == "/admin-api/ai/api-key/delete"
