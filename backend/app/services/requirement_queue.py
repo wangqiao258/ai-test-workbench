@@ -5,10 +5,11 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.time import utcnow
+from app.db.models.analysis import Finding
 from app.db.models.asset import Requirement
 from app.db.models.case import CaseRequirementMarker, TestCase
 from app.schemas.query import RequirementQueueItem, RequirementQueueOut
@@ -126,7 +127,6 @@ def build_requirement_queue(
     db: Session, project_id: UUID, *, limit: int, offset: int
 ) -> RequirementQueueOut:
     requirements = list(db.scalars(select(Requirement).where(Requirement.project_id == project_id)))
-
     case_stats = _case_stats(db, project_id)
     now = utcnow()
     candidates = [
@@ -145,6 +145,14 @@ def build_requirement_queue(
     ordered = candidates
     page = ordered[offset : offset + limit]
     next_offset = offset + limit if offset + limit < len(ordered) else None
+    need_cases = sum(1 for item in ordered if item.next_action == "generate_cases")
+    need_run = sum(1 for item in ordered if item.next_action == "run_cases")
+    verified = sum(1 for item in ordered if item.next_action == "none")
+    pending = db.scalar(select(func.count(Finding.id)).where(
+        Finding.project_id == project_id, Finding.is_cluster_root.is_(True),
+        Finding.status == "pending")) or 0
+    next_action = ("generate_cases" if need_cases else "run_cases" if need_run
+                   else "review_findings" if pending else "none")
 
     return RequirementQueueOut(
         items=[
@@ -171,4 +179,9 @@ def build_requirement_queue(
         ],
         total=len(ordered),
         next_offset=next_offset,
+        next_action=next_action,
+        pending_findings=pending,
+        need_cases=need_cases,
+        need_run=need_run,
+        verified=verified,
     )

@@ -185,6 +185,11 @@ class RequirementQueueOut(ApiModel):
     items: list[RequirementQueueItem]
     total: int
     next_offset: int | None = None
+    next_action: str = "none"
+    pending_findings: int = 0
+    need_cases: int = 0
+    need_run: int = 0
+    verified: int = 0
 
 
 class OperationOut(ApiModel):

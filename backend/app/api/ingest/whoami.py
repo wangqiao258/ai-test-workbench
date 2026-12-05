@@ -20,7 +20,6 @@ from app.core.agent_rules import (
 )
 from app.core.deps import SCOPE_SECRETS_READ, ReadContext, get_read_context
 from app.core.time import utcnow
-from app.db.models.analysis import Finding
 from app.db.models.asset import OpenApiDoc, Operation
 from app.db.models.project import ProjectSecret
 from app.db.session import get_db
@@ -60,26 +59,14 @@ def whoami(
     rules = list(resolve_rules(custom_rules))
     rules_hash = hashlib.sha256("\n".join(rules).encode()).hexdigest()[:16]
     assets_only = scopes and all(s.startswith("assets:") for s in scopes)
-    work: dict[str, Any] = {}
-    if view != "brief" and not assets_only and context.ticket_resource is None:
-        pending = db.scalar(select(func.count(Finding.id)).where(
-            Finding.project_id == context.project.id, Finding.is_cluster_root.is_(True),
-            Finding.status == "pending")) or 0
-        queue = build_requirement_queue(db, context.project.id, limit=1000, offset=0)
-        counts = {a: sum(1 for i in queue.items if i.next_action == a)
-                  for a in ("generate_cases", "run_cases", "none")}
-        next_action = (
-            "generate_cases" if counts["generate_cases"]
-            else "run_cases" if counts["run_cases"]
-            else "review_findings" if pending
-            else "none"
-        )
-        work = {
-            "pendingFindings": pending,
-            "requirements": {"needCases": counts["generate_cases"],
-                             "needRun": counts["run_cases"], "verified": counts["none"]},
-            "next": next_action,
-        }
+    queue = build_requirement_queue(db, context.project.id, limit=1000, offset=0) if (
+        view != "brief" and not assets_only and context.ticket_resource is None) else None
+    work = {} if queue is None else {
+        "pendingFindings": queue.pending_findings,
+        "requirements": {"needCases": queue.need_cases, "needRun": queue.need_run,
+                         "verified": queue.verified},
+        "next": queue.next_action,
+    }
     scene = f"{context.ticket_resource.split(':', 1)[0]}_ticket" if context.ticket_resource else (
         "token_onboarding_assets" if assets_only else "token_onboarding")
     layers = {
