@@ -20,21 +20,13 @@ from app.core.agent_rules import (
 )
 from app.core.deps import SCOPE_SECRETS_READ, ReadContext, get_read_context
 from app.core.time import utcnow
+from app.db.models.analysis import Finding
 from app.db.models.asset import OpenApiDoc, Operation
-from app.db.models.case import TestCase
 from app.db.models.project import ProjectSecret
 from app.db.session import get_db
+from app.services.requirement_queue import build_requirement_queue
 
 router = APIRouter(tags=["ingest"])
-
-
-def _dedup_stats(db: Session, project_id) -> tuple[int, int, int]:
-    counts = select(func.count(TestCase.id), func.count(TestCase.fingerprint)).where(
-        TestCase.project_id == project_id)
-    groups = select(TestCase.fingerprint).where(
-        TestCase.project_id == project_id, TestCase.fingerprint.is_not(None)
-    ).group_by(TestCase.fingerprint).having(func.count() > 1).subquery()
-    return (*db.execute(counts).one(), db.scalar(select(func.count()).select_from(groups)))
 
 
 def _readiness(db: Session, project) -> dict:
@@ -68,6 +60,26 @@ def whoami(
     rules = list(resolve_rules(custom_rules))
     rules_hash = hashlib.sha256("\n".join(rules).encode()).hexdigest()[:16]
     assets_only = scopes and all(s.startswith("assets:") for s in scopes)
+    work: dict[str, Any] = {}
+    if view != "brief" and not assets_only and context.ticket_resource is None:
+        pending = db.scalar(select(func.count(Finding.id)).where(
+            Finding.project_id == context.project.id, Finding.is_cluster_root.is_(True),
+            Finding.status == "pending")) or 0
+        queue = build_requirement_queue(db, context.project.id, limit=1000, offset=0)
+        counts = {a: sum(1 for i in queue.items if i.next_action == a)
+                  for a in ("generate_cases", "run_cases", "none")}
+        next_action = (
+            "generate_cases" if counts["generate_cases"]
+            else "run_cases" if counts["run_cases"]
+            else "review_findings" if pending
+            else "none"
+        )
+        work = {
+            "pendingFindings": pending,
+            "requirements": {"needCases": counts["generate_cases"],
+                             "needRun": counts["run_cases"], "verified": counts["none"]},
+            "next": next_action,
+        }
     scene = f"{context.ticket_resource.split(':', 1)[0]}_ticket" if context.ticket_resource else (
         "token_onboarding_assets" if assets_only else "token_onboarding")
     layers = {
@@ -90,7 +102,8 @@ def whoami(
         prompt = render_prompt(
             "token_onboarding_assets" if assets_only else "token_onboarding", secret=secret,
             origin=normalize_origin(origin, str(request.base_url)), scopes="、".join(scopes) or "未知")
-    case_total, covered, duplicate_groups = _dedup_stats(db, context.project.id)
+
+
     entries = [{"name": str(i.get("name") or ""), "url": str(i.get("url") or ""),
                 "note": str(i.get("note") or "")}
                for i in (context.project.entries or []) if isinstance(i, dict)]
@@ -104,9 +117,7 @@ def whoami(
     payload = {
         "project": project,
         "readiness": readiness,
-        "dedup": {} if view == "brief" else {"caseTotal": case_total,
-                                             "fingerprintCovered": covered,
-                                             "duplicateFingerprintGroups": duplicate_groups},
+        "work": work,
         "auth": "ticket" if context.ticket_resource else "token",
         "ticket": {"resource": context.ticket_resource, "run": context.ticket_run,
                    "nodeid": context.ticket_nodeid} if context.ticket_resource else None,

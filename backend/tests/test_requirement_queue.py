@@ -55,6 +55,8 @@ def test_case_stats_dedupes_path_variants_and_ignores_archived() -> None:
     assert stats["REQ-1"]["worst"] == "failed"
     assert stats["REQ-1"]["last"] == now
     assert stats["REQ-1"]["section_keys"] == {"k1"}
+    assert stats["REQ-1"]["section_stats"]["k1"]["worst"] == "failed"
+    assert stats["REQ-1"]["section_stats"]["k1"]["last"] == now
 
 
 def test_queue_item_keeps_size_fields() -> None:
@@ -87,7 +89,7 @@ def test_candidate_prioritizes_uncovered_sections() -> None:
         "last": now,
         "section_keys": {doc.leaves()[0].key},
     }
-    candidate = _candidate(requirement, stats, 0, now)
+    candidate = _candidate(requirement, stats, now)
     assert candidate.priority == "high"
     assert "2/3" in candidate.reason
 
@@ -101,6 +103,48 @@ def test_candidate_nudges_coarse_document_marker() -> None:
         external_id="REQ",
     )
     stats = {"count": 1, "worst": "passed", "last": now, "section_keys": set()}
-    candidate = _candidate(requirement, stats, 0, now)
+    candidate = _candidate(requirement, stats, now)
     assert candidate.priority == "medium"
     assert "建议细化" in candidate.reason
+
+
+def test_candidate_marks_recent_passed_sections_verified() -> None:
+    content = "# A"
+    now = datetime.now(timezone.utc)
+    key = RequirementDoc(content).leaves()[0].key
+    requirement = SimpleNamespace(
+        content_md=content,
+        updated_at=now - timedelta(hours=1),
+        external_id="REQ",
+    )
+    stats = {
+        "count": 1,
+        "worst": "passed",
+        "last": now,
+        "section_keys": {key},
+        "section_stats": {key: {"worst": "passed", "last": now}},
+    }
+    candidate = _candidate(requirement, stats, now)
+    assert (candidate.mapped_nodes, candidate.verified_nodes, candidate.unverified_nodes) == (1, 1, 0)
+    assert candidate.next_action == "none"
+
+
+def test_candidate_requires_run_when_section_not_verified() -> None:
+    content = "# A"
+    now = datetime.now(timezone.utc)
+    key = RequirementDoc(content).leaves()[0].key
+    requirement = SimpleNamespace(
+        content_md=content,
+        updated_at=now - timedelta(hours=1),
+        external_id="REQ",
+    )
+    stats = {
+        "count": 1,
+        "worst": "passed",
+        "last": now,
+        "section_keys": {key},
+        "section_stats": {key: {"worst": "failed", "last": now}},
+    }
+    candidate = _candidate(requirement, stats, now)
+    assert (candidate.mapped_nodes, candidate.verified_nodes, candidate.unverified_nodes) == (1, 0, 1)
+    assert candidate.next_action == "run_cases"
