@@ -1,5 +1,5 @@
 import type { OperationParam, OperationResponse, ProjectToken, Run, SchemaField } from '../../types'
-import type { RequirementRef, RequirementSection } from '../../types'
+import type { RequirementRef, RequirementSection, ScenarioMatrix } from '../../types'
 
 /**
  * 后端 DTO 与共享类型。
@@ -132,6 +132,7 @@ export interface BackendCase {
   file?: string | null
   specPath?: string | null
   framework?: string
+  scope?: string
   tags?: string[]
   requirementIds?: string[]
   requirementRefs?: BackendRequirementRef[]
@@ -145,11 +146,13 @@ export interface BackendCase {
 
 export interface BackendRequirement {
   id: string
+  kind?: string | null
   title: string
   updatedAt: string
   contentMd: string
   operationIds: string[]
   sections?: BackendRequirementSection[]
+  scenarios?: ScenarioMatrix[]
 }
 
 export interface BackendOperation {
@@ -214,6 +217,7 @@ export interface BackendFinding {
   exchangeIndex?: number | null
   evidence?: number[] | null
   requirementId?: string | null
+  requirementSectionKey?: string | null
   operationId?: string | null
   status: string
   note?: string | null

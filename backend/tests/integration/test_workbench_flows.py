@@ -2,23 +2,24 @@ import json
 import time
 from copy import deepcopy
 from datetime import timedelta
-from urllib.parse import parse_qs, quote, urlparse
-from uuid import UUID
+from urllib.parse import quote
+from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app.api.ingest import artifacts as artifact_api
-from app.core.agent_rules import MANIFEST_VERSION, PROMPT_VERSION
 from app.core.config import get_settings
-from app.core.security import hash_api_token
 from app.core.time import utcnow
+from app.db.models.analysis import Finding
+from app.db.models.asset import CaseOperationMarker
 from app.db.models.case import CaseRequirementMarker
+from app.db.models.case import TestCase as CaseModel
 from app.db.models.ingest import IdempotencyRecord, IngestionJob
-from app.db.models.review import AiTicket
+from app.db.models.run import Run, RunCase
 from app.db.session import SessionLocal
 from app.services.idempotency import begin_idempotent
-from app.services.review import issue_ai_ticket
+from app.services.requirement_doc import RequirementDoc
 from app.services.storage import get_storage
 
 
@@ -35,50 +36,61 @@ def jwt_header(seed, role: str = "admin") -> dict[str, str]:
     return {"Authorization": f"Bearer {value}"}
 
 
-def finding(
-    external_id: str,
+def seed_finding(
+    seed, run_external_id: str, nodeid: str, external_id: str, *,
+    ftype: str = "flaky", title: str = "集成测试发现",
+    expected: str = "", actual: str = "", root_cause: str = "",
+    impact: str = "影响", severity: str = "major",
+    evidence: list[int] | None = None, requirement_id: str | None = None,
+    section_key: str = "", scenario_key: str = "", method: str = "",
+) -> str:
+    """仅用于与 finding 生成链路无关的评审测试：直接播种历史 finding。"""
+    with SessionLocal() as db:
+        project_id = UUID(seed.project_id)
+        run = db.scalar(select(Run).where(
+            Run.project_id == project_id, Run.external_id == run_external_id))
+        assert run is not None
+        run_case = db.scalar(select(RunCase).where(
+            RunCase.run_id == run.id, RunCase.nodeid == nodeid))
+        finding_id = uuid4()
+        db.add(Finding(
+            id=finding_id, project_id=project_id, external_id=external_id,
+            run_id=run.id, run_case_id=run_case.id if run_case is not None else None,
+            nodeid=nodeid, cluster_id=finding_id, is_cluster_root=True,
+            status="pending", type=ftype, title=title, summary=f"{title}摘要",
+            expected=expected, actual=actual, root_cause=root_cause, impact=impact,
+            suggested_severity=severity,
+            exchange_index=evidence[0] if evidence else None, evidence=evidence or [],
+            requirement_external_id=requirement_id,
+            requirement_section_key=section_key,
+            scope="section" if section_key else "exploratory",
+            scenario_key=scenario_key, method=method,
+            expected_source="legacy", report={"version": "legacy"},
+        ))
+        db.commit()
+        return external_id
+
+
+def case(
     nodeid: str,
     *,
-    ftype: str = "flaky",
-    exchange_index: int | None = None,
-    evidence: list[int] | None = None,
-    title: str = "集成测试发现",
+    exchanges: list[dict] | None = None,
+    requirements: list[str] | None = None,
+    status: str = "failed",
+    scope: str | None = None,
 ) -> dict:
     item = {
-        "external_id": external_id,
         "nodeid": nodeid,
-        "exchange_index": exchange_index,
-        "type": ftype,
-        "title": title,
-        "severity": "major",
-        "summary": "summary",
-        "root_cause": "root",
-        "impact": "impact",
-        "requirement_id": None,
-    }
-    if evidence is not None:
-        item["evidence"] = evidence
-    return item
-
-
-def analysis(findings: list[dict]) -> dict:
-    return {
-        "analyzer": "integration",
-        "model": "integration",
-        "generated_at": "2026-11-29T10:00:00+08:00",
-        "summary": "integration",
-        "findings": findings,
-    }
-
-
-def case(nodeid: str, *, exchanges: list[dict] | None = None) -> dict:
-    return {
-        "nodeid": nodeid,
-        "status": "failed",
+        "status": status,
         "duration_ms": 10,
         "framework": "pytest",
         "exchanges": exchanges or [],
     }
+    if requirements is not None:
+        item["requirements"] = requirements
+    if scope is not None:
+        item["scope"] = scope
+    return item
 
 
 def catalog_case(
@@ -87,8 +99,10 @@ def catalog_case(
     *,
     tags: list[str] | None = None,
     requirements: list[str] | None = None,
+    scenarios: list[dict] | None = None,
+    scope: str | None = None,
 ) -> dict:
-    return {
+    item = {
         "nodeid": nodeid,
         "name": name,
         "file": nodeid.split("::")[0],
@@ -96,6 +110,11 @@ def catalog_case(
         "requirements": requirements or ["REQ-DEDUPE"],
         "framework": "pytest",
     }
+    if scenarios is not None:
+        item["scenarios"] = scenarios
+    if scope is not None:
+        item["scope"] = scope
+    return item
 
 
 def configure_test_repo(client: TestClient, seed, url: str = "git@example.test:qa/order.git") -> None:
@@ -111,13 +130,8 @@ def catalog_source(repo: str = "git@example.test:qa/order.git") -> dict:
     return {"repo": repo, "ref": "main", "commit": "abc1234"}
 
 
-def run_body(
-    run_id: str,
-    cases: list[dict],
-    *,
-    findings: list[dict] | None = None,
-) -> dict:
-    body = {
+def run_body(run_id: str, cases: list[dict]) -> dict:
+    return {
         "run": {
             "external_id": run_id,
             "started_at": "2026-11-29T10:00:00+08:00",
@@ -128,24 +142,79 @@ def run_body(
         },
         "cases": cases,
     }
-    if findings is not None:
-        body["analysis"] = analysis(findings)
-    return body
 
 
-def upload_run(
-    client: TestClient,
-    seed,
-    run_id: str,
-    cases: list[dict],
-    *,
-    findings: list[dict] | None = None,
-):
+def upload_run(client: TestClient, seed, run_id: str, cases: list[dict]):
     return client.post(
         "/ingest/v1/runs",
         headers={**token_header(seed), "Idempotency-Key": run_id},
-        json=run_body(run_id, cases, findings=findings),
+        json=run_body(run_id, cases),
     )
+
+
+def ticket_nodes(ticket: dict, count: int) -> list[str]:
+    return [
+        f"tests/test_ticket.py::{ticket['ticketId'].lower()}_{index}"
+        for index in range(count)
+    ]
+
+
+def catalog_ticket_cases(
+    client: TestClient, seed, ticket: dict, nodes: list[str], key: str
+):
+    scenario = {
+        "scenario_key": ticket["scenario"]["key"],
+        "method": ticket["missingMethod"],
+    }
+    cases = [
+        catalog_case(
+            nodeid,
+            f"{ticket['ticketId']} {nodeid.rsplit('_', 1)[-1]}",
+            requirements=[f"{ticket['requirement']}#{ticket['sectionKey']}"],
+            scenarios=[scenario],
+        )
+        for nodeid in nodes
+    ]
+    return client.post(
+        "/ingest/v1/catalog",
+        headers={**token_header(seed), "Idempotency-Key": key},
+        json={"source": catalog_source(), "cases": cases, "ticket_id": ticket["ticketId"]},
+    )
+
+
+def run_ticket_cases(
+    client: TestClient, seed, ticket: dict, nodes: list[str], *, extra: list[str] | None = None,
+    label: str = "run",
+):
+    run_id = f"RUN-{ticket['ticketId']}-{label}"
+    body = run_body(
+        run_id,
+        [
+            case(
+                nodeid,
+                requirements=[f"{ticket['requirement']}#{ticket['sectionKey']}"],
+                status="passed",
+                exchanges=[exchange()],
+            )
+            for nodeid in nodes + (extra or [])
+        ],
+    )
+    body["ticket_id"] = ticket["ticketId"]
+    body["run"]["started_at"] = utcnow().isoformat()
+    return client.post(
+        "/ingest/v1/runs",
+        headers={**token_header(seed), "Idempotency-Key": run_id},
+        json=body,
+    )
+
+
+def accept_ticket(client: TestClient, seed, ticket: dict):
+    nodes = ticket_nodes(ticket, ticket["quota"])
+    response = catalog_ticket_cases(
+        client, seed, ticket, nodes, f"cat-{ticket['ticketId']}-{len(nodes)}"
+    )
+    assert response.status_code == 200, response.text
+    return run_ticket_cases(client, seed, ticket, nodes, label="accept")
 
 
 def test_login_uses_username(client: TestClient, seed) -> None:
@@ -175,17 +244,10 @@ def test_secrets_are_admin_only(client: TestClient, seed) -> None:
 
 def test_viewer_cannot_review_but_reviewer_can(client: TestClient, seed) -> None:
     nodeid = "tests/test_review.py::test_case"
-    response = upload_run(
-        client,
-        seed,
-        "RUN-REVIEW",
-        [case(nodeid)],
-        findings=[
-            finding("FND-REVIEW-1", nodeid),
-            finding("FND-REVIEW-2", nodeid),
-        ],
-    )
+    response = upload_run(client, seed, "RUN-REVIEW", [case(nodeid)])
     assert response.status_code == 200, response.text
+    seed_finding(seed, "RUN-REVIEW", nodeid, "FND-REVIEW-1")
+    seed_finding(seed, "RUN-REVIEW", nodeid, "FND-REVIEW-2")
 
     url = f"/api/v1/projects/{seed.project_id}/findings/FND-REVIEW-1/judge"
     assert (
@@ -222,165 +284,6 @@ def test_viewer_cannot_review_but_reviewer_can(client: TestClient, seed) -> None
         ).status_code
         == 200
     )
-
-
-def test_finding_ticket_roundtrip_and_scope(client: TestClient, seed) -> None:
-    node_a = "tests/test_ticket.py::test_a"
-    node_b = "tests/test_ticket.py::test_b"
-    response = upload_run(
-        client,
-        seed,
-        "RUN-TICKET",
-        [case(node_a), case(node_b)],
-        findings=[finding("FND-TICKET-1", node_a), finding("FND-TICKET-2", node_b)],
-    )
-    assert response.status_code == 200, response.text
-
-    response = client.post(
-        f"/api/v1/projects/{seed.project_id}/findings/FND-TICKET-1/ai-ticket",
-        headers=jwt_header(seed, "admin"),
-    )
-    assert response.status_code == 200, response.text
-    assert response.headers["x-prompt-version"] == PROMPT_VERSION
-    url = response.json()["url"]
-    ticket = parse_qs(urlparse(url).query)["ticket"][0]
-    assert len(ticket) == 22 and len(url) < 160, url
-    assert response.json()["promptVersion"] == PROMPT_VERSION
-    assert "?ticket=" in response.json()["prompt"]
-    assert "/whoami" not in response.json()["prompt"]
-
-    assert client.get(url).status_code == 200
-    assert client.get("/ingest/v1/findings", params={"ticket": ticket}).status_code == 403
-    assert (
-        client.get("/ingest/v1/findings/FND-TICKET-2", params={"ticket": ticket}).status_code
-        == 403
-    )
-    assert (
-        client.get(
-            f"/ingest/v1/runs/RUN-TICKET/cases/{quote(node_a, safe='')}",
-            params={"ticket": ticket},
-        ).status_code
-        == 200
-    )
-    assert (
-        client.get(
-            f"/ingest/v1/runs/RUN-TICKET/cases/{quote(node_b, safe='')}",
-            params={"ticket": ticket},
-        ).status_code
-        == 403
-    )
-
-
-def test_ticket_diagnostics_and_whoami(client: TestClient, seed) -> None:
-    """票据要能区分过期/被改写/不存在；改 1-2 个字符自动修复；whoami 接受票据。"""
-    nodeid = "tests/test_ticket_diag.py::test_case"
-    response = upload_run(
-        client,
-        seed,
-        "RUN-DIAG",
-        [case(nodeid)],
-        findings=[finding("FND-DIAG-1", nodeid)],
-    )
-    assert response.status_code == 200, response.text
-
-    response = client.post(
-        f"/api/v1/projects/{seed.project_id}/findings/FND-DIAG-1/ai-ticket",
-        headers=jwt_header(seed, "admin"),
-    )
-    assert response.status_code == 200, response.text
-    ticket = parse_qs(urlparse(response.json()["url"]).query)["ticket"][0]
-
-    whoami = client.get("/ingest/v1/whoami", params={"ticket": ticket})
-    assert whoami.status_code == 200, whoami.text
-    assert whoami.json()["auth"] == "ticket"
-    assert whoami.json()["ticket"]["resource"] == "finding:FND-DIAG-1"
-    assert whoami.json()["manifestVersion"] == MANIFEST_VERSION
-    assert set(whoami.json()["layers"]) == {"platform", "workflow", "tools", "project", "scene"}
-    assert whoami.json()["layers"]["scene"]["current"] == "finding_ticket"
-    assert set(whoami.json()["layers"]["scene"]["available"]) == {
-        "token_onboarding", "token_onboarding_assets", "finding_ticket", "defect_ticket"
-    }
-    assert whoami.json()["prompt"] is None
-    assert client.get("/ingest/v1/whoami", headers=token_header(seed)).json()["auth"] == "token"
-
-    prompted = client.get(
-        "/ingest/v1/whoami",
-        params={"include_prompt": True, "origin": "http://example.test"},
-        headers=token_header(seed),
-    )
-    assert prompted.status_code == 200, prompted.text
-    assert prompted.headers["x-prompt-version"] == PROMPT_VERSION
-    assert prompted.json()["promptVersion"] == PROMPT_VERSION
-    assert prompted.json()["layers"]["scene"]["current"] == "token_onboarding"
-    assert prompted.json()["layers"]["platform"]
-    assert seed.token in prompted.json()["prompt"]
-    assert "http://example.test/ingest/v1/whoami" in prompted.json()["prompt"]
-
-    limited = client.get("/ingest/v1/requirements/STUDY-1", params={"ticket": ticket})
-    assert limited.status_code == 403
-    assert limited.json()["error"]["code"] == "ticket_scope_limited"
-
-    with SessionLocal() as db:
-        expired, _ = issue_ai_ticket(
-            db,
-            UUID(seed.project_id),
-            kind="findings",
-            resource_id="FND-DIAG-1",
-            run_ref="RUN-DIAG",
-            nodeid=nodeid,
-            ttl_minutes=-1,
-        )
-    failed = client.get("/ingest/v1/findings/FND-DIAG-1", params={"ticket": expired})
-    assert failed.status_code == 401
-    assert failed.json()["error"]["code"] == "ticket_expired"
-
-    index = len(ticket) // 2
-    flipped = "A" if ticket[index] != "A" else "B"
-    repaired = f"{ticket[:index]}{flipped}{ticket[index + 1:]}"
-    assert client.get("/ingest/v1/findings/FND-DIAG-1", params={"ticket": repaired}).status_code == 200
-
-    broken = "".join(
-        ("A" if char != "A" else "B") if position in {2, 7, 12, 17} else char
-        for position, char in enumerate(ticket)
-    )
-    response = client.get("/ingest/v1/findings/FND-DIAG-1", params={"ticket": broken})
-    assert response.status_code == 401
-    assert response.json()["error"]["code"] == "ticket_unknown"
-
-    response = client.get("/ingest/v1/findings/FND-DIAG-1", params={"ticket": "abc"})
-    assert response.status_code == 401
-    assert response.json()["error"]["code"] == "ticket_unknown"
-
-
-def test_issue_ticket_purges_rows_past_retention(seed) -> None:
-    """签发票据时清理超过保留期的历史行，避免过期数据无界累积。"""
-    with SessionLocal() as db:
-        stale, _ = issue_ai_ticket(
-            db,
-            UUID(seed.project_id),
-            kind="findings",
-            resource_id="FND-STALE-1",
-            run_ref=None,
-            nodeid=None,
-            ttl_minutes=-60 * 24 * 8,
-        )
-        kept, _ = issue_ai_ticket(
-            db,
-            UUID(seed.project_id),
-            kind="findings",
-            resource_id="FND-STALE-2",
-            run_ref=None,
-            nodeid=None,
-            ttl_minutes=-1,
-        )
-        assert (
-            db.scalar(select(AiTicket).where(AiTicket.token_hash == hash_api_token(stale)))
-            is None
-        )
-        assert (
-            db.scalar(select(AiTicket).where(AiTicket.token_hash == hash_api_token(kept)))
-            is not None
-        )
 
 
 def test_agent_rules_layers_preview_and_apply(client: TestClient, seed) -> None:
@@ -473,71 +376,79 @@ def test_prompt_editor_publish_and_activate(client: TestClient, seed, tmp_path, 
         get_settings.cache_clear()
 
 
-def test_analysis_reconciliation_and_immutability(client: TestClient, seed) -> None:
-    nodeid = "tests/test_reconcile.py::test_case"
+def test_ai_cannot_write_findings(client: TestClient, seed) -> None:
+    """AI 只能上传运行；analysis 端点和 run.analysis 载荷都不再产生 finding。"""
+    nodeid = "tests/test_no_ai.py::test_case"
     response = upload_run(
-        client,
-        seed,
-        "RUN-RECON",
-        [case(nodeid)],
-        findings=[finding("FND-RECON-1", nodeid), finding("FND-RECON-2", nodeid)],
+        client, seed, "RUN-NO-AI", [case(nodeid, exchanges=[exchange()])]
     )
     assert response.status_code == 200, response.text
     run_id = response.json()["run_id"]
-
-    one = analysis([finding("FND-RECON-1", nodeid)])
+    body = {
+        "generated_at": "2026-11-29T10:00:00+08:00",
+        "findings": [
+            {"external_id": "FND-AI", "nodeid": nodeid, "type": "contract", "title": "AI"}
+        ],
+    }
     response = client.post(
         f"/ingest/v1/runs/{run_id}/analysis",
-        headers={**token_header(seed), "Idempotency-Key": "reconcile-1"},
-        json=one,
+        headers={**token_header(seed), "Idempotency-Key": "no-ai"},
+        json=body,
+    )
+    assert response.status_code == 404
+    listing = client.get(
+        f"/api/v1/projects/{seed.project_id}/findings", headers=jwt_header(seed)
+    ).json()
+    assert listing["total"] == 0
+
+    legacy = run_body("RUN-NO-AI-2", [case(nodeid)])
+    legacy["analysis"] = body
+    response = client.post(
+        "/ingest/v1/runs",
+        headers={**token_header(seed), "Idempotency-Key": "RUN-NO-AI-2"},
+        json=legacy,
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["finding_count"] == 0
+
+
+def test_platform_finding_report_contract(client: TestClient, seed) -> None:
+    """失败格子生成的 finding 必须带 Bug Contract v1 报告。"""
+    configure_test_repo(client, seed)
+    client.post(
+        f"/api/v1/projects/{seed.project_id}/requirements",
+        headers=jwt_header(seed, "admin"),
+        json={
+            "external_id": "REQ-REPORT",
+            "title": "登录",
+            "content_md": "# 登录\n## 密码登录\n支持账号密码登录",
+        },
+    )
+    ticket = client.get("/ingest/v1/tickets/next", headers=token_header(seed)).json()
+    nodes = ticket_nodes(ticket, 1)
+    response = catalog_ticket_cases(client, seed, ticket, nodes, "cat-report")
+    assert response.status_code == 200, response.text
+    body = run_body("RUN-REPORT", [case(nodes[0], exchanges=[exchange()])])
+    body["ticket_id"] = ticket["ticketId"]
+    body["run"]["started_at"] = utcnow().isoformat()
+    response = client.post(
+        "/ingest/v1/runs",
+        headers={**token_header(seed), "Idempotency-Key": "RUN-REPORT"},
+        json=body,
     )
     assert response.status_code == 200, response.text
     assert response.json()["finding_count"] == 1
 
-    listing = client.get(
-        f"/api/v1/projects/{seed.project_id}/findings?runId=RUN-RECON&page_size=100",
-        headers=jwt_header(seed, "admin"),
-    )
-    assert [item["id"] for item in listing.json()["items"]] == ["FND-RECON-1"]
-
-    judge = f"/api/v1/projects/{seed.project_id}/findings/FND-RECON-1/judge"
-    assert (
-        client.post(
-            judge, headers=jwt_header(seed, "admin"), json={"verdict": "confirm", "note": "ok"}
-        ).status_code
-        == 200
-    )
-    response = client.post(
-        f"/ingest/v1/runs/{run_id}/analysis",
-        headers={**token_header(seed), "Idempotency-Key": "reconcile-2"},
-        json=one,
-    )
-    assert response.status_code == 200, response.text
-
-    changed = analysis([finding("FND-RECON-1", nodeid, title="被 AI 改写")])
-    response = client.post(
-        f"/ingest/v1/runs/{run_id}/analysis",
-        headers={**token_header(seed), "Idempotency-Key": "reconcile-3"},
-        json=changed,
-    )
-    assert response.status_code == 409, response.text
-
-    detail = client.get("/ingest/v1/findings/FND-RECON-1", headers=token_header(seed))
-    assert detail.json()["finding"]["title"] == "集成测试发现"
-
-    response = upload_run(
-        client,
-        seed,
-        "RUN-RECON-B",
-        [case("tests/test_reconcile.py::test_other")],
-        findings=[finding("FND-RECON-1", "tests/test_reconcile.py::test_other")],
-    )
-    assert response.status_code == 409, response.text
-    runs = client.get(
-        f"/api/v1/projects/{seed.project_id}/runs?page_size=100",
-        headers=jwt_header(seed, "admin"),
-    )
-    assert all(item["externalId"] != "RUN-RECON-B" for item in runs.json()["items"])
+    items = client.get(
+        f"/api/v1/projects/{seed.project_id}/findings", headers=jwt_header(seed)
+    ).json()["items"]
+    item = items[0]
+    assert item["expectedSource"] == "scenario"
+    assert item["report"]["version"] == "bug-contract-v1"
+    assert nodes[0] in item["report"]["repro"]
+    assert item["report"]["environment"]["commit"] == "integration"
+    assert item["report"]["steps"] and item["report"]["signature"]
+    assert item["title"].endswith(f"｜{ticket['missingMethod']}")
 
 
 def test_validation_and_path_specificity(client: TestClient, seed) -> None:
@@ -575,11 +486,14 @@ def test_validation_and_path_specificity(client: TestClient, seed) -> None:
         seed,
         "RUN-PATH",
         [case(nodeid, exchanges=[exchange])],
-        findings=[finding("FND-PATH", nodeid, ftype="contract", exchange_index=0)],
     )
     assert response.status_code == 200, response.text
-    bundle = client.get("/ingest/v1/findings/FND-PATH", headers=token_header(seed))
-    assert [item["id"] for item in bundle.json()["relatedOperations"]] == ["get_me"]
+    with SessionLocal() as db:
+        case_id = db.scalar(select(CaseModel.id).where(CaseModel.nodeid == nodeid))
+        markers = db.scalars(
+            select(CaseOperationMarker).where(CaseOperationMarker.case_id == case_id)
+        ).all()
+        assert [item.operation_external_id for item in markers] == ["get_me"]
 
     duplicate = upload_run(
         client,
@@ -588,24 +502,6 @@ def test_validation_and_path_specificity(client: TestClient, seed) -> None:
         [case("a::b"), case("a::b")],
     )
     assert duplicate.status_code == 422, duplicate.text
-
-    response = upload_run(
-        client,
-        seed,
-        "RUN-DUP-FINDING",
-        [case("c::d")],
-        findings=[finding("FND-DUP", "c::d"), finding("FND-DUP", "c::d")],
-    )
-    assert response.status_code == 422, response.text
-
-    response = upload_run(
-        client,
-        seed,
-        "RUN-LONG",
-        [case("e::f")],
-        findings=[finding("FND-LONG", "e::f", title="T" * 300)],
-    )
-    assert response.status_code == 422, response.text
 
 
 def exchange(index: int = 0, path: str = "/cluster") -> dict:
@@ -619,82 +515,51 @@ def exchange(index: int = 0, path: str = "/cluster") -> dict:
     }
 
 
-def test_finding_cluster_regression_and_reopen(client: TestClient, seed) -> None:
-    root_node = "tests/test_cluster.py::test_root"
-    response = upload_run(
-        client,
-        seed,
-        "RUN-CLUSTER-ROOT",
-        [case(root_node, exchanges=[exchange()])],
-        findings=[
-            finding(
-                "FND-CLUSTER-ROOT",
-                root_node,
-                ftype="spec-mismatch",
-                exchange_index=0,
-                evidence=[0],
-                title="根因发现",
-            )
-        ],
+def test_platform_finding_clusters_and_reopens_defect(client: TestClient, seed) -> None:
+    configure_test_repo(client, seed)
+    client.post(
+        f"/api/v1/projects/{seed.project_id}/requirements",
+        headers=jwt_header(seed, "admin"),
+        json={
+            "external_id": "REQ-CLUSTER",
+            "title": "标签",
+            "content_md": "# 标签\n## 查询\n支持按名称查询",
+        },
     )
+    ticket = client.get("/ingest/v1/tickets/next", headers=token_header(seed)).json()
+    node_a, node_b = ticket_nodes(ticket, 2)
+    response = catalog_ticket_cases(client, seed, ticket, [node_a], "cat-cluster-a")
     assert response.status_code == 200, response.text
 
-    bad = finding(
-        "FND-CLUSTER-BAD",
-        "tests/test_cluster.py::test_bad",
-        ftype="regression",
-        exchange_index=0,
-        evidence=[0],
-    )
-    response = upload_run(
-        client,
-        seed,
-        "RUN-CLUSTER-BAD",
-        [case("tests/test_cluster.py::test_bad", exchanges=[exchange()])],
-        findings=[bad],
-    )
-    assert response.status_code == 422, response.text
-    assert response.json()["error"]["code"] == "missing_related_finding"
+    def run_case(nodeid: str, run_id: str):
+        body = run_body(run_id, [case(nodeid, exchanges=[exchange()])])
+        body["ticket_id"] = ticket["ticketId"]
+        body["run"]["started_at"] = utcnow().isoformat()
+        return client.post(
+            "/ingest/v1/runs",
+            headers={**token_header(seed), "Idempotency-Key": run_id},
+            json=body,
+        )
 
-    regression = finding(
-        "FND-CLUSTER-REG",
-        "tests/test_cluster.py::test_reg",
-        ftype="regression",
-        exchange_index=0,
-        evidence=[0],
-        title="回归复现",
-    )
-    regression["related_finding_id"] = "FND-CLUSTER-ROOT"
-    response = upload_run(
-        client,
-        seed,
-        "RUN-CLUSTER-REG",
-        [case("tests/test_cluster.py::test_reg", exchanges=[exchange()])],
-        findings=[regression],
-    )
+    response = run_case(node_a, "RUN-CLUSTER-A")
     assert response.status_code == 200, response.text
+    assert response.json()["ticket_status"] == "rework"
 
-    listing = client.get(
-        f"/api/v1/projects/{seed.project_id}/findings?page_size=100",
-        headers=jwt_header(seed),
-    ).json()
-    assert [item["id"] for item in listing["items"]] == ["FND-CLUSTER-ROOT"]
-    root = listing["items"][0]
-    assert root["occurrenceCount"] == 2
-    assert [item["id"] for item in root["occurrences"]] == [
-        "FND-CLUSTER-ROOT",
-        "FND-CLUSTER-REG",
-    ]
-    assert root["occurrences"][1]["status"] == "linked"
+    items = client.get(
+        f"/api/v1/projects/{seed.project_id}/findings", headers=jwt_header(seed)
+    ).json()["items"]
+    assert len(items) == 1
+    root = items[0]
+    assert root["occurrenceCount"] == 1
+    assert root["report"]["version"] == "bug-contract-v1"
 
     confirm = client.post(
-        f"/api/v1/projects/{seed.project_id}/findings/FND-CLUSTER-ROOT/judge",
+        f"/api/v1/projects/{seed.project_id}/findings/{root['id']}/judge",
         headers=jwt_header(seed, "reviewer"),
         json={"verdict": "confirm", "note": "确认"},
     )
     assert confirm.status_code == 200, confirm.text
     defect_id = confirm.json()["defect"]["id"]
-
     close = client.patch(
         f"/api/v1/projects/{seed.project_id}/defects/{defect_id}",
         headers=jwt_header(seed, "reviewer"),
@@ -702,43 +567,23 @@ def test_finding_cluster_regression_and_reopen(client: TestClient, seed) -> None
     )
     assert close.status_code == 200, close.text
 
-    third = finding(
-        "FND-CLUSTER-REG-2",
-        "tests/test_cluster.py::test_reg_2",
-        ftype="regression",
-        exchange_index=0,
-        evidence=[0],
-        title="再次回归",
-    )
-    third["related_finding_id"] = "FND-CLUSTER-REG"
-    response = upload_run(
-        client,
-        seed,
-        "RUN-CLUSTER-REG-2",
-        [case("tests/test_cluster.py::test_reg_2", exchanges=[exchange()])],
-        findings=[third],
-    )
+    response = catalog_ticket_cases(client, seed, ticket, [node_b], "cat-cluster-b")
     assert response.status_code == 200, response.text
+    response = run_case(node_b, "RUN-CLUSTER-B")
+    assert response.status_code == 200, response.text
+    assert response.json()["ticket_status"] == "rework"
 
+    items = client.get(
+        f"/api/v1/projects/{seed.project_id}/findings", headers=jwt_header(seed)
+    ).json()["items"]
+    assert len(items) == 1
+    assert items[0]["occurrenceCount"] == 2
+    assert items[0]["occurrences"][-1]["status"] == "linked"
     defect = client.get(
         f"/api/v1/projects/{seed.project_id}/defects/{defect_id}",
         headers=jwt_header(seed),
-    )
-    assert defect.status_code == 200, defect.text
-    assert defect.json()["status"] == "open"
-
-    listing = client.get(
-        f"/api/v1/projects/{seed.project_id}/findings?page_size=100",
-        headers=jwt_header(seed),
     ).json()
-    assert listing["total"] == 1
-    assert listing["items"][0]["occurrenceCount"] == 3
-    assert listing["items"][0]["status"] == "confirmed"
-    defects = client.get(
-        f"/api/v1/projects/{seed.project_id}/defects?page_size=100",
-        headers=jwt_header(seed),
-    ).json()
-    assert defects["total"] == 1
+    assert defect["status"] == "open"
 
 
 def test_case_fingerprint_dedupes_catalog_and_run(client: TestClient, seed) -> None:
@@ -789,84 +634,25 @@ def test_case_fingerprint_dedupes_catalog_and_run(client: TestClient, seed) -> N
     assert cases["total"] == 1
 
 
-def test_minimal_regression_payload_inherits_root(client: TestClient, seed) -> None:
-    root_node = "tests/test_minimal.py::test_root"
-    root = finding(
-        "FND-MIN-ROOT",
-        root_node,
-        ftype="spec-mismatch",
-        exchange_index=0,
-        evidence=[0],
-        title="根发现",
-    )
-    root.update(
-        {
-            "severity": "critical",
-            "summary": "根摘要",
-            "expected": "应返回 409",
-            "actual": "实际返回 200",
-            "root_cause": "根因",
-            "impact": "根影响",
-            "requirement_id": "REQ-MIN",
-        }
-    )
+def test_failed_run_without_scenario_is_not_a_bug(client: TestClient, seed) -> None:
+    """无场景归属的失败只留在 run/evidence，不生成 finding。"""
+    nodeid = "tests/test_orphan.py::test_case"
     response = upload_run(
-        client,
-        seed,
-        "RUN-MIN-ROOT",
-        [case(root_node, exchanges=[exchange()])],
-        findings=[root],
+        client, seed, "RUN-ORPHAN", [case(nodeid, exchanges=[exchange()])]
     )
     assert response.status_code == 200, response.text
-
-    minimal = {
-        "external_id": "FND-MIN-REG",
-        "nodeid": "tests/test_minimal.py::test_reg",
-        "exchange_index": 0,
-        "evidence": [0],
-        "type": "regression",
-        "related_finding_id": "FND-MIN-ROOT",
-    }
-    response = upload_run(
-        client,
-        seed,
-        "RUN-MIN-REG",
-        [case("tests/test_minimal.py::test_reg", exchanges=[exchange()])],
-        findings=[minimal],
+    assert response.json()["finding_count"] == 0
+    run_id = response.json()["run_id"]
+    detail = client.get(
+        f"/ingest/v1/runs/{run_id}/cases/{quote(nodeid, safe='')}",
+        headers=token_header(seed),
     )
-    assert response.status_code == 200, response.text
-
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["status"] == "failed"
     listing = client.get(
-        f"/api/v1/projects/{seed.project_id}/findings?page_size=100",
-        headers=jwt_header(seed),
+        f"/api/v1/projects/{seed.project_id}/findings", headers=jwt_header(seed)
     ).json()
-    occurrence = listing["items"][0]["occurrences"][-1]
-    assert occurrence["id"] == "FND-MIN-REG"
-    assert occurrence["title"] == "根发现"
-    assert occurrence["suggestedSeverity"] == "critical"
-    assert occurrence["summary"] == "根摘要"
-    assert occurrence["expected"] == "应返回 409"
-    assert occurrence["actual"] == "实际返回 200"
-    assert occurrence["rootCause"] == "根因"
-    assert occurrence["impact"] == "根影响"
-    assert occurrence["requirementId"] == "REQ-MIN"
-
-    bad = {
-        "external_id": "FND-MIN-BAD",
-        "nodeid": "tests/test_minimal.py::test_bad",
-        "exchange_index": 0,
-        "evidence": [0],
-        "type": "spec-mismatch",
-    }
-    response = upload_run(
-        client,
-        seed,
-        "RUN-MIN-BAD",
-        [case("tests/test_minimal.py::test_bad", exchanges=[exchange()])],
-        findings=[bad],
-    )
-    assert response.status_code == 422, response.text
-    assert response.json()["error"]["code"] == "missing_title"
+    assert listing["total"] == 0
 
 
 def test_strict_case_policy_and_claim(client: TestClient, seed) -> None:
@@ -1017,7 +803,7 @@ def test_whoami_brief_strips_layers_and_action_details(client: TestClient, seed)
     data = client.get("/ingest/v1/whoami?view=brief", headers=token_header(seed)).json()
     assert data["layers"] == {} and data["secrets"] == []
     assert "dedup" not in data
-    assert data["work"] == {}
+    assert "work" not in data and data["workTicket"] is None
     assert all(set(action) == {"step", "method", "path", "scope"} for action in data["actions"])
     full = client.get("/ingest/v1/whoami", headers=token_header(seed)).json()
     assert all(action["detail"].endswith("?view=compact") for action in full["actions"])
@@ -1042,28 +828,193 @@ def test_action_detail_compact_view(client: TestClient, seed) -> None:
     compact = client.get(f"{url}?view=compact", headers=token_header(seed)).json()
     assert "operation" in full and "operation" not in compact
     names = {field["name"] for field in compact["fields"]}
-    assert {"run", "cases", "analysis"} <= names
+    assert {"run", "cases", "ticket_id"} <= names
     assert "run.external_id" in names and "cases.nodeid" in names
     assert len(json.dumps(compact, ensure_ascii=False).encode()) < 4096
 
 
-def test_requirement_queue_returns_whole_documents(client: TestClient, seed) -> None:
-    """需求以整篇文档入库，队列不再按 doc/order 标签过滤，并暴露规模字段。"""
-    for external_id, title, content in (
-        ("登录文档", "登录", "# 登录\n正文"),
-        ("下单文档", "下单", ""),
-    ):
-        created = client.post(
-            f"/api/v1/projects/{seed.project_id}/requirements",
-            headers=jwt_header(seed, "admin"),
-            json={"external_id": external_id, "title": title, "content_md": content},
+def test_ticket_next_returns_one_cell_and_whoami_tracks_it(client: TestClient, seed) -> None:
+    """工单一次只给一个格子；同一令牌重复领取返回同一张。"""
+    client.post(
+        f"/api/v1/projects/{seed.project_id}/requirements",
+        headers=jwt_header(seed, "admin"),
+        json={
+            "external_id": "REQ-TICKET-ONE",
+            "title": "登录",
+            "content_md": "# 登录\n## 密码登录\n支持账号密码登录",
+        },
+    )
+    response = client.get("/ingest/v1/tickets/next", headers=token_header(seed))
+    assert response.status_code == 200, response.text
+    ticket = response.json()
+    assert ticket["requirement"] == "REQ-TICKET-ONE"
+    assert ticket["scenario"]["then"]
+    assert ticket["missingMethod"] in ticket["acceptance"]["methods"]
+    assert ticket["quota"] >= 1 and ticket["runScope"] == []
+
+    again = client.get("/ingest/v1/tickets/next", headers=token_header(seed)).json()
+    assert again["ticketId"] == ticket["ticketId"]
+
+    work = client.get("/ingest/v1/whoami", headers=token_header(seed)).json()
+    assert work["workTicket"]["id"] == ticket["ticketId"]
+    assert "work" not in work
+
+
+def test_ticket_quota_is_minimum_not_case_limit(client: TestClient, seed) -> None:
+    """quota=1 只表示最低验证数；两个变体可以登记成两条用例，不强制合并。"""
+    configure_test_repo(client, seed)
+    client.post(
+        f"/api/v1/projects/{seed.project_id}/requirements",
+        headers=jwt_header(seed, "admin"),
+        json={
+            "external_id": "REQ-TICKET-VARIANTS",
+            "title": "登录",
+            "content_md": "# 登录\n## 密码登录\n支持账号密码登录",
+        },
+    )
+    ticket = client.get("/ingest/v1/tickets/next", headers=token_header(seed)).json()
+    assert ticket["quota"] == 1 and ticket["maxCases"] >= 2
+    nodes = ticket_nodes(ticket, 2)
+    response = catalog_ticket_cases(
+        client, seed, ticket, nodes, f"cat-variants-{ticket['ticketId']}"
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["run_scope"] == nodes
+
+    accepted = run_ticket_cases(client, seed, ticket, nodes[:1], label="variants")
+    assert accepted.json()["ticket_status"] == "accepted", accepted.text
+
+
+def test_ticket_failure_creates_finding_from_scenario(client: TestClient, seed) -> None:
+    """失败用例由平台生成 finding：expected 取场景 then，actual 取 run/证据。"""
+    configure_test_repo(client, seed)
+    client.post(
+        f"/api/v1/projects/{seed.project_id}/requirements",
+        headers=jwt_header(seed, "admin"),
+        json={
+            "external_id": "REQ-TICKET-FAIL",
+            "title": "登录",
+            "content_md": "# 登录\n## 密码登录\n支持账号密码登录",
+        },
+    )
+    ticket = client.get("/ingest/v1/tickets/next", headers=token_header(seed)).json()
+    nodes = ticket_nodes(ticket, ticket["quota"])
+    response = catalog_ticket_cases(client, seed, ticket, nodes, "cat-fail")
+    assert response.status_code == 200, response.text
+
+    failed_body = run_body(
+        "RUN-FAIL",
+        [case(node, status="failed", exchanges=[exchange()]) for node in nodes],
+    )
+    failed_body["run"]["started_at"] = utcnow().isoformat()
+    failed_body["ticket_id"] = ticket["ticketId"]
+    failed = client.post(
+        "/ingest/v1/runs",
+        headers={**token_header(seed), "Idempotency-Key": "RUN-FAIL"},
+        json=failed_body,
+    )
+    assert failed.status_code == 200, failed.text
+    body = failed.json()
+    assert body["ticket_status"] == "rework"
+    assert any(reason.startswith("case_failed:") for reason in body["rework_reasons"])
+
+    findings = client.get(
+        f"/api/v1/projects/{seed.project_id}/findings", headers=jwt_header(seed)
+    ).json()["items"]
+    root = next(
+        item for item in findings
+        if item["scenarioKey"] == ticket["scenario"]["key"]
+        and item["method"] == ticket["missingMethod"]
+    )
+    assert root["expected"] == ticket["scenario"]["then"]
+    assert root["expectedSource"] == "scenario"
+    assert root["actual"] == "HTTP 500" and root["evidence"] == [0]
+    assert root["requirementSectionKey"] == ticket["sectionKey"]
+
+    no_evidence_body = run_body("RUN-NO-EVIDENCE", [case(node) for node in nodes])
+    no_evidence_body["run"]["started_at"] = utcnow().isoformat()
+    no_evidence_body["ticket_id"] = ticket["ticketId"]
+    no_evidence = client.post(
+        "/ingest/v1/runs",
+        headers={**token_header(seed), "Idempotency-Key": "RUN-NO-EVIDENCE"},
+        json=no_evidence_body,
+    )
+    assert no_evidence.status_code == 200, no_evidence.text
+    assert any(
+        reason.startswith("evidence_required:")
+        for reason in no_evidence.json()["rework_reasons"]
+    )
+
+
+def test_ticket_cell_loop_closes_permission_gap(client: TestClient, seed) -> None:
+    """permission 格子 quota=2：少跑 rework、越界 rework、补齐后验收且不再派同格。"""
+    configure_test_repo(client, seed)
+    content = (
+        "# 标签管理\n## 查询条件\n"
+        "- 支持按名称模糊查询\n"
+        "- 只能查询当前租户、未删除的标签\n"
+    )
+    created = client.post(
+        f"/api/v1/projects/{seed.project_id}/requirements",
+        headers=jwt_header(seed, "admin"),
+        json={"external_id": "REQ-TICKET", "title": "标签管理", "content_md": content},
+    )
+    assert created.status_code == 200, created.text
+
+    permission = None
+    for _ in range(8):
+        response = client.get("/ingest/v1/tickets/next", headers=token_header(seed))
+        if response.status_code == 204:
+            break
+        assert response.status_code == 200, response.text
+        ticket = response.json()
+        assert ticket["requirement"] == "REQ-TICKET"
+        if ticket["missingMethod"] == "permission":
+            permission = ticket
+            break
+        accepted = accept_ticket(client, seed, ticket)
+        assert accepted.json()["ticket_status"] == "accepted", accepted.text
+    assert permission is not None and permission["quota"] == 2
+
+    first = ticket_nodes(permission, 1)
+    response = catalog_ticket_cases(client, seed, permission, first, "cat-perm-1")
+    assert response.status_code == 200, response.text
+    short = run_ticket_cases(client, seed, permission, first, label="short")
+    reasons = short.json()["rework_reasons"]
+    assert short.json()["ticket_status"] == "rework"
+    assert "quota_not_met" in reasons
+
+    second = ticket_nodes(permission, 2)[1:]
+    response = catalog_ticket_cases(client, seed, permission, second, "cat-perm-2")
+    assert response.status_code == 200, response.text
+    out_of_scope = "tests/test_ticket.py::not_in_scope"
+    leaked = run_ticket_cases(
+        client, seed, permission, first + second, extra=[out_of_scope], label="leak"
+    )
+    assert leaked.json()["ticket_status"] == "rework"
+    assert "run_scope_mismatch" in leaked.json()["rework_reasons"]
+
+    accepted = run_ticket_cases(client, seed, permission, first + second, label="ok")
+    assert accepted.json()["ticket_status"] == "accepted", accepted.text
+
+    detail = client.get(
+        f"/api/v1/projects/{seed.project_id}/requirements/REQ-TICKET",
+        headers=jwt_header(seed, "admin"),
+    ).json()
+    cell = next(
+        method
+        for scene in detail["scenarios"] if scene["key"] == permission["scenario"]["key"]
+        for method in scene["methods"] if method["method"] == "permission"
+    )
+    assert cell["verifiedCases"] >= 2 and cell["status"] == "verified"
+
+    following = client.get("/ingest/v1/tickets/next", headers=token_header(seed))
+    if following.status_code == 200:
+        same = following.json()
+        assert not (
+            same["scenario"]["key"] == permission["scenario"]["key"]
+            and same["missingMethod"] == "permission"
         )
-        assert created.status_code == 200, created.text
-    queue = client.get("/ingest/v1/requirements/next", headers=token_header(seed)).json()
-    assert {item["id"] for item in queue["items"]} == {"登录文档", "下单文档"}
-    assert queue["total"] == 2
-    login = next(item for item in queue["items"] if item["id"] == "登录文档")
-    assert (login["chars"], login["lines"], login["headings"]) == (len("# 登录\n正文"), 2, 1)
 
 
 def test_requirement_outline_section_and_cursor(client: TestClient, seed) -> None:
@@ -1259,8 +1210,21 @@ def test_cross_project_isolation(client: TestClient, seed) -> None:
     assert response.status_code == 404, response.text
 
 
-def test_multi_step_evidence_chain(client: TestClient, seed) -> None:
-    nodeid = "tests/test_chain.py::test_flow"
+def test_platform_finding_keeps_multi_step_evidence(client: TestClient, seed) -> None:
+    configure_test_repo(client, seed)
+    client.post(
+        f"/api/v1/projects/{seed.project_id}/requirements",
+        headers=jwt_header(seed, "admin"),
+        json={
+            "external_id": "REQ-CHAIN",
+            "title": "流程",
+            "content_md": "# 流程\n## 步骤\n支持多步骤提交",
+        },
+    )
+    ticket = client.get("/ingest/v1/tickets/next", headers=token_header(seed)).json()
+    nodeid = ticket_nodes(ticket, 1)[0]
+    response = catalog_ticket_cases(client, seed, ticket, [nodeid], "cat-chain")
+    assert response.status_code == 200, response.text
     exchanges = [
         {
             "index": index,
@@ -1272,60 +1236,35 @@ def test_multi_step_evidence_chain(client: TestClient, seed) -> None:
         }
         for index in (0, 1)
     ]
-    response = upload_run(
-        client,
-        seed,
-        "RUN-CHAIN",
-        [case(nodeid, exchanges=exchanges)],
-        findings=[
-            finding(
-                "FND-CHAIN",
-                nodeid,
-                ftype="spec-mismatch",
-                exchange_index=0,
-                evidence=[0, 1],
-            )
-        ],
+    body = run_body("RUN-CHAIN", [case(nodeid, exchanges=exchanges)])
+    body["ticket_id"] = ticket["ticketId"]
+    body["run"]["started_at"] = utcnow().isoformat()
+    response = client.post(
+        "/ingest/v1/runs",
+        headers={**token_header(seed), "Idempotency-Key": "RUN-CHAIN"},
+        json=body,
     )
     assert response.status_code == 200, response.text
     items = client.get(
-        f"/api/v1/projects/{seed.project_id}/findings",
-        headers=jwt_header(seed),
+        f"/api/v1/projects/{seed.project_id}/findings", headers=jwt_header(seed)
     ).json()["items"]
-    target = next(item for item in items if item["id"] == "FND-CHAIN")
-    assert target["evidence"] == [0, 1]
-
-    invalid = upload_run(
-        client,
-        seed,
-        "RUN-CHAIN-BAD",
-        [case(nodeid, exchanges=exchanges)],
-        findings=[
-            finding(
-                "FND-CHAIN-BAD",
-                nodeid,
-                ftype="spec-mismatch",
-                exchange_index=0,
-                evidence=[99],
-            )
-        ],
-    )
-    assert invalid.status_code == 422, invalid.text
+    assert items[0]["evidence"] == [0, 1]
+    assert len(items[0]["report"]["steps"]) == 2
 
 
 def test_whoami_steps_filter(client: TestClient, seed) -> None:
     """steps 只返回指定动作，start 跟随过滤后的工作流。"""
     response = client.get(
         "/ingest/v1/whoami",
-        params={"view": "brief", "steps": "requirement_detail, next_requirements"},
+        params={"view": "brief", "steps": "requirement_detail, next_ticket"},
         headers=token_header(seed),
     )
     assert response.status_code == 200, response.text
     body = response.json()
     assert [action["step"] for action in body["actions"]] == [
-        "next_requirements", "requirement_detail",
+        "next_ticket", "requirement_detail",
     ]
-    assert body["start"] == "next_requirements"
+    assert body["start"] == "next_ticket"
     assert body["layers"] == {}
 
     empty = client.get(
@@ -1512,6 +1451,8 @@ def test_catalog_links_case_to_requirement_section(client: TestClient, seed) -> 
         assert marker is not None
         assert marker.section_title == "密码登录"
         assert marker.section_path == ["登录", "密码登录"]
+        doc = RequirementDoc(content)
+        assert marker.section_hash == doc.section_hash(doc.by_key[key])
 
     detail = client.get(
         "/ingest/v1/requirements/REQ-SECTION",
@@ -1528,8 +1469,339 @@ def test_catalog_links_case_to_requirement_section(client: TestClient, seed) -> 
         headers=jwt_header(seed),
     ).json()
     assert linked["total"] == 1
+    assert linked["items"][0]["scope"] == "section"
     assert linked["items"][0]["requirementRefs"][0]["sectionKey"] == key
     assert linked["items"][0]["requirementRefs"][0]["sectionTitle"] == "密码登录"
+
+
+def test_catalog_infers_document_scope_and_rejects_unknown_section(client: TestClient, seed) -> None:
+    configure_test_repo(client, seed)
+    content = "# 登录\n## 密码登录\n正文"
+    created = client.post(
+        f"/api/v1/projects/{seed.project_id}/requirements",
+        headers=jwt_header(seed, "admin"),
+        json={"external_id": "REQ-SCOPE", "title": "登录", "content_md": content},
+    )
+    assert created.status_code == 200, created.text
+    nodeid = "tests/test_scope.py::test_doc"
+    response = client.post(
+        "/ingest/v1/catalog",
+        headers={**token_header(seed), "Idempotency-Key": "scope-doc"},
+        json={
+            "source": catalog_source(),
+            "cases": [catalog_case(nodeid, "整篇关联", requirements=["REQ-SCOPE"])],
+        },
+    )
+    assert response.status_code == 200, response.text
+    linked = client.get(
+        f"/api/v1/projects/{seed.project_id}/cases",
+        params={"nodeid": nodeid},
+        headers=jwt_header(seed),
+    ).json()
+    assert linked["items"][0]["scope"] == "document"
+
+    response = client.post(
+        "/ingest/v1/catalog",
+        headers={**token_header(seed), "Idempotency-Key": "scope-bad-section"},
+        json={
+            "source": catalog_source(),
+            "cases": [
+                catalog_case(
+                    "tests/test_scope.py::test_bad",
+                    "坏章节",
+                    requirements=["REQ-SCOPE#bad"],
+                )
+            ],
+        },
+    )
+    assert response.status_code == 422, response.text
+    assert "unknown_section" in response.text
+
+
+def test_run_requires_evidence_for_risk_scope(client: TestClient, seed) -> None:
+    nodeid = "tests/test_risk.py::test_risk"
+    response = client.post(
+        "/ingest/v1/runs",
+        headers={**token_header(seed), "Idempotency-Key": "RUN-RISK"},
+        json=run_body("RUN-RISK", [case(nodeid, requirements=["REQ-RISK"], scope="risk")]),
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["case_count"] == 0
+    assert body["rejected"][0]["code"] == "evidence_required"
+
+    response = client.post(
+        "/ingest/v1/runs",
+        headers={**token_header(seed), "Idempotency-Key": "RUN-BAD-SCOPE"},
+        json=run_body("RUN-BAD-SCOPE", [case(nodeid, requirements=["REQ-RISK"], scope="section")]),
+    )
+    assert response.status_code == 422, response.text
+    assert "section_scope_required" in response.text
+
+
+def test_risk_requirement_kind_queue_and_section_enforcement(client: TestClient, seed) -> None:
+    """risk 文档独立成 kind，队列分开统计，scope=risk 只能关联风险章节。"""
+    configure_test_repo(client, seed)
+    client.post(
+        f"/api/v1/projects/{seed.project_id}/requirements",
+        headers=jwt_header(seed, "admin"),
+        json={"external_id": "REQ-BIZ-KIND", "title": "业务", "content_md": "# 业务\n## 登录\n正文"},
+    )
+    created = client.post(
+        f"/api/v1/projects/{seed.project_id}/requirements",
+        headers=jwt_header(seed, "admin"),
+        json={
+            "external_id": "REQ-RISK-KIND",
+            "kind": "risk",
+            "title": "安全",
+            "content_md": "# 安全\n## 认证\n正文",
+        },
+    )
+    assert created.status_code == 200, created.text
+    assert created.json()["kind"] == "risk"
+    biz_outline = client.get(
+        "/ingest/v1/requirements/REQ-BIZ-KIND?mode=outline", headers=token_header(seed)
+    ).json()
+    biz_key = biz_outline["contentMd"].splitlines()[1].rsplit("#", 1)[-1].strip()
+    risk_outline = client.get(
+        "/ingest/v1/requirements/REQ-RISK-KIND?mode=outline", headers=token_header(seed)
+    ).json()
+    risk_key = risk_outline["contentMd"].splitlines()[1].rsplit("#", 1)[-1].strip()
+    response = client.post(
+        "/ingest/v1/catalog",
+        headers={**token_header(seed), "Idempotency-Key": "risk-kind"},
+        json={
+            "source": catalog_source(),
+            "cases": [
+                catalog_case(
+                    "tests/test_risk_kind.py::test_auth",
+                    "认证",
+                    requirements=[f"REQ-RISK-KIND#{risk_key}"],
+                    scope="risk",
+                )
+            ],
+        },
+    )
+    assert response.status_code == 200, response.text
+    response = client.post(
+        "/ingest/v1/catalog",
+        headers={**token_header(seed), "Idempotency-Key": "risk-kind-bad"},
+        json={
+            "source": catalog_source(),
+            "cases": [
+                catalog_case(
+                    "tests/test_risk_kind.py::test_bad",
+                    "坏风险关联",
+                    requirements=[f"REQ-BIZ-KIND#{biz_key}"],
+                    scope="risk",
+                )
+            ],
+        },
+    )
+    assert response.status_code == 422, response.text
+    assert "risk_section_required" in response.text
+    detail = client.get(
+        f"/api/v1/projects/{seed.project_id}/requirements/REQ-RISK-KIND",
+        headers=jwt_header(seed, "admin"),
+    ).json()
+    assert detail["kind"] == "risk"
+    assert detail["scenarios"]
+
+
+def test_risk_ticket_failure_creates_critical_finding(client: TestClient, seed) -> None:
+    configure_test_repo(client, seed)
+    client.post(
+        f"/api/v1/projects/{seed.project_id}/requirements",
+        headers=jwt_header(seed, "admin"),
+        json={
+            "external_id": "REQ-RISK-FND",
+            "kind": "risk",
+            "title": "安全",
+            "content_md": "# 安全\n## 越权\n不得跨租户读取数据",
+        },
+    )
+    ticket = client.get("/ingest/v1/tickets/next", headers=token_header(seed)).json()
+    assert ticket["requirement"] == "REQ-RISK-FND"
+    nodeid = ticket_nodes(ticket, 1)[0]
+    response = catalog_ticket_cases(client, seed, ticket, [nodeid], "cat-risk-fnd")
+    assert response.status_code == 200, response.text
+    body = run_body("RUN-RISK-FND", [case(nodeid, exchanges=[exchange()])])
+    body["ticket_id"] = ticket["ticketId"]
+    body["run"]["started_at"] = utcnow().isoformat()
+    response = client.post(
+        "/ingest/v1/runs",
+        headers={**token_header(seed), "Idempotency-Key": "RUN-RISK-FND"},
+        json=body,
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["ticket_status"] == "rework"
+    items = client.get(
+        f"/api/v1/projects/{seed.project_id}/findings", headers=jwt_header(seed)
+    ).json()["items"]
+    item = items[0]
+    assert item["scope"] == "risk"
+    assert item["suggestedSeverity"] == "critical"
+    assert item["requirementSectionKey"] == ticket["sectionKey"]
+    assert item["expected"] == ticket["scenario"]["then"]
+
+
+def test_requirement_detail_exposes_scenario_method_matrix(client: TestClient, seed) -> None:
+    content = (
+        "# 标签管理\n## 查询条件\n"
+        "- 支持按名称模糊查询\n"
+        "- 只能查询当前租户、未删除的标签\n"
+        "- 分页每页最多 100 条\n"
+    )
+    created = client.post(
+        f"/api/v1/projects/{seed.project_id}/requirements",
+        headers=jwt_header(seed, "admin"),
+        json={"external_id": "REQ-SC", "title": "标签管理", "content_md": content},
+    )
+    assert created.status_code == 200, created.text
+    outline = client.get(
+        "/ingest/v1/requirements/REQ-SC?mode=outline", headers=token_header(seed)
+    ).json()
+    key = outline["contentMd"].splitlines()[1].rsplit("#", 1)[-1].strip()
+    nodeid = "tests/test_scenario_matrix.py::test_query"
+    body = run_body(
+        "RUN-SC",
+        [case(nodeid, requirements=[f"REQ-SC#{key}"], status="passed")],
+    )
+    body["run"]["started_at"] = utcnow().isoformat()
+    response = client.post(
+        "/ingest/v1/runs",
+        headers={**token_header(seed), "Idempotency-Key": "RUN-SC"},
+        json=body,
+    )
+    assert response.status_code == 200, response.text
+    detail = client.get(
+        f"/api/v1/projects/{seed.project_id}/requirements/REQ-SC",
+        headers=jwt_header(seed, "admin"),
+    ).json()
+    scenarios = detail["scenarios"]
+    assert scenarios
+    methods = {item["method"] for scene in scenarios for item in scene["methods"]}
+    assert {"contract", "data", "permission", "boundary"} <= methods
+    assert any(item["verifiedCases"] >= 1 for scene in scenarios for item in scene["methods"])
+
+
+def test_ticket_next_prefers_risk_scenarios(client: TestClient, seed) -> None:
+    """风险场景优先派单；whoami 不再暴露全局统计，只返回当前工单。"""
+    client.post(
+        f"/api/v1/projects/{seed.project_id}/requirements",
+        headers=jwt_header(seed, "admin"),
+        json={"external_id": "REQ-BIZ-ORDER", "title": "业务", "content_md": "# 业务\n## 登录\n正文"},
+    )
+    client.post(
+        f"/api/v1/projects/{seed.project_id}/requirements",
+        headers=jwt_header(seed, "admin"),
+        json={
+            "external_id": "REQ-RISK-ORDER",
+            "kind": "risk",
+            "title": "风险",
+            "content_md": "# 风险\n## 越权\n正文",
+        },
+    )
+    response = client.get("/ingest/v1/tickets/next", headers=token_header(seed))
+    assert response.status_code == 200, response.text
+    ticket = response.json()
+    assert ticket["requirement"] == "REQ-RISK-ORDER"
+    assert ticket["missingMethod"] in {"contract", "data", "permission", "negative"}
+    work = client.get("/ingest/v1/whoami", headers=token_header(seed)).json()
+    assert "work" not in work
+    assert work["workTicket"]["id"] == ticket["ticketId"]
+
+
+def test_platform_finding_links_section_and_scenario(client: TestClient, seed) -> None:
+    configure_test_repo(client, seed)
+    client.post(
+        f"/api/v1/projects/{seed.project_id}/requirements",
+        headers=jwt_header(seed, "admin"),
+        json={
+            "external_id": "REQ-FSECTION",
+            "title": "登录",
+            "content_md": "# 登录\n## 密码登录\n支持密码登录",
+        },
+    )
+    ticket = client.get("/ingest/v1/tickets/next", headers=token_header(seed)).json()
+    nodeid = ticket_nodes(ticket, 1)[0]
+    response = catalog_ticket_cases(client, seed, ticket, [nodeid], "cat-fsection")
+    assert response.status_code == 200, response.text
+    body = run_body("RUN-FSECTION", [case(nodeid, exchanges=[exchange()])])
+    body["ticket_id"] = ticket["ticketId"]
+    body["run"]["started_at"] = utcnow().isoformat()
+    response = client.post(
+        "/ingest/v1/runs",
+        headers={**token_header(seed), "Idempotency-Key": "RUN-FSECTION"},
+        json=body,
+    )
+    assert response.status_code == 200, response.text
+    items = client.get(
+        f"/api/v1/projects/{seed.project_id}/findings", headers=jwt_header(seed)
+    ).json()["items"]
+    item = items[0]
+    assert item["requirementId"] == "REQ-FSECTION"
+    assert item["requirementSectionKey"] == ticket["sectionKey"]
+    assert item["scenarioKey"] == ticket["scenario"]["key"]
+    assert item["method"] == ticket["missingMethod"]
+    assert item["scope"] == "section"
+    assert item["expected"] == ticket["scenario"]["then"]
+
+
+def test_scenario_matrix_invalidates_on_section_hash_change(client: TestClient, seed) -> None:
+    """章节内容变化后，已通过用例不再计入 verified。"""
+    content = "# 登录\n## 密码登录\n" + "正文" * 250
+    created = client.post(
+        f"/api/v1/projects/{seed.project_id}/requirements",
+        headers=jwt_header(seed, "admin"),
+        json={"external_id": "REQ-THIN", "title": "登录", "content_md": content},
+    )
+    assert created.status_code == 200, created.text
+    outline = client.get(
+        "/ingest/v1/requirements/REQ-THIN?mode=outline", headers=token_header(seed)
+    ).json()
+    key = outline["contentMd"].splitlines()[1].rsplit("#", 1)[-1].strip()
+    nodeid = "tests/test_thin.py::test_thin"
+
+    body = {
+        "run": {
+            "external_id": "RUN-THIN",
+            "started_at": utcnow().isoformat(),
+            "duration_ms": 1,
+            "branch": "main",
+            "commit": "thin",
+            "environment": "test",
+        },
+        "cases": [case(nodeid, requirements=[f"REQ-THIN#{key}"], status="passed")],
+    }
+    response = client.post(
+        "/ingest/v1/runs",
+        headers={**token_header(seed), "Idempotency-Key": "RUN-THIN"},
+        json=body,
+    )
+    assert response.status_code == 200, response.text
+    url = f"/api/v1/projects/{seed.project_id}/requirements/REQ-THIN"
+    detail = client.get(url, headers=jwt_header(seed, "admin")).json()
+    contract = next(
+        method
+        for scene in detail["scenarios"] for method in scene["methods"]
+        if method["method"] == "contract"
+    )
+    assert contract["verifiedCases"] == 1 and contract["status"] == "verified"
+
+    updated = client.patch(
+        f"/api/v1/projects/{seed.project_id}/requirements/REQ-THIN",
+        headers=jwt_header(seed, "admin"),
+        json={"content_md": content.replace("正文", "新正文", 1)},
+    )
+    assert updated.status_code == 200, updated.text
+    detail = client.get(url, headers=jwt_header(seed, "admin")).json()
+    contract = next(
+        method
+        for scene in detail["scenarios"] for method in scene["methods"]
+        if method["method"] == "contract"
+    )
+    assert contract["verifiedCases"] == 0 and contract["status"] != "verified"
 
 
 def test_catalog_links_case_to_multiple_sections(client: TestClient, seed) -> None:

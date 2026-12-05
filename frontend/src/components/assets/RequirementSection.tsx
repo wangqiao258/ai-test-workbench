@@ -41,6 +41,7 @@ export function RequirementSection({
   onDelete,
 }: RequirementSectionProps) {
   const sections = requirement.sections ?? []
+  const scenarios = requirement.scenarios ?? []
 
   useEffect(() => {
     if (!focusSectionKey || !sections.length) return
@@ -66,6 +67,7 @@ export function RequirementSection({
             >
               <div className="asset-item-top">
                 <span className="mono-id">{item.id}</span>
+                {item.kind === 'risk' && <span className="count-pill">风险</span>}
                 <span className="asset-time">{formatDateTime(item.updatedAt)}</span>
               </div>
               <div className="asset-item-title">{item.title}</div>
@@ -98,6 +100,29 @@ export function RequirementSection({
         </div>
         <div className="doc-scroll">
           <div className="doc-body">
+            {scenarios.length > 0 && (
+              <section className="panel" style={{ marginBottom: 12 }}>
+                <div className="panel-head">
+                  <h3>场景 × 验证手段</h3>
+                  <span className="count-pill">{scenarios.length}</span>
+                </div>
+                {scenarios.map((scenario) => (
+                  <div className="detail-part" key={scenario.key}>
+                    <div className="detail-part-head">
+                      <span className="detail-part-title">{scenario.title}</span>
+                      <span className="count-pill">{scenario.status}</span>
+                    </div>
+                    <div className="evidence-meta">
+                      {scenario.methods.map((method) => (
+                        <span className="count-pill" key={method.method}>
+                          {method.method} {method.verifiedCases}/{method.minCases}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </section>
+            )}
             <article className="md" dangerouslySetInnerHTML={{ __html: rendered }} />
           </div>
         </div>

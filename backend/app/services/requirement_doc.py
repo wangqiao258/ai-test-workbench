@@ -41,10 +41,7 @@ class RequirementDoc:
                 stack.pop()
             path = tuple([item[1] for item in stack] + [title])
             stack.append((level, title))
-            end = next(
-                (head[0] for head in heads[index + 1:] if head[1] <= level),
-                len(self.lines),
-            )
+            end = next((head[0] for head in heads[index + 1:] if head[1] <= level), len(self.lines))
             base = f"{level}:" + "/".join(path)
             count = seen.get(base, 0) + 1
             seen[base] = count
@@ -62,6 +59,12 @@ class RequirementDoc:
 
     def leaves(self) -> list[RequirementNode]:
         return [node for node in self.nodes if node.leaf]
+
+    def section_hash(self, node: RequirementNode) -> str:
+        return hashlib.sha256("\n".join(self.lines[node.start:node.end]).encode()).hexdigest()[:16]
+
+    def section_text(self, node: RequirementNode) -> str:
+        return "\n".join(self.lines[node.start:node.end])
 
     def read(self, start: int, end: int, limit: int) -> tuple[str, bool, int | None]:
         taken: list[str] = []
@@ -82,3 +85,136 @@ class RequirementDoc:
         """'doc#key' -> ('doc', 'key')；没有 # 时 key 为空，表示整篇。"""
         doc, sep, key = value.strip().rpartition("#")
         return (doc, key) if sep else (value.strip(), "")
+
+
+_METHOD_RULES = (
+    ("permission", ("权限", "角色", "租户", "越权", "隔离", "登录", "授权", "admin")),
+    ("boundary", ("分页", "数量", "长度", "为空", "最大", "最小", "上限", "重复", "并发")),
+    ("negative", ("非法", "无效", "不存在", "校验", "必填", "异常", "失败", "错误")),
+    ("idempotency", ("幂等", "重复提交", "重试")),
+    ("consistency", ("一致", "同步", "状态", "落库", "更新", "删除")),
+    ("ui", ("页面", "菜单", "展示", "交互", "跳转", "可见")),
+)
+_WRITE_WORDS = ("新增", "创建", "修改", "更新", "删除", "提交", "导入", "审批", "绑定", "解绑", "上传")
+_BIZ_WORDS = ("支持", "仅", "只能", "必须", "不得", "不允许", "不能", "需要", "应当", "当", "如果", "则",
+              "返回", "展示", "隐藏", "校验", "限制", "上限", "最多", "分页", "每页", "默认",
+              "同步", "更新", "删除", "绑定", "解绑")
+_CANDIDATE_SPLIT = re.compile(r"[\n。；;]+")
+_TITLE_SPLIT = re.compile(r"[，,：:]")
+
+
+@dataclass(frozen=True)
+class ScenarioDraft:
+    key: str
+    title: str
+    given: str
+    when: str
+    then: str
+    business_rule: str
+    methods: tuple[dict, ...]
+
+
+class ScenarioCompiler:
+    """把需求章节编译成业务场景，并推导验证手段。规则优先，结果稳定可缓存。"""
+
+    @classmethod
+    def compile(
+        cls, section_key: str, section_title: str, text: str, kind: str = "business"
+    ) -> list[ScenarioDraft]:
+        candidates = cls._candidates(text)
+        if not candidates:
+            candidates = [section_title or text[:80]]
+        drafts: list[ScenarioDraft] = []
+        seen: set[str] = set()
+        for line in candidates[:8]:
+            title = cls._title(line)
+            norm = cls._normalize(title)
+            if not norm or norm in seen:
+                continue
+            seen.add(norm)
+            key = hashlib.sha1(f"{section_key}:{norm}".encode()).hexdigest()[:12]
+            drafts.append(ScenarioDraft(
+                key=key,
+                title=title,
+                given=section_title,
+                when=line,
+                then=cls._then(line),
+                business_rule=line,
+                methods=tuple(cls._methods(f"{section_title} {line}", kind)),
+            ))
+        return drafts
+
+    @classmethod
+    def method_for_case(cls, name: str, tags: list[str]) -> str:
+        blob = f"{name or ''} {' '.join(tags or [])}".lower()
+        for method, words in _METHOD_RULES:
+            if any(word in blob for word in words):
+                return method
+        return "data" if any(word in blob for word in _WRITE_WORDS) else "contract"
+
+    @classmethod
+    def best_index(cls, name: str, tags: list[str], drafts: list[ScenarioDraft]) -> int:
+        if len(drafts) <= 1:
+            return 0
+        text = f"{name or ''} {' '.join(tags or [])}"
+        grams = cls._grams(text)
+        scores = [len(grams & cls._grams(f"{item.title}{item.business_rule}")) for item in drafts]
+        best = max(scores)
+        return scores.index(best) if best else 0
+
+    @classmethod
+    def _candidates(cls, text: str) -> list[str]:
+        text = re.sub(r"```.*?```", "", text, flags=re.S)
+        items: list[str] = []
+        for raw in _CANDIDATE_SPLIT.split(text):
+            line = raw.strip(" \t-*|0123456789.、)）")
+            if 6 <= len(line) <= 200 and any(word in line for word in _BIZ_WORDS):
+                items.append(line)
+        return items
+
+    @staticmethod
+    def _title(line: str) -> str:
+        head = _TITLE_SPLIT.split(line, 1)[0].strip()
+        return (head or line.strip())[:40]
+
+    @staticmethod
+    def _then(line: str) -> str:
+        for marker in ("则", "返回", "展示", "不得", "不允许", "应当"):
+            index = line.find(marker)
+            if index > 0:
+                return line[index:]
+        return line
+
+    @staticmethod
+    def _normalize(value: str) -> str:
+        return re.sub(r"[\W_]+", "", value or "").lower()
+
+    @staticmethod
+    def _grams(value: str) -> set[str]:
+        text = re.sub(r"[\W_]+", "", value or "")
+        return {text[index:index + 2] for index in range(len(text) - 1)}
+
+    @classmethod
+    def _methods(cls, blob: str, kind: str) -> list[dict]:
+        specs = {
+            "contract": {"required": True, "minCases": 1, "maxCases": 2},
+            "data": {"required": True, "minCases": 1, "maxCases": 3},
+        }
+        for method, words in _METHOD_RULES:
+            if any(word in blob for word in words):
+                specs[method] = {
+                    "required": True,
+                    "minCases": 2 if method in ("permission", "boundary") else 1,
+                    "maxCases": 3 if method in ("permission", "boundary") else 2,
+                }
+        if any(word in blob for word in _WRITE_WORDS):
+            specs.setdefault("idempotency", {"required": True, "minCases": 1, "maxCases": 2})
+            specs.setdefault("consistency", {"required": True, "minCases": 1, "maxCases": 2})
+        if kind == "risk":
+            specs["permission"] = {"required": True, "minCases": 2, "maxCases": 3}
+            specs.setdefault("negative", {"required": True, "minCases": 1, "maxCases": 2})
+        return [
+            {"method": method, **spec}
+            for method, spec in specs.items()
+        ]
+

@@ -1,24 +1,16 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, ValidationInfo, field_validator
 
 from app.schemas.common import ApiModel
 
-HttpMethod = Literal[
-    "GET",
-    "POST",
-    "PUT",
-    "PATCH",
-    "DELETE",
-    "HEAD",
-    "OPTIONS",
-    "TRACE",
-]
+HttpMethod = Literal["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "TRACE"]
 
 
 class RequirementIn(ApiModel):
     external_id: str = Field(min_length=1, max_length=128)
+    kind: Literal["business", "risk"] | None = None
     title: str = Field(default="", max_length=255)
     content_md: str = Field(default="", max_length=1_000_000)
     updated_at: datetime | None = None
@@ -46,6 +38,19 @@ class OperationIn(ApiModel):
     request_body: list[dict] | None = None
     responses: list[dict] = Field(default_factory=list)
 
+    @field_validator("summary", "tag", mode="before")
+    @classmethod
+    def _truncate_short_columns(cls, value: object, info: ValidationInfo) -> object:
+        """summary / tag 对应数据库定长列，超长时截断而不是拒绝整份文档。
+
+        被测系统的 OpenAPI 里存在长度远超 255 的 summary（例如包含完整接口说明的
+        400+ 字符描述），直接报错会让整份契约导入失败。完整原文由 description 承载。
+        """
+        limit = 255 if info.field_name == "summary" else 64
+        if isinstance(value, str) and len(value) > limit:
+            return value[:limit]
+        return value
+
 
 class OpenApiDocIn(ApiModel):
     external_id: str = Field(min_length=1, max_length=128)
@@ -54,7 +59,7 @@ class OpenApiDocIn(ApiModel):
     base_url: str = Field(default="", max_length=255)
     description: str = ""
     updated_at: datetime | None = None
-    operations: list[OperationIn] = Field(default_factory=list, max_length=200)
+    operations: list[OperationIn] = Field(default_factory=list, max_length=5000)
 
     @field_validator("updated_at")
     @classmethod
@@ -103,3 +108,12 @@ class OperationUpdateIn(ApiModel):
     summary: str | None = None
     tag: str | None = None
     description: str | None = None
+
+    @field_validator("summary", "tag", mode="before")
+    @classmethod
+    def _truncate_short_columns(cls, value: object, info: ValidationInfo) -> object:
+        """定长列超长时截断，避免写入数据库时报错。"""
+        limit = 255 if info.field_name == "summary" else 64
+        if isinstance(value, str) and len(value) > limit:
+            return value[:limit]
+        return value

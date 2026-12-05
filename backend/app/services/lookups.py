@@ -20,11 +20,7 @@ def load_by_external_id(
     error_code: str,
     message: str,
 ) -> T:
-    row = db.scalar(
-        select(model).where(
-            model.project_id == project_id, model.external_id == external_id
-        )
-    )
+    row = db.scalar(select(model).where(model.project_id == project_id, model.external_id == external_id))
     if row is None:
         raise ApiError(404, error_code, message)
     return row

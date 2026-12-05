@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import JSON, DateTime, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import JSON, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -20,6 +20,7 @@ class Requirement(Base):
         UUID(as_uuid=True), ForeignKey("project.id", ondelete="CASCADE"), nullable=False, index=True
     )
     external_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False, default="business")
     title: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     version: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     tags: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
@@ -73,6 +74,66 @@ class Operation(Base):
     params: Mapped[list[dict]] = mapped_column(JSON, nullable=False, default=list)
     request_body: Mapped[list[dict] | None] = mapped_column(JSON)
     responses: Mapped[list[dict]] = mapped_column(JSON, nullable=False, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+
+class CaseScenarioMarker(Base):
+    __tablename__ = "case_scenario_marker"
+    __table_args__ = (
+        UniqueConstraint(
+            "case_id", "scenario_key", "method", name="uq_case_scenario_marker_case_cell"
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("project.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    case_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("test_case.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    scenario_key: Mapped[str] = mapped_column(String(32), nullable=False)
+    method: Mapped[str] = mapped_column(String(16), nullable=False)
+    source: Mapped[str] = mapped_column(String(16), nullable=False, default="declared")
+    confidence: Mapped[int] = mapped_column(Integer, nullable=False, default=100)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class WorkTicket(Base):
+    __tablename__ = "work_ticket"
+    __table_args__ = (
+        UniqueConstraint("ticket_no", name="uq_work_ticket_ticket_no"),
+        Index("ix_work_ticket_project_status", "project_id", "status"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("project.id", ondelete="CASCADE"), nullable=False
+    )
+    ticket_no: Mapped[str] = mapped_column(String(32), nullable=False)
+    kind: Mapped[str] = mapped_column(String(24), nullable=False, default="author_cell")
+    requirement_external_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    section_key: Mapped[str] = mapped_column(String(32), nullable=False)
+    section_hash: Mapped[str] = mapped_column(String(32), nullable=False, default="")
+    section_title: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    scenario_key: Mapped[str] = mapped_column(String(32), nullable=False)
+    method: Mapped[str] = mapped_column(String(16), nullable=False)
+    scenario: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="open")
+    quota: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    min_cases: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    max_cases: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    run_scope: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    acceptance: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    claimed_by_token_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), index=True)
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    run_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("run.id", ondelete="SET NULL")
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow

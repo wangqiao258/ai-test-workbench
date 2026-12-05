@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.core.frameworks import (
     AD_HOC_FRAMEWORK,
@@ -11,8 +11,6 @@ from app.core.frameworks import (
 )
 
 RunStatus = Literal["passed", "failed", "skipped", "error"]
-Severity = Literal["blocker", "critical", "major", "minor"]
-FindingType = Literal["regression", "spec-mismatch", "contract", "duplicate", "flaky"]
 
 
 class HeaderItem(BaseModel):
@@ -36,12 +34,22 @@ class ExchangeIn(BaseModel):
     error: str | None = None
 
 
+class ScenarioRef(BaseModel):
+    scenario_key: str = Field(min_length=1, max_length=32)
+    method: Literal[
+        "contract", "data", "permission", "boundary",
+        "negative", "idempotency", "consistency", "ui",
+    ]
+
+
 class CaseBase(BaseModel):
     nodeid: str = Field(min_length=1, max_length=512)
     name: str | None = Field(default=None, max_length=255)
     file: str | None = Field(default=None, max_length=512)
     tags: list[str] = Field(default_factory=list)
     requirements: list[str] = Field(default_factory=list)
+    scenarios: list[ScenarioRef] = Field(default_factory=list, max_length=8)
+    scope: Literal["section", "document", "risk", "exploratory", "operation"] | None = None
 
 
 class CaseIn(CaseBase):
@@ -86,68 +94,10 @@ class RunMeta(BaseModel):
         return value
 
 
-class FindingIn(BaseModel):
-    external_id: str = Field(min_length=1, max_length=128)
-    nodeid: str = Field(min_length=1, max_length=512)
-    exchange_index: int | None = None
-    evidence: list[int] = Field(default_factory=list, max_length=20)
-    type: FindingType
-    title: str | None = Field(default=None, max_length=255)
-    related_finding_id: str | None = Field(default=None, max_length=128)
-    severity: Severity | None = None
-    summary: str = ""
-    expected: str = ""
-    actual: str = ""
-    root_cause: str = ""
-    impact: str = ""
-    requirement_id: str | None = Field(default=None, max_length=128)
-
-
-class AnalysisIn(BaseModel):
-    model_config = ConfigDict(
-        json_schema_extra={
-            "examples": [
-                {
-                    "analyzer": "pytest-ai-analyzer",
-                    "generated_at": "2026-11-25T20:01:00+08:00",
-                    "findings": [
-                        {
-                            "external_id": "FND-ORDER-1",
-                            "nodeid": "tests/test_order.py::test_create_order",
-                            "type": "contract",
-                            "title": "库存不足应返回 409",
-                        }
-                    ],
-                }
-            ]
-        }
-    )
-
-    analyzer: str = Field(default="", max_length=120)
-    model: str = Field(default="", max_length=120)
-    generated_at: datetime
-    summary: str = ""
-    findings: list[FindingIn] = Field(default_factory=list, max_length=50)
-
-    @field_validator("generated_at")
-    @classmethod
-    def _require_timezone(cls, value: datetime) -> datetime:
-        if value.tzinfo is None:
-            raise ValueError("generated_at 必须带时区")
-        return value
-
-    @model_validator(mode="after")
-    def _unique_findings(self) -> "AnalysisIn":
-        ids = [item.external_id for item in self.findings]
-        if len(ids) != len(set(ids)):
-            raise ValueError("findings.external_id 不能重复")
-        return self
-
-
 class RunIngestIn(BaseModel):
     run: RunMeta
     cases: list[CaseIn] = Field(default_factory=list, max_length=50)
-    analysis: AnalysisIn | None = None
+    ticket_id: str | None = Field(default=None, max_length=32)
     validate_only: bool = False
 
     @model_validator(mode="after")
@@ -187,6 +137,7 @@ class CatalogIn(BaseModel):
     source: CatalogSource | None = None
     cases: list[CatalogCaseIn] = Field(default_factory=list, max_length=50)
     mode: Literal["catalog", "claim"] = "catalog"
+    ticket_id: str | None = Field(default=None, max_length=32)
 
 
 class RunIngestOut(BaseModel):
@@ -197,6 +148,9 @@ class RunIngestOut(BaseModel):
     finding_count: int
     duplicate_case_count: int = 0
     rejected: list[dict] = Field(default_factory=list)
+    ticket_id: str | None = None
+    ticket_status: str | None = None
+    rework_reasons: list[str] = Field(default_factory=list)
 
 
 class DuplicateCaseOut(BaseModel):
@@ -217,11 +171,9 @@ class CatalogOut(BaseModel):
     duplicate_count: int = 0
     duplicates: list[DuplicateCaseOut] = Field(default_factory=list)
     claims: list[CaseClaimOut] = Field(default_factory=list)
-
-
-class AnalysisOut(BaseModel):
-    run_id: UUID
-    finding_count: int
+    ticket_id: str | None = None
+    ticket_status: str | None = None
+    run_scope: list[str] = Field(default_factory=list)
 
 
 class ArtifactOut(BaseModel):

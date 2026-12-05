@@ -33,13 +33,12 @@ SCOPE_ASSETS_WRITE = "assets:write"
 SCOPE_CATALOG_WRITE = "catalog:write"
 SCOPE_RUNS_READ = "runs:read"
 SCOPE_RUNS_WRITE = "runs:write"
-SCOPE_ANALYSIS_WRITE = "analysis:write"
 SCOPE_SPECS_WRITE = "specs:write"
 SCOPE_SECRETS_READ = "secrets:read"
 
 KNOWN_TOKEN_SCOPES = (
     SCOPE_LEGACY, SCOPE_ASSETS_READ, SCOPE_ASSETS_WRITE, SCOPE_CATALOG_WRITE,
-    SCOPE_RUNS_READ, SCOPE_RUNS_WRITE, SCOPE_ANALYSIS_WRITE, SCOPE_SPECS_WRITE, SCOPE_SECRETS_READ,
+    SCOPE_RUNS_READ, SCOPE_RUNS_WRITE, SCOPE_SPECS_WRITE, SCOPE_SECRETS_READ,
 )
 
 # 新建令牌只发放细分 scope；历史 ingest 仅用于兼容既有 Token。
@@ -51,7 +50,6 @@ ISSUABLE_TOKEN_SCOPES = tuple(
 SCOPE_IMPLICATIONS: dict[str, frozenset[str]] = {
     SCOPE_ASSETS_WRITE: frozenset({SCOPE_ASSETS_READ}),
     SCOPE_RUNS_WRITE: frozenset({SCOPE_RUNS_READ}),
-    SCOPE_ANALYSIS_WRITE: frozenset({SCOPE_RUNS_READ}),
 }
 
 _PRESETS = json.loads((Path(__file__).parent / "presets.json").read_text(encoding="utf-8"))
@@ -176,6 +174,7 @@ def require_token_scope(*required: str):
 class ReadContext:
     project: Project
     scopes: frozenset[str]
+    token_id: UUID | None = None
     ticket_resource: str | None = None
     ticket_run: str | None = None
     ticket_nodeid: str | None = None
@@ -222,7 +221,9 @@ def get_read_context(
     """只读查询同时接受项目 Token 与短时效票据；票据权限固定为只读。"""
     if x_project_token:
         context = _load_token_context(db, x_project_token, request)
-        return ReadContext(project=context.project, scopes=context.scopes)
+        return ReadContext(
+            project=context.project, scopes=context.scopes, token_id=context.token_id
+        )
     if ticket:
         row = _load_ticket(db, ticket)
         project = db.get(Project, row.project_id)

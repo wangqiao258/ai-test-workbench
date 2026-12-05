@@ -20,7 +20,6 @@ TOKEN_SCOPES = [
     "catalog:write",
     "specs:write",
     "runs:write",
-    "analysis:write",
     "secrets:read",
 ]
 

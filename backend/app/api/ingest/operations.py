@@ -22,14 +22,7 @@ def list_operations(
     project: Project = Depends(require_token_scope(SCOPE_ASSETS_READ)),
     db: Session = Depends(get_db),
 ) -> OperationSummaryListOut:
-    return operations_page(
-        db,
-        project.id,
-        tag=tag,
-        q=q,
-        limit=limit,
-        offset=offset,
-    )
+    return operations_page(db, project.id, tag=tag, q=q, limit=limit, offset=offset)
 
 
 @router.get("/{operation_id:path}", response_model=OperationOut)

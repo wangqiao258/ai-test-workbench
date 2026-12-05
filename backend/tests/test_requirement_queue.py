@@ -1,150 +1,54 @@
-from datetime import datetime, timedelta, timezone
-from types import SimpleNamespace
+from datetime import timedelta
 from uuid import uuid4
 
-from app.schemas.query import RequirementQueueItem
-from app.services.requirement_doc import RequirementDoc
-from app.services.requirement_queue import _candidate, _case_stats
+from app.core.time import utcnow
+from app.db.models.asset import WorkTicket
+from app.services.requirement_queue import _release, _take, ticket_out
 
 
-class _Rows:
-    def __init__(self, rows):
-        self._rows = rows
-
-    def all(self):
-        return self._rows
-
-
-class _DB:
-    def __init__(self, rows):
-        self._rows = rows
-
-    def execute(self, _):
-        return _Rows(self._rows)
-
-
-def test_case_stats_dedupes_path_variants_and_ignores_archived() -> None:
-    now = datetime.now(timezone.utc)
-    rows = [
-        ("REQ-1", "k1", "passed", now, "specs/a.yaml", "A", None, "specs/a.yaml::A"),
-        (
-            "REQ-1",
-            "k1",
-            "failed",
-            now - timedelta(minutes=1),
-            "storage/specs/p/a.yaml",
-            "A",
-            None,
-            "storage/specs/p/a.yaml::A",
-        ),
-        (
-            "REQ-1",
-            "k2",
-            "error",
-            now,
-            "specs/a.yaml",
-            "A",
-            now,
-            "specs/a.yaml::A-archived",
-        ),
-    ]
-
-    stats = _case_stats(_DB(rows), uuid4())
-
-    assert stats["REQ-1"]["count"] == 1
-    assert stats["REQ-1"]["worst"] == "failed"
-    assert stats["REQ-1"]["last"] == now
-    assert stats["REQ-1"]["section_keys"] == {"k1"}
-    assert stats["REQ-1"]["section_stats"]["k1"]["worst"] == "failed"
-    assert stats["REQ-1"]["section_stats"]["k1"]["last"] == now
-
-
-def test_queue_item_keeps_size_fields() -> None:
-    item = RequirementQueueItem(
-        id="REQ",
-        title="登录",
-        priority="high",
-        reason="未被用例覆盖",
-        updated_at=datetime.now(timezone.utc),
-        case_count=0,
-        chars=3,
-        lines=1,
-        headings=1,
-    )
-    assert (item.chars, item.lines, item.headings) == (3, 1, 1)
-
-
-def test_candidate_prioritizes_uncovered_sections() -> None:
-    content = "# A\n## 甲\n## 乙\n## 丙"
-    doc = RequirementDoc(content)
-    now = datetime.now(timezone.utc)
-    requirement = SimpleNamespace(
-        content_md=content,
-        updated_at=now,
-        external_id="REQ",
-    )
-    stats = {
-        "count": 1,
-        "worst": "passed",
-        "last": now,
-        "section_keys": {doc.leaves()[0].key},
+def _ticket(**fields) -> WorkTicket:
+    values = {
+        "project_id": uuid4(), "ticket_no": "T-20261206-ABC123",
+        "kind": "author_cell", "requirement_external_id": "REQ",
+        "section_key": "k1", "section_hash": "h1", "section_title": "查询条件",
+        "scenario_key": "s1", "method": "permission",
+        "scenario": {"key": "s1", "title": "跨租户不可见"},
+        "status": "claimed", "quota": 2, "min_cases": 2, "max_cases": 3,
+        "run_scope": ["a::test_one"], "attempts": 1,
+        "acceptance": {"existingCases": [{"nodeid": "a::old", "method": "permission"}]},
     }
-    candidate = _candidate(requirement, stats, now)
-    assert candidate.priority == "high"
-    assert "2/3" in candidate.reason
+    values.update(fields)
+    return WorkTicket(**values)
 
 
-def test_candidate_nudges_coarse_document_marker() -> None:
-    content = "# A\n## 甲\n## 乙"
-    now = datetime.now(timezone.utc)
-    requirement = SimpleNamespace(
-        content_md=content,
-        updated_at=now,
-        external_id="REQ",
-    )
-    stats = {"count": 1, "worst": "passed", "last": now, "section_keys": set()}
-    candidate = _candidate(requirement, stats, now)
-    assert candidate.priority == "medium"
-    assert "建议细化" in candidate.reason
+def test_release_reopens_until_attempt_limit() -> None:
+    ticket = _ticket(attempts=2, claimed_by_token_id=uuid4(), lease_until=utcnow())
+    _release(ticket)
+    assert ticket.status == "open"
+    assert ticket.claimed_by_token_id is None and ticket.lease_until is None
 
 
-def test_candidate_marks_recent_passed_sections_verified() -> None:
-    content = "# A"
-    now = datetime.now(timezone.utc)
-    key = RequirementDoc(content).leaves()[0].key
-    requirement = SimpleNamespace(
-        content_md=content,
-        updated_at=now - timedelta(hours=1),
-        external_id="REQ",
-    )
-    stats = {
-        "count": 1,
-        "worst": "passed",
-        "last": now,
-        "section_keys": {key},
-        "section_stats": {key: {"worst": "passed", "last": now}},
-    }
-    candidate = _candidate(requirement, stats, now)
-    assert (candidate.mapped_nodes, candidate.verified_nodes, candidate.unverified_nodes) == (1, 1, 0)
-    assert candidate.next_action == "none"
+def test_release_expires_after_attempt_limit() -> None:
+    ticket = _ticket(attempts=3, claimed_by_token_id=uuid4())
+    _release(ticket)
+    assert ticket.status == "expired"
+    assert ticket.claimed_by_token_id is None
 
 
-def test_candidate_requires_run_when_section_not_verified() -> None:
-    content = "# A"
-    now = datetime.now(timezone.utc)
-    key = RequirementDoc(content).leaves()[0].key
-    requirement = SimpleNamespace(
-        content_md=content,
-        updated_at=now - timedelta(hours=1),
-        external_id="REQ",
-    )
-    stats = {
-        "count": 1,
-        "worst": "passed",
-        "last": now,
-        "section_keys": {key},
-        "section_stats": {key: {"worst": "failed", "last": now}},
-    }
-    candidate = _candidate(requirement, stats, now)
-    assert (candidate.mapped_nodes, candidate.verified_nodes, candidate.unverified_nodes) == (1, 0, 1)
-    assert candidate.next_action == "run_cases"
+def test_take_claims_with_lease_and_counts_attempt() -> None:
+    token_id, now = uuid4(), utcnow()
+    ticket = _take(_ticket(status="open", attempts=1, claimed_by_token_id=None), token_id, now)
+    assert ticket.status == "claimed"
+    assert ticket.claimed_by_token_id == token_id
+    assert ticket.attempts == 2
+    assert ticket.lease_until == now + timedelta(minutes=30)
+
+
+def test_ticket_out_exposes_one_cell_and_run_scope() -> None:
+    result = ticket_out(_ticket())
+    assert result.ticket_id == "T-20261206-ABC123"
+    assert result.missing_method == "permission"
+    assert result.quota == 2 and result.max_cases == 3
+    assert result.variant_hints
+    assert result.existing_cases == [{"nodeid": "a::old", "method": "permission"}]
+    assert result.run_scope == ["a::test_one"]

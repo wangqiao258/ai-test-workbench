@@ -57,6 +57,7 @@ def upsert_requirements(
         if requirement is None:
             requirement = Requirement(project_id=project_id, external_id=item.external_id)
             db.add(requirement)
+        requirement.kind = item.kind or requirement.kind
         requirement.title = item.title
         requirement.content_md = item.content_md
         requirement.updated_at = item.updated_at or now

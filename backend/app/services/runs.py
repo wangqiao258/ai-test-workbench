@@ -100,12 +100,7 @@ def runs_page(
         page,
         page_size,
     )
-    return RunListOut(
-        items=[run_out(run) for run in rows],
-        page=page,
-        page_size=page_size,
-        total=total,
-    )
+    return RunListOut(items=[run_out(run) for run in rows], page=page, page_size=page_size, total=total)
 
 
 def list_run_cases(db: Session, run: Run) -> list[RunCaseOut]:

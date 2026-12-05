@@ -44,12 +44,7 @@ def get_spec_content(
     _: ProjectMember = Depends(get_membership),
 ) -> SpecContentOut:
     relative, content, sha, updated_at = read_spec_file(project_id, path)
-    return SpecContentOut(
-        path=relative.as_posix(),
-        content=content,
-        sha256=sha,
-        updated_at=updated_at,
-    )
+    return SpecContentOut(path=relative.as_posix(), content=content, sha256=sha, updated_at=updated_at)
 
 
 @router.put("/content", response_model=SpecSaveOut)

@@ -1,58 +1,8 @@
-"""供外部 AI 按编号读取分析上下文的只读视图。"""
+"""提示词发布相关的写入模型。"""
 
-from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import Field
-
 from app.schemas.common import ApiModel
-from app.schemas.query import (
-    AnalysisQueryOut,
-    ExchangeDetailOut,
-    OperationOut,
-    RequirementOut,
-    RunCaseDetailOut,
-    RunOut,
-)
-from app.schemas.review import DefectDetailOut, DefectOut, FindingDetailOut
-
-
-class RelatedOperationOut(ApiModel):
-    id: str
-    method: str
-    path: str
-    summary: str
-
-
-class FindingBundleOut(ApiModel):
-    finding: FindingDetailOut
-    run: RunOut | None = None
-    case: RunCaseDetailOut | None = None
-    exchange: ExchangeDetailOut | None = None
-    related_operations: list[RelatedOperationOut] = Field(default_factory=list)
-    requirement: RequirementOut | None = None
-    operation: OperationOut | None = None
-    defect: DefectOut | None = None
-    analysis: AnalysisQueryOut | None = None
-
-
-class DefectBundleOut(ApiModel):
-    defect: DefectDetailOut
-    run: RunOut | None = None
-    case: RunCaseDetailOut | None = None
-    exchange: ExchangeDetailOut | None = None
-    related_operations: list[RelatedOperationOut] = Field(default_factory=list)
-    requirement: RequirementOut | None = None
-    operation: OperationOut | None = None
-    analysis: AnalysisQueryOut | None = None
-
-
-class AiTicketOut(ApiModel):
-    url: str
-    expires_at: datetime
-    ttl_seconds: int
-    prompt: str
-    prompt_version: str
 
 
 class PromptPublishIn(ApiModel):

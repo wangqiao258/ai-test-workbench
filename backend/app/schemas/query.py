@@ -102,6 +102,7 @@ class CaseOut(ApiModel):
     file: str
     spec_path: str | None = None
     framework: str = ""
+    scope: str = "section"
     tags: list[str]
     requirement_ids: list[str]
     requirement_refs: list[RequirementRefOut] = []
@@ -146,11 +147,13 @@ class RequirementSectionOut(ApiModel):
 
 class RequirementOut(ApiModel):
     id: str
+    kind: str = "business"
     title: str
     updated_at: datetime
     content_md: str
     operation_ids: list[str]
     sections: list[RequirementSectionOut] = []
+    scenarios: list[dict] = []
     total_chars: int = 0
     headings: int = 0
     degraded: bool = False
@@ -161,35 +164,24 @@ class RequirementOut(ApiModel):
     path: list[str] = []
 
 
-class RequirementQueueItem(ApiModel):
-    id: str
-    title: str
-    priority: str
-    reason: str
-    updated_at: datetime
-    case_count: int
-    last_status: str | None = None
-    last_run_at: datetime | None = None
-    node_count: int = 0
-    mapped_nodes: int = 0
-    verified_nodes: int = 0
-    unverified_nodes: int = 0
-    next_action: str = "none"
-    uncovered_nodes: int = 0
-    chars: int = 0
-    lines: int = 0
-    headings: int = 0
-
-
-class RequirementQueueOut(ApiModel):
-    items: list[RequirementQueueItem]
-    total: int
-    next_offset: int | None = None
-    next_action: str = "none"
-    pending_findings: int = 0
-    need_cases: int = 0
-    need_run: int = 0
-    verified: int = 0
+class TicketOut(ApiModel):
+    ticket_id: str
+    type: str
+    status: str
+    requirement: str
+    section_key: str
+    section_title: str
+    scenario: dict
+    missing_method: str
+    variant_hints: list[str] = []
+    min_cases: int
+    max_cases: int
+    quota: int
+    existing_cases: list[dict] = []
+    run_scope: list[str] = []
+    acceptance: dict = {}
+    lease_until: datetime | None = None
+    attempts: int = 0
 
 
 class OperationOut(ApiModel):

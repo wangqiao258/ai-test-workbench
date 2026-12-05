@@ -5,7 +5,6 @@
     {"id": "catalog:write", "label": "写用例目录", "description": "上报用例索引与 Git 来源"},
     {"id": "runs:read", "label": "读运行", "description": "读取运行批次与任务"},
     {"id": "runs:write", "label": "运行读写", "description": "上传运行结果与证据，含读取"},
-    {"id": "analysis:write", "label": "分析回写", "description": "写入分析结果，含读取运行"},
     {"id": "specs:write", "label": "传规格", "description": "上传 YAML 规格"},
     {"id": "secrets:read", "label": "读测试凭据", "description": "读取项目测试账号与 Token"},
     {"id": "ingest", "label": "历史全量", "description": "兼容旧令牌"}
@@ -14,13 +13,12 @@
     {
       "id": "test",
       "label": "测试权限",
-      "hint": "读资产、报用例目录、传规格、读凭据、上传运行与写分析",
+      "hint": "读资产、报用例目录、传规格、读凭据、上传运行",
       "scopes": [
         "assets:read",
         "catalog:write",
         "specs:write",
         "runs:write",
-        "analysis:write",
         "secrets:read"
       ]
     },

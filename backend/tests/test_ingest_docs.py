@@ -29,7 +29,8 @@ def test_ingest_spec_carries_examples() -> None:
         spec = client.get("/ingest/openapi.json").json()
     schemas = spec["components"]["schemas"]
     assert schemas["SpecUploadIn"]["examples"]
-    assert schemas["AnalysisIn"]["examples"]
+    assert "ticket_id" in schemas["RunIngestIn"]["properties"]
+    assert "analysis" not in schemas["RunIngestIn"]["properties"]
 
 
 def test_ingest_swagger_page() -> None:

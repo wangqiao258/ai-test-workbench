@@ -145,6 +145,8 @@ export function FindingsPanel({ run, nodeid, data, nav, navigate, onJudge, onToa
                   <div className="finding-top">
                     <FindingTypeBadge type={finding.type} />
                     <SeverityBadge severity={finding.suggestedSeverity} />
+                    {!!finding.method && <span className="warn-chip">{finding.method}</span>}
+                    {finding.expectedSource === 'legacy' && <span className="warn-chip">历史格式</span>}
                     {finding.occurrenceCount > 1 && <span className="warn-chip">{finding.occurrenceCount} 次复现</span>}
                     <span className="mono-id">{finding.id}</span>
                   </div>
@@ -177,6 +179,10 @@ export function FindingsPanel({ run, nodeid, data, nav, navigate, onJudge, onToa
                         expected={current?.expected || finding.expected}
                         actual={current?.actual || finding.actual}
                         rootCause={finding.rootCause}
+                        scenarioKey={finding.scenarioKey}
+                        method={finding.method}
+                        expectedSource={finding.expectedSource}
+                        report={current?.report || finding.report}
                       >
                         {!!current?.evidence?.length && (
                           <div className="finding-field">

@@ -1,187 +1,427 @@
-"""按覆盖缺口与风险生成 AI 需求工作队列，避免把全部需求一次塞进上下文。"""
+"""按「业务场景 × 验证手段」缺口派发 AI 工单；一次只给一个格子。"""
 
-from collections import defaultdict
-from dataclasses import dataclass
+import hashlib
 from datetime import datetime, timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from app.core.errors import ApiError
 from app.core.time import utcnow
 from app.db.models.analysis import Finding
-from app.db.models.asset import Requirement
-from app.db.models.case import CaseRequirementMarker, TestCase
-from app.schemas.query import RequirementQueueItem, RequirementQueueOut
-from app.services.asset_views import STATUS_RANK
+from app.db.models.asset import CaseScenarioMarker, Requirement, WorkTicket
+from app.db.models.case import TestCase
+from app.db.models.run import Run, RunCase
+from app.schemas.ingest import ScenarioRef
+from app.schemas.query import TicketOut
+from app.services.asset_views import scenario_matrix
 from app.services.requirement_doc import RequirementDoc
+from app.services.review import reopen_defect_on_regression
 
-_STALE_AFTER = timedelta(days=14)
-
-
-@dataclass
-class _Candidate:
-    requirement: Requirement
-    priority: str
-    reason: str
-    score: int
-    case_count: int
-    last_status: str | None
-    last_run_at: datetime | None
-    node_count: int
-    mapped_nodes: int
-    verified_nodes: int
-    unverified_nodes: int
-    next_action: str
+LEASE = timedelta(minutes=30)
+MAX_ATTEMPTS = 3
+_ACTIVE = ("open", "claimed", "rework")
+_VARIANTS = {
+    "contract": ["成功路径", "响应结构/错误码"],
+    "data": ["落库/状态变化", "查询结果符合场景 then"],
+    "permission": ["低权限账号", "跨租户 token"],
+    "boundary": ["空结果/最小值", "上限/分页"],
+    "negative": ["非法输入", "不存在/重复"],
+    "idempotency": ["重复提交", "重放无副作用"],
+    "consistency": ["多步骤后状态一致", "跨服务数据一致"],
+    "ui": ["页面可见性", "交互流程"],
+}
 
 
-def _case_stats(db: Session, project_id: UUID) -> dict[str, dict]:
-    rows = db.execute(
-        select(
-            CaseRequirementMarker.requirement_external_id,
-            CaseRequirementMarker.section_key,
-            TestCase.last_status,
-            TestCase.last_run_at,
-            TestCase.file, TestCase.name, TestCase.archived_at, TestCase.nodeid,
-        )
-        .join(TestCase, TestCase.id == CaseRequirementMarker.case_id)
-        .where(CaseRequirementMarker.project_id == project_id)
-    ).all()
-    stats: dict[str, dict] = defaultdict(
-        lambda: {"keys": set(), "section_keys": set(), "worst": None, "last": None,
-                 "section_stats": defaultdict(lambda: {"worst": None, "last": None})}
-    )
-    for requirement_id, section_key, status, last_run_at, file, name, archived_at, nodeid in rows:
-        if archived_at is not None:
-            continue
-        bucket = stats[requirement_id]
-        if section_key:
-            bucket["section_keys"].add(section_key)
-            section = bucket["section_stats"][section_key]
-            if status and STATUS_RANK.get(status, 0) > STATUS_RANK.get(section["worst"], 0):
-                section["worst"] = status
-            if last_run_at and (section["last"] is None or last_run_at > section["last"]):
-                section["last"] = last_run_at
-        bucket["keys"].add(f"{file.replace(chr(92), '/').rsplit('/', 1)[-1]}::{name}" if name else nodeid)
-        if status and STATUS_RANK.get(status, 0) > STATUS_RANK.get(bucket["worst"], 0):
-            bucket["worst"] = status
-        if last_run_at and (bucket["last"] is None or last_run_at > bucket["last"]):
-            bucket["last"] = last_run_at
-    for bucket in stats.values():
-        bucket["count"] = len(bucket.pop("keys"))
-    return stats
+def _cells(db: Session, project_id: UUID) -> list[tuple]:
+    """编译全部需求的必需格子，按风险、缺口、更新时间排序。"""
+    items: list[tuple] = []
+    for requirement in db.scalars(
+        select(Requirement).where(Requirement.project_id == project_id)
+    ):
+        doc = RequirementDoc(requirement.content_md or "")
+        for scene in scenario_matrix(db, project_id, requirement, doc):
+            for cell in scene["methods"]:
+                if cell["required"]:
+                    items.append((requirement, scene, cell))
+    items.sort(key=lambda item: (
+        0 if item[0].kind == "risk" else 1,
+        0 if item[2]["status"] == "uncovered" else 1,
+        -item[0].updated_at.timestamp(),
+        item[1]["key"], item[2]["method"],
+    ))
+    return items
 
 
-def _candidate(requirement: Requirement, stats: dict, now: datetime) -> _Candidate:
-    case_count = stats["count"]
-    last_status = stats["worst"]
-    last_run_at = stats["last"]
-    doc = RequirementDoc(requirement.content_md or "")
-    leaves = doc.leaves()
-    node_count = len(leaves)
-    section_keys = stats.get("section_keys", set())
-    mapped_nodes = len({node.key for node in leaves} & section_keys)
-    uncovered = node_count - mapped_nodes
-    section_stats = stats.get("section_stats", {})
-    verified_keys = {
-        key for key, section in section_stats.items()
-        if section.get("worst") == "passed" and section.get("last") is not None
-        and section["last"] >= requirement.updated_at and now - section["last"] <= _STALE_AFTER
+def _close_stale(db: Session, project_id: UUID, cells: list[tuple]) -> None:
+    statuses = {
+        (scene["key"], cell["method"]): cell["status"]
+        for _requirement, scene, cell in cells
     }
-    verified_nodes = len({node.key for node in leaves} & verified_keys)
-    if node_count and case_count and not section_keys:
-        mapped_nodes = node_count
-        verified_nodes = 0
-        priority, reason, score = "medium", f"已关联整篇，建议细化 {node_count} 个章节", 20
-    elif node_count and uncovered:
-        mostly = uncovered * 2 > node_count
-        priority = "high" if mapped_nodes == 0 or mostly else "medium"
-        score = 100 if mapped_nodes == 0 else (85 if mostly else 50)
-        reason = (f"仍有 {node_count} 个章节未被用例覆盖" if mapped_nodes == 0
-                  else f"仍有 {uncovered}/{node_count} 个章节未覆盖")
-    elif case_count == 0:
-        priority, reason, score = "high", "未被用例覆盖", 100
-    elif last_status in ("failed", "error"):
-        priority, reason, score = "high", "最近运行失败", 80
-    elif last_run_at is None:
-        priority, reason, score = "medium", "关联用例从未运行", 60
-    elif now - last_run_at > _STALE_AFTER:
-        priority, reason, score = "medium", "覆盖已超过 14 天", 40
-    elif requirement.updated_at > last_run_at:
-        priority, reason, score = "medium", "需求在最近运行后更新", 30
-    else:
-        priority, reason, score = "low", "常规覆盖", 10
-
-    score += max(0, 5 - min(case_count, 5))
-    unverified_nodes = mapped_nodes - verified_nodes
-    next_action = "generate_cases" if uncovered else "run_cases" if unverified_nodes else "none"
-    return _Candidate(
-        requirement=requirement, priority=priority, reason=reason, score=score,
-        case_count=case_count, last_status=last_status, last_run_at=last_run_at,
-        node_count=node_count, mapped_nodes=mapped_nodes, verified_nodes=verified_nodes,
-        unverified_nodes=unverified_nodes, next_action=next_action,
-    )
+    tickets = db.scalars(select(WorkTicket).where(
+        WorkTicket.project_id == project_id, WorkTicket.status.in_(_ACTIVE)))
+    for ticket in tickets:
+        status = statuses.get((ticket.scenario_key, ticket.method))
+        if status == "verified":
+            ticket.status, ticket.claimed_by_token_id, ticket.lease_until = "accepted", None, None
+        elif status is None:
+            ticket.status, ticket.claimed_by_token_id, ticket.lease_until = "cancelled", None, None
+    db.flush()
 
 
-def build_requirement_queue(
-    db: Session, project_id: UUID, *, limit: int, offset: int
-) -> RequirementQueueOut:
-    requirements = list(db.scalars(select(Requirement).where(Requirement.project_id == project_id)))
-    case_stats = _case_stats(db, project_id)
-    now = utcnow()
-    candidates = [
-        _candidate(
-            item,
-            case_stats.get(
-                item.external_id,
-                {"count": 0, "worst": None, "last": None, "section_keys": set()},
-            ),
-            now,
-        )
-        for item in requirements
+def _release(ticket: WorkTicket) -> None:
+    ticket.claimed_by_token_id = None
+    ticket.lease_until = None
+    ticket.status = "expired" if ticket.attempts >= MAX_ATTEMPTS else "open"
+
+
+def _take(ticket: WorkTicket, token_id: UUID, now: datetime) -> WorkTicket:
+    ticket.status = "claimed"
+    ticket.claimed_by_token_id = token_id
+    ticket.attempts += 1
+    ticket.lease_until = now + LEASE
+    return ticket
+
+
+def _new_ticket(
+    project_id: UUID, token_id: UUID, requirement: Requirement, scene: dict,
+    cell: dict, now: datetime,
+) -> WorkTicket:
+    quota = max(1, cell["minCases"] - cell["verifiedCases"])
+    existing = [
+        {"nodeid": nodeid, "method": cell["method"]}
+        for nodeid in cell["caseNodeids"]
     ]
-    candidates.sort(key=lambda item: (
-        -item.score, -item.requirement.updated_at.timestamp(), item.requirement.external_id))
-    ordered = candidates
-    page = ordered[offset : offset + limit]
-    next_offset = offset + limit if offset + limit < len(ordered) else None
-    need_cases = sum(1 for item in ordered if item.next_action == "generate_cases")
-    need_run = sum(1 for item in ordered if item.next_action == "run_cases")
-    verified = sum(1 for item in ordered if item.next_action == "none")
-    pending = db.scalar(select(func.count(Finding.id)).where(
-        Finding.project_id == project_id, Finding.is_cluster_root.is_(True),
-        Finding.status == "pending")) or 0
-    next_action = ("generate_cases" if need_cases else "run_cases" if need_run
-                   else "review_findings" if pending else "none")
-
-    return RequirementQueueOut(
-        items=[
-            RequirementQueueItem(
-                id=item.requirement.external_id,
-                title=item.requirement.title,
-                priority=item.priority,
-                reason=item.reason,
-                updated_at=item.requirement.updated_at,
-                case_count=item.case_count,
-                last_status=item.last_status,
-                last_run_at=item.last_run_at,
-                node_count=item.node_count,
-                mapped_nodes=item.mapped_nodes,
-                verified_nodes=item.verified_nodes,
-                unverified_nodes=item.unverified_nodes,
-                next_action=item.next_action,
-                uncovered_nodes=item.node_count - item.mapped_nodes,
-                chars=len(md := (item.requirement.content_md or "")),
-                lines=len(md.splitlines()),
-                headings=sum(1 for line in md.splitlines() if line.lstrip().startswith("#")),
-            )
-            for item in page
-        ],
-        total=len(ordered),
-        next_offset=next_offset,
-        next_action=next_action,
-        pending_findings=pending,
-        need_cases=need_cases,
-        need_run=need_run,
-        verified=verified,
+    acceptance = {
+        "minNewCases": quota,
+        "maxNewCases": max(1, cell["maxCases"] - len(existing)),
+        "methods": [cell["method"]],
+        "evidence": "each_case_has_exchange", "commitRequired": True,
+        "noDuplicate": True,
+        "existingCases": existing,
+    }
+    return WorkTicket(
+        project_id=project_id,
+        ticket_no=f"T-{now:%Y%m%d}-{uuid4().hex[:6].upper()}",
+        kind="author_cell",
+        requirement_external_id=requirement.external_id,
+        section_key=scene["sectionKey"], section_hash=scene["sectionHash"],
+        section_title=scene["sectionTitle"],
+        scenario_key=scene["key"], method=cell["method"],
+        scenario={key: scene[key] for key in ("key", "title", "given", "when", "then")},
+        status="claimed", quota=quota,
+        min_cases=cell["minCases"], max_cases=cell["maxCases"],
+        run_scope=[], acceptance=acceptance,
+        claimed_by_token_id=token_id, lease_until=now + LEASE, attempts=1,
     )
+
+
+def claim_next_ticket(db: Session, project_id: UUID, token_id: UUID) -> WorkTicket | None:
+    now = utcnow()
+    held = db.scalar(select(WorkTicket).where(
+        WorkTicket.project_id == project_id,
+        WorkTicket.claimed_by_token_id == token_id,
+        WorkTicket.status.in_(("claimed", "rework")),
+    ))
+    if held is not None:
+        if (held.lease_until is not None and held.lease_until <= now) or (
+            held.attempts >= MAX_ATTEMPTS
+        ):
+            _release(held)
+            db.flush()
+        else:
+            held.lease_until = now + LEASE
+            db.flush()
+            return held
+    cells = _cells(db, project_id)
+    _close_stale(db, project_id, cells)
+    reusable = db.scalar(select(WorkTicket).where(
+        WorkTicket.project_id == project_id,
+        WorkTicket.status.in_(("open", "rework")),
+        or_(WorkTicket.claimed_by_token_id.is_(None),
+            WorkTicket.claimed_by_token_id == token_id),
+    ).order_by(WorkTicket.created_at))
+    if reusable is not None:
+        if reusable.attempts >= MAX_ATTEMPTS:
+            _release(reusable)
+        else:
+            db.flush()
+            return _take(reusable, token_id, now)
+        db.flush()
+    active = {
+        (ticket.scenario_key, ticket.method)
+        for ticket in db.scalars(select(WorkTicket).where(
+            WorkTicket.project_id == project_id, WorkTicket.status.in_(_ACTIVE)))
+    }
+    blocked = {
+        (ticket.scenario_key, ticket.method)
+        for ticket in db.scalars(select(WorkTicket).where(
+            WorkTicket.project_id == project_id, WorkTicket.status == "expired"))
+    }
+    for requirement, scene, cell in cells:
+        key = (scene["key"], cell["method"])
+        if cell["status"] == "verified" or key in active or key in blocked:
+            continue
+        ticket = _new_ticket(project_id, token_id, requirement, scene, cell, now)
+        db.add(ticket)
+        db.flush()
+        return ticket
+    return None
+
+
+def ticket_out(ticket: WorkTicket) -> TicketOut:
+    acceptance = ticket.acceptance or {}
+    return TicketOut(
+        ticket_id=ticket.ticket_no, type=ticket.kind, status=ticket.status,
+        requirement=ticket.requirement_external_id,
+        section_key=ticket.section_key, section_title=ticket.section_title,
+        scenario=ticket.scenario or {}, missing_method=ticket.method,
+        variant_hints=_VARIANTS.get(ticket.method, []),
+        min_cases=ticket.min_cases, max_cases=ticket.max_cases, quota=ticket.quota,
+        existing_cases=acceptance.get("existingCases") or [],
+        run_scope=ticket.run_scope or [], acceptance=acceptance,
+        lease_until=ticket.lease_until, attempts=ticket.attempts,
+    )
+
+
+def ticket_summary(db: Session, project_id: UUID, token_id: UUID) -> dict | None:
+    ticket = db.scalar(select(WorkTicket).where(
+        WorkTicket.project_id == project_id,
+        WorkTicket.claimed_by_token_id == token_id,
+        WorkTicket.status.in_(("claimed", "rework")),
+    ))
+    if ticket is None:
+        return None
+    if ticket.lease_until is not None and ticket.lease_until <= utcnow():
+        _release(ticket)
+        db.flush()
+        return None
+    return {
+        "id": ticket.ticket_no, "type": ticket.kind, "status": ticket.status,
+        "scenarioTitle": (ticket.scenario or {}).get("title", ""),
+        "missingMethod": ticket.method, "quota": ticket.quota,
+        "runScope": ticket.run_scope or [],
+        "leaseUntil": ticket.lease_until.isoformat() if ticket.lease_until else None,
+    }
+
+
+def _ticket_for_token(
+    db: Session, project_id: UUID, token_id: UUID, ticket_no: str
+) -> WorkTicket:
+    ticket = db.scalar(select(WorkTicket).where(
+        WorkTicket.project_id == project_id, WorkTicket.ticket_no == ticket_no))
+    if ticket is None:
+        raise ApiError(404, "ticket_not_found", f"工单 {ticket_no} 不存在")
+    if ticket.claimed_by_token_id != token_id or ticket.status not in ("claimed", "rework"):
+        raise ApiError(409, "ticket_not_claimed", f"工单 {ticket_no} 不属于当前令牌或未领取")
+    if ticket.lease_until is not None and ticket.lease_until <= utcnow():
+        _release(ticket)
+        db.flush()
+        raise ApiError(409, "ticket_lease_expired", f"工单 {ticket_no} 租约已过期，请重新领取")
+    return ticket
+
+
+def bind_catalog_ticket(
+    db: Session, project_id: UUID, token_id: UUID, ticket_no: str,
+    cases: list[tuple[TestCase, list[ScenarioRef], list[str]]],
+) -> WorkTicket:
+    """catalog 登记时把新用例绑定到工单格子，并写入 runScope。"""
+    ticket = _ticket_for_token(db, project_id, token_id, ticket_no)
+    expected_ref = f"{ticket.requirement_external_id}#{ticket.section_key}"
+    scope = list(ticket.run_scope or [])
+    for test_case, scenarios, requirements in cases:
+        if expected_ref not in requirements:
+            raise ApiError(
+                422, "ticket_section_required",
+                f"用例 {test_case.nodeid} 必须关联需求章节 {expected_ref}",
+            )
+        methods = {
+            item.method for item in scenarios if item.scenario_key == ticket.scenario_key
+        }
+        if methods != {ticket.method}:
+            raise ApiError(
+                422, "ticket_scenario_required",
+                f"用例 {test_case.nodeid} 必须声明场景 {ticket.scenario_key} 的 {ticket.method} 手段",
+            )
+        marker = db.scalar(select(CaseScenarioMarker).where(
+            CaseScenarioMarker.case_id == test_case.id,
+            CaseScenarioMarker.scenario_key == ticket.scenario_key,
+            CaseScenarioMarker.method == ticket.method,
+        ))
+        if marker is None:
+            db.add(CaseScenarioMarker(
+                project_id=project_id, case_id=test_case.id,
+                scenario_key=ticket.scenario_key, method=ticket.method,
+                source="declared",
+            ))
+        if test_case.nodeid not in scope:
+            scope.append(test_case.nodeid)
+    existing = len((ticket.acceptance or {}).get("existingCases") or [])
+    if existing + len(scope) > ticket.max_cases:
+        raise ApiError(409, "ticket_cell_full",
+                       f"格子已超过上限 {ticket.max_cases} 条，请合并或请求人工 waiver")
+    ticket.run_scope = scope
+    db.flush()
+    return ticket
+
+
+def _actual(case) -> str:
+    if case.error:
+        return case.error
+    if case.exchanges:
+        first = case.exchanges[0]
+        return f"HTTP {first.status}" if first.status is not None else (first.error or "用例失败")
+    return "用例失败"
+
+
+def _record_findings(
+    db: Session, project_id: UUID, ticket: WorkTicket, requirement: Requirement | None,
+    run_id: UUID, cases: list, scope: set[str],
+) -> None:
+    """失败用例直接进入平台评审队列；报告由平台按 Bug Contract 渲染。"""
+    kind = requirement.kind if requirement is not None else "business"
+    run = db.get(Run, run_id)
+    for case in cases:
+        if case.status == "passed" or case.nodeid not in scope:
+            continue
+        suffix = hashlib.sha1(case.nodeid.encode()).hexdigest()[:6].upper()
+        external_id = f"FND-{ticket.ticket_no.removeprefix('T-')}-{suffix}"
+        if db.scalar(select(Finding.id).where(
+            Finding.project_id == project_id, Finding.external_id == external_id
+        )) is not None:
+            continue
+        run_case = db.scalar(select(RunCase).where(
+            RunCase.run_id == run_id, RunCase.nodeid == case.nodeid))
+        test_case = db.scalar(select(TestCase).where(
+            TestCase.project_id == project_id, TestCase.nodeid == case.nodeid))
+        root = db.scalar(select(Finding).where(
+            Finding.project_id == project_id, Finding.is_cluster_root.is_(True),
+            Finding.requirement_external_id == ticket.requirement_external_id,
+            Finding.requirement_section_key == ticket.section_key,
+            Finding.scenario_key == ticket.scenario_key,
+            Finding.method == ticket.method,
+        ).order_by(Finding.created_at))
+        evidence = [item.index for item in case.exchanges][:20]
+        actual = _actual(case)
+        status = next(
+            (item.status for item in case.exchanges if item.status is not None), None
+        )
+        scenario = ticket.scenario or {}
+        title = scenario.get("title") or ticket.section_title or ticket.method
+        environment = {} if run is None else {
+            "branch": run.branch, "commit": run.commit_sha,
+            "environment": run.environment, "startedAt": run.started_at.isoformat(),
+        }
+        repro = (
+            f"pytest {case.nodeid}"
+            if test_case is not None and "pytest" in (test_case.framework or "")
+            else case.nodeid
+        )
+        report = {
+            "version": "bug-contract-v1",
+            "steps": [
+                f"{item.method} {item.url} -> "
+                f"{item.status if item.status is not None else item.error or 'error'}"
+                for item in case.exchanges[:10]
+            ],
+            "environment": environment,
+            "repro": repro,
+            "signature": hashlib.sha1(actual.encode()).hexdigest()[:12],
+        }
+        finding_id = uuid4()
+        db.add(Finding(
+            id=finding_id, project_id=project_id, external_id=external_id,
+            run_id=run_id, run_case_id=run_case.id if run_case is not None else None,
+            nodeid=case.nodeid, cluster_id=root.id if root is not None else finding_id,
+            is_cluster_root=root is None,
+            related_finding_id=root.id if root is not None else None,
+            status="linked" if root is not None else "pending",
+            exchange_index=evidence[0] if evidence else None, evidence=evidence,
+            type="spec-mismatch", title=f"{title}｜{ticket.method}",
+            summary=f"{title}：{ticket.method} 验证未通过；{actual[:120]}",
+            expected=scenario.get("then") or title, actual=actual,
+            root_cause="", impact=(
+                "风险场景：可能造成越权、数据泄露或安全策略失效"
+                if kind == "risk"
+                else "权限或输入校验未按业务规则生效"
+                if ticket.method in ("permission", "negative")
+                else "业务规则未按预期生效，可能影响相关功能"
+            ),
+            suggested_severity=(
+                "critical" if kind == "risk" or (status is not None and status >= 500)
+                else "major"
+            ),
+            requirement_external_id=ticket.requirement_external_id,
+            requirement_section_key=ticket.section_key,
+            scenario_key=ticket.scenario_key, method=ticket.method,
+            expected_source="scenario", report=report,
+            scope="risk" if kind == "risk" else "section",
+        ))
+        if root is not None:
+            db.flush()
+            reopen_defect_on_regression(db, project_id, root.id)
+    db.flush()
+
+
+def accept_ticket_run(
+    db: Session, project_id: UUID, token_id: UUID, ticket_no: str, run_id: UUID,
+    cases: list, started_at: datetime,
+) -> tuple[str, list[str]]:
+    """run 上传时隐式交卷；不通过只记 rework，不删除 run。"""
+    ticket = db.scalar(select(WorkTicket).where(
+        WorkTicket.project_id == project_id, WorkTicket.ticket_no == ticket_no))
+    if ticket is None:
+        raise ApiError(404, "ticket_not_found", f"工单 {ticket_no} 不存在")
+    if ticket.status == "accepted" and ticket.run_id == run_id:
+        return "accepted", []
+    ticket = _ticket_for_token(db, project_id, token_id, ticket_no)
+    reasons: list[str] = []
+    scope = set(ticket.run_scope or [])
+    nodeids = {case.nodeid for case in cases}
+    if not scope:
+        reasons.append("catalog_required")
+    elif not nodeids <= scope:
+        reasons.append("run_scope_mismatch")
+    elif len(nodeids) < ticket.quota:
+        reasons.append("quota_not_met")
+    if started_at < ticket.created_at:
+        reasons.append("run_before_claim")
+    requirement = db.scalar(select(Requirement).where(
+        Requirement.project_id == project_id,
+        Requirement.external_id == ticket.requirement_external_id,
+    ))
+    if requirement is None:
+        reasons.append("requirement_missing")
+    else:
+        doc = RequirementDoc(requirement.content_md or "")
+        node = doc.by_key.get(ticket.section_key)
+        if node is None or doc.section_hash(node) != ticket.section_hash:
+            reasons.append("requirement_changed")
+    for case in cases:
+        if case.status != "passed":
+            reasons.append(f"case_failed:{case.nodeid}")
+        if not case.exchanges:
+            reasons.append(f"evidence_required:{case.nodeid}")
+        marker = db.scalar(select(CaseScenarioMarker).join(
+            TestCase, TestCase.id == CaseScenarioMarker.case_id).where(
+            TestCase.project_id == project_id, TestCase.nodeid == case.nodeid,
+            CaseScenarioMarker.scenario_key == ticket.scenario_key,
+            CaseScenarioMarker.method == ticket.method,
+        ))
+        if marker is None:
+            reasons.append(f"scenario_not_declared:{case.nodeid}")
+    if reasons and all(reason.startswith("case_failed:") for reason in reasons):
+        _record_findings(db, project_id, ticket, requirement, run_id, cases, scope)
+    if reasons:
+        ticket.status = "rework"
+        ticket.lease_until = utcnow() + LEASE
+        if ticket.attempts >= MAX_ATTEMPTS:
+            _release(ticket)
+        db.flush()
+        return ticket.status, sorted(set(reasons))
+    ticket.status, ticket.run_id = "accepted", run_id
+    ticket.claimed_by_token_id = None
+    ticket.lease_until = None
+    db.flush()
+    return "accepted", []

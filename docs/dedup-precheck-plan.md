@@ -116,10 +116,10 @@ group by p.id, p.name;
 
 - [x] 单测：指纹归一化；集成测试扩展 claim `match` / 批内去重 / associations cases
 - [x] 门禁：ruff / pytest / size / arch（本地全绿）
-- [ ] CI 集成测试（新增断言需 PostgreSQL）
-- [ ] PR + 合并
-- [ ] 部署后只读验证覆盖率、重复组、别名/批量 claim 行为
-- [ ] 观察一周：重复生成率、token 成本、误报率
+- [x] CI 集成测试通过（claim match / 批内去重 / associations cases）
+- [x] PR #81 已合并（026ad1d）
+- [x] 部署完成：迁移 b0c1d2e3f4a5，后端 health 200；OpenAPI 已包含 caseTotal / existing_nodeid
+- [ ] 观察一周：重复生成率、token 成本、误报率（需要真实 AI 调用样本）
 
 ## 6. 约束
 

@@ -39,10 +39,7 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
   const project = data.projects.find((item) => item.id === nav.projectId)
   const canEdit = project?.role === 'admin' || project?.role === 'tester'
   const allOperations = useMemo(() => data.openapi.flatMap((item) => item.operations), [data.openapi])
-  const frameworkOptions = useMemo(
-    () => Object.entries(FRAMEWORK_LABELS).map(([value, label]) => ({ value, label })),
-    [],
-  )
+  const frameworkOptions = useMemo(() => Object.entries(FRAMEWORK_LABELS).map(([value, label]) => ({ value, label })), [])
   const filterQuery = {
     q: query.trim() || undefined,
     status: statusFilter === 'all' ? undefined : statusFilter,
