@@ -1,4 +1,5 @@
 import type { OperationParam, OperationResponse, ProjectToken, Run, SchemaField } from '../../types'
+import type { RequirementRef, RequirementSection } from '../../types'
 
 /**
  * 后端 DTO 与共享类型。
@@ -121,26 +122,9 @@ export interface BackendExchange {
   error?: string | null
 }
 
-export interface BackendRequirementSection {
-  key: string
-  title: string
-  level: number
-  path: string[]
-  start: number
-  end: number
-  chars: number
-  leaf: boolean
-  caseCount: number
-  lastStatus?: string | null
-  covered: boolean
-}
+export type BackendRequirementSection = RequirementSection
 
-export interface BackendRequirementRef {
-  id: string
-  sectionKey?: string
-  sectionTitle?: string
-  sectionPath?: string[]
-}
+export type BackendRequirementRef = RequirementRef
 
 export interface BackendCase {
   nodeid: string

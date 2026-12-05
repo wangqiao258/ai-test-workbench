@@ -90,6 +90,7 @@ export function CaseDrawer({ testCase, data, navigate, canEdit, onEditSpec, onAr
                       module: 'assets',
                       assetTab: 'requirements',
                       requirementId: ref.id,
+                      requirementSectionKey: ref.sectionKey ?? '',
                       caseNodeid: '',
                     })
                   }

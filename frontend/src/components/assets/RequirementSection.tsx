@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import type { Navigate, Operation, Requirement, TestCase } from '../../types'
 import { formatDateTime } from '../../utils/format'
 import { Icon, LoadMore, MethodTag, RunStatusBadge } from '../ui'
@@ -17,6 +18,7 @@ interface RequirementSectionProps {
   caseHasMore: boolean
   caseLoading: boolean
   onLoadMoreCases: () => void
+  focusSectionKey: string
   navigate: Navigate
   onEdit: () => void
   onDelete: () => void
@@ -33,11 +35,19 @@ export function RequirementSection({
   caseHasMore,
   caseLoading,
   onLoadMoreCases,
+  focusSectionKey,
   navigate,
   onEdit,
   onDelete,
 }: RequirementSectionProps) {
   const sections = requirement.sections ?? []
+
+  useEffect(() => {
+    if (!focusSectionKey || !sections.length) return
+    const index = sections.findIndex((item) => item.key === focusSectionKey)
+    if (index >= 0) scrollToHeading(index)
+    navigate({ requirementSectionKey: '' })
+  }, [focusSectionKey, navigate, requirement.id, sections])
 
   return (
     <div className="assets-body">
@@ -52,7 +62,7 @@ export function RequirementSection({
               key={item.id}
               type="button"
               className={`asset-item ${item.id === requirement.id ? 'is-active' : ''}`}
-              onClick={() => navigate({ assetTab: 'requirements', requirementId: item.id })}
+              onClick={() => navigate({ assetTab: 'requirements', requirementId: item.id, requirementSectionKey: '' })}
             >
               <div className="asset-item-top">
                 <span className="mono-id">{item.id}</span>

@@ -64,6 +64,7 @@ const INITIAL_NAV: NavState = {
   module: 'runs',
   assetTab: 'requirements',
   requirementId: '',
+  requirementSectionKey: '',
   docId: '',
   operationId: '',
   caseNodeid: '',

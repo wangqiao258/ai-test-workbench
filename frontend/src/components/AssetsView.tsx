@@ -326,6 +326,7 @@ export function AssetsView({ data, nav, navigate, canEdit, onRefresh, onToast }:
             caseHasMore={linkedCases.length < caseTotal}
             caseLoading={casesLoading}
             onLoadMoreCases={loadMoreCases}
+            focusSectionKey={nav.requirementSectionKey}
             navigate={navigate}
             onEdit={() => setDialog('requirement-edit')}
             onDelete={() => setConfirmDelete('requirement')}

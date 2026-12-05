@@ -294,6 +294,7 @@ export interface NavState {
   module: ModuleKey
   assetTab: AssetTab
   requirementId: string
+  requirementSectionKey: string
   docId: string
   operationId: string
   caseNodeid: string
