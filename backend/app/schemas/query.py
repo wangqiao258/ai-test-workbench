@@ -170,9 +170,11 @@ class RequirementQueueItem(ApiModel):
     case_count: int
     last_status: str | None = None
     last_run_at: datetime | None = None
-    operation_count: int = 0
     node_count: int = 0
-    covered_nodes: int = 0
+    mapped_nodes: int = 0
+    verified_nodes: int = 0
+    unverified_nodes: int = 0
+    next_action: str = "none"
     uncovered_nodes: int = 0
     chars: int = 0
     lines: int = 0
@@ -183,6 +185,11 @@ class RequirementQueueOut(ApiModel):
     items: list[RequirementQueueItem]
     total: int
     next_offset: int | None = None
+    next_action: str = "none"
+    pending_findings: int = 0
+    need_cases: int = 0
+    need_run: int = 0
+    verified: int = 0
 
 
 class OperationOut(ApiModel):

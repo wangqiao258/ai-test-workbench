@@ -1015,7 +1015,9 @@ def test_strict_case_policy_and_claim(client: TestClient, seed) -> None:
 
 def test_whoami_brief_strips_layers_and_action_details(client: TestClient, seed) -> None:
     data = client.get("/ingest/v1/whoami?view=brief", headers=token_header(seed)).json()
-    assert data["layers"] == {} and data["dedup"] == {} and data["secrets"] == []
+    assert data["layers"] == {} and data["secrets"] == []
+    assert "dedup" not in data
+    assert data["work"] == {}
     assert all(set(action) == {"step", "method", "path", "scope"} for action in data["actions"])
     full = client.get("/ingest/v1/whoami", headers=token_header(seed)).json()
     assert all(action["detail"].endswith("?view=compact") for action in full["actions"])
