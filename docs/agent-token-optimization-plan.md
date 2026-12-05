@@ -128,6 +128,8 @@
 
 #### P1-2 HAR 优先，运行体只保留用例摘要
 
+> 2026-12-05 决策更新：改为「紧凑 exchanges 优先」——由测试脚本直接生成 `cases[].exchanges`（原始 headers/body，不脱敏），HAR 降为可选排障附件，避免 AI 读取 HAR 正文。
+
 现状：3 条用例、16 条交换内联进 run，payload 7,500B。
 
 方案：
