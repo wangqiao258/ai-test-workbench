@@ -2,7 +2,7 @@
   "workflow": [
     "next_requirements", "requirement_detail",
     "find_operations", "operation_detail", "upload_specs", "upload_run",
-    "read_run_stats", "write_analysis"
+    "read_run_case", "read_run_stats", "write_analysis"
   ],
   "actions": [
     {"step": "next_requirements", "method": "GET", "path": "/ingest/v1/requirements/next", "query": {"limit": 3}, "scope": "assets:read"},
@@ -18,6 +18,8 @@
     {"step": "write_openapi", "method": "POST", "path": "/ingest/v1/openapi", "scope": "assets:write"},
     {"step": "write_catalog", "method": "POST", "path": "/ingest/v1/catalog", "scope": "catalog:write"},
     {"step": "upload_run", "method": "POST", "path": "/ingest/v1/runs", "scope": "runs:write"},
+    {"step": "read_run_case", "method": "GET", "path": "/ingest/v1/runs/{run_id}/cases/{nodeid}", "scope": "runs:read"},
+    {"step": "read_exchange", "method": "GET", "path": "/ingest/v1/runs/{run_id}/cases/{nodeid}/exchanges/{index}", "scope": "runs:read"},
     {"step": "upload_artifact", "method": "POST", "path": "/ingest/v1/runs/{run_id}/artifacts", "scope": "runs:write"},
     {"step": "job_status", "method": "GET", "path": "/ingest/v1/jobs/{job_id}", "scope": "any"}
   ]

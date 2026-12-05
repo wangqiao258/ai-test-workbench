@@ -545,7 +545,7 @@ def _upsert_analysis(
             raise ApiError(
                 422,
                 "missing_evidence",
-                f"finding {item.external_id} 缺少证据：请带 exchange_index/evidence，或等平台解析 HAR 后再回写",  # noqa: E501
+                f"finding {item.external_id} 缺少证据：请带 exchange_index/evidence，或随 run 上传该用例的 exchanges，或上传 HAR 后等解析完成",  # noqa: E501
             )
         is_new = finding is None
         if finding is None:

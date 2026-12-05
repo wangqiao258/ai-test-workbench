@@ -38,7 +38,7 @@ npm run dev
 ## AI 接入
 
 - 用例正文先 push 到 `project.testRepo`，再调 `POST /ingest/v1/catalog` 上报索引；接入顺序为 `GET /ingest/v1/whoami` → catalog → run → analysis，批量写入带 `Idempotency-Key`。
-- `evidence` / `exchange_index` 必须属于当前 run_case；`contract / regression / spec-mismatch` 类 finding 未带证据且无 HAR 时返回 422。依赖 HAR 时先传不含 analysis 的 run，等 `GET /ingest/v1/jobs/{job_id}` 成功后再回写 analysis。
+- `evidence` / `exchange_index` 必须属于当前 run_case；首选随 run 上传 `cases[].exchanges`（由测试脚本生成，headers/body 原样上传、不脱敏；超过 64KB 的 body 自动落附件），`contract / regression / spec-mismatch` 类 finding 未带证据且该用例无 exchanges/HAR 时返回 422。HAR 仅作可选排障附件：需要时先传不含 analysis 的 run，等 `GET /ingest/v1/jobs/{job_id}` 成功后再回写 analysis。
 - 同一缺陷跨轮复现时，`regression / duplicate` 必须带 `related_finding_id`（首次发现的 external_id）；平台把它挂到原 finding 作为回归证据，不生成新的待评审项。回归 finding 只需 `external_id / nodeid / related_finding_id / 证据`，其余文本字段可省略并继承根 finding。
 - finding 建议带 `expected` / `actual`（预期与实际结果）；评审页会把它们与 `summary / root_cause / impact` 一起排成缺陷报告，缺省时回退到根 finding。
 - 用例入库时平台按 `name + tags` 计算 `fingerprint`；生成前先批量 `mode=claim`，`reuse` 时复用 `existing_nodeid`，`match=batch` 表示同批内重复；catalog 返回 `duplicates` 时同样复用。`/requirements/{id}/associations` 会返回已有用例名册（cases），生成前先读可避免重复。
