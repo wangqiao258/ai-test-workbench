@@ -40,6 +40,7 @@ class ScenarioRef(BaseModel):
         "contract", "data", "permission", "boundary",
         "negative", "idempotency", "consistency", "ui",
     ]
+    variant: str = Field(default="", max_length=24)
 
 
 class CaseBase(BaseModel):

@@ -1,7 +1,17 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -86,6 +96,14 @@ class CaseScenarioMarker(Base):
         UniqueConstraint(
             "case_id", "scenario_key", "method", name="uq_case_scenario_marker_case_cell"
         ),
+        # 同一格子的同一变体只能登记一次：这是替代"数字上限"的防刷约束，
+        # 让 +1/+2/+3 式变种在结构上无法占位，而真正不同的变体仍可各占一条。
+        # 部分索引：历史 marker 的 variant_key 为空串，不受此约束（迁移期兼容）。
+        Index(
+            "uq_case_scenario_marker_cell_variant",
+            "project_id", "scenario_key", "method", "variant_key",
+            unique=True, postgresql_where=text("variant_key <> ''"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -97,6 +115,7 @@ class CaseScenarioMarker(Base):
     )
     scenario_key: Mapped[str] = mapped_column(String(32), nullable=False)
     method: Mapped[str] = mapped_column(String(16), nullable=False)
+    variant_key: Mapped[str] = mapped_column(String(24), nullable=False, default="")
     source: Mapped[str] = mapped_column(String(16), nullable=False, default="declared")
     confidence: Mapped[int] = mapped_column(Integer, nullable=False, default=100)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

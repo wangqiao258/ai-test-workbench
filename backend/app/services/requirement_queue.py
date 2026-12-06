@@ -17,26 +17,19 @@ from app.db.models.run import Run, RunCase
 from app.schemas.ingest import ScenarioRef
 from app.schemas.query import TicketOut
 from app.services.asset_views import scenario_matrix
-from app.services.requirement_doc import RequirementDoc
+from app.services.requirement_doc import METHOD_VARIANTS, RequirementDoc
 from app.services.review import reopen_defect_on_regression
 
 LEASE = timedelta(minutes=30)
 MAX_ATTEMPTS = 3
+# 单张工单一次最多新增几条用例。变体唯一索引负责"不许重复变体"，
+# 这个数字负责"不许一次爆发提交"，两者互补而不是互相替代。
+MAX_NEW_PER_TICKET = 3
 # attempts 打满转 expired 是"转人工"，但人工可能永远不看；超期后自动重开，
 # 否则该格子会被 blocked 集合永久封死（平台上没有工单板 UI 可解封）。
 EXPIRED_RETRY = timedelta(days=7)
 _ACTIVE = ("open", "claimed", "rework")
 _BLOCKING = ("expired", "waived")
-_VARIANTS = {
-    "contract": ["成功路径", "响应结构/错误码"],
-    "data": ["落库/状态变化", "查询结果符合场景 then"],
-    "permission": ["低权限账号", "跨租户 token"],
-    "boundary": ["空结果/最小值", "上限/分页"],
-    "negative": ["非法输入", "不存在/重复"],
-    "idempotency": ["重复提交", "重放无副作用"],
-    "consistency": ["多步骤后状态一致", "跨服务数据一致"],
-    "ui": ["页面可见性", "交互流程"],
-}
 
 
 def _cells(db: Session, project_id: UUID) -> list[tuple]:
@@ -122,17 +115,21 @@ def _new_ticket(
     cell: dict, now: datetime,
 ) -> WorkTicket:
     quota = max(1, cell["minCases"] - cell["verifiedCases"])
+    # 单张工单一次最多交 3 条：变体唯一索引已挡住重复变体，
+    # 这里再挡住"一次爆发式提交"把格子瞬间填满的写法。
+    capacity = min(MAX_NEW_PER_TICKET, cell["maxCases"] - cell["totalCases"])
     existing = [
         {"nodeid": nodeid, "method": cell["method"]}
         for nodeid in cell["caseNodeids"]
     ]
     acceptance = {
         "minNewCases": quota,
-        "maxNewCases": max(1, cell["maxCases"] - len(existing)),
+        "maxNewCases": max(1, capacity),
         "methods": [cell["method"]],
         "evidence": "each_case_has_exchange", "commitRequired": True,
         "noDuplicate": True,
         "existingCases": existing,
+        "missingVariants": [item["key"] for item in cell.get("missingVariants") or []],
     }
     return WorkTicket(
         project_id=project_id,
@@ -211,12 +208,14 @@ def claim_next_ticket(db: Session, project_id: UUID, token_id: UUID) -> WorkTick
 
 def ticket_out(ticket: WorkTicket) -> TicketOut:
     acceptance = ticket.acceptance or {}
+    variants = METHOD_VARIANTS.get(ticket.method, {})
+    missing = acceptance.get("missingVariants") or []
     return TicketOut(
         ticket_id=ticket.ticket_no, type=ticket.kind, status=ticket.status,
         requirement=ticket.requirement_external_id,
         section_key=ticket.section_key, section_title=ticket.section_title,
         scenario=ticket.scenario or {}, missing_method=ticket.method,
-        variant_hints=_VARIANTS.get(ticket.method, []),
+        variant_hints=[variants[key] for key in missing if key in variants],
         min_cases=ticket.min_cases, max_cases=ticket.max_cases, quota=ticket.quota,
         existing_cases=acceptance.get("existingCases") or [],
         run_scope=ticket.run_scope or [], acceptance=acceptance,

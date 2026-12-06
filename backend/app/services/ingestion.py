@@ -32,6 +32,7 @@ from app.services.operations import (
     rebuild_case_operation_markers,
     replace_requirement_markers,
 )
+from app.services.requirement_doc import METHOD_VARIANTS
 from app.services.requirement_queue import (
     accept_ticket_run,
     bind_catalog_ticket,
@@ -72,9 +73,6 @@ def _case_fingerprint(tags: list[str], name: str | None, nodeid: str) -> str:
         separators=(",", ":"),
     )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
-
-def _evidence_missing(exchange_index: int | None, indices: set[int]) -> bool:
-    return not indices if exchange_index is None else exchange_index not in indices
 
 def _strict_case_error(
     db: Session, project_id: uuid.UUID, case: CaseIn, fingerprint: str
@@ -346,13 +344,36 @@ def upsert_catalog(
 def bind_declared_scenarios(
     db: Session, project_id: uuid.UUID, case_id: uuid.UUID, scenarios: list
 ) -> int:
-    """把 run 里声明的 scenarios 落成 marker。
+    """把 run 里声明的 scenarios 落成 marker，并校验变体。
 
     CaseIn.scenarios 一直被解析和校验，却从未写入 case_scenario_marker——
     声明被静默丢弃，导致 explicit 分支永远走不到、只能靠名字猜手段。
+
+    变体校验是防刷的关键：同一格子的同一变体只能占一条用例，否则
+    `test_x_1` / `test_x_2` 这类同族变种会把格子刷满而覆盖并未真的变深。
     """
     added = 0
     for item in scenarios:
+        variant = (item.variant or "").strip()
+        allowed = METHOD_VARIANTS.get(item.method, {})
+        if variant:
+            if variant not in allowed:
+                raise ApiError(
+                    422, "unknown_scenario_variant",
+                    f"未知变体 {variant!r}（{item.method}）；可选：{', '.join(allowed)}",
+                )
+            taken = db.scalar(select(CaseScenarioMarker.case_id).where(
+                CaseScenarioMarker.project_id == project_id,
+                CaseScenarioMarker.scenario_key == item.scenario_key,
+                CaseScenarioMarker.method == item.method,
+                CaseScenarioMarker.variant_key == variant,
+            ))
+            if taken is not None and taken != case_id:
+                raise ApiError(
+                    409, "scenario_variant_taken",
+                    f"格子 {item.scenario_key}/{item.method} 的变体 {variant} 已由用例 "
+                    f"{taken} 占用；请改声明未覆盖的变体，不要用 +1/+2/+3 式重复用例凑数",
+                )
         exists = db.scalar(select(CaseScenarioMarker.id).where(
             CaseScenarioMarker.case_id == case_id,
             CaseScenarioMarker.scenario_key == item.scenario_key,
@@ -362,7 +383,8 @@ def bind_declared_scenarios(
             continue
         db.add(CaseScenarioMarker(
             project_id=project_id, case_id=case_id,
-            scenario_key=item.scenario_key, method=item.method, source="declared",
+            scenario_key=item.scenario_key, method=item.method,
+            variant_key=variant, source="declared",
         ))
         added += 1
     return added

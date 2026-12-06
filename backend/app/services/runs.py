@@ -5,11 +5,9 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
 from app.core.pagination import paginate
-from app.db.models.analysis import Analysis, Finding
 from app.db.models.case import TestCase
 from app.db.models.run import Artifact, Exchange, Run, RunCase
 from app.schemas.query import (
-    AnalysisQueryOut,
     ExchangeDetailOut,
     ExchangeRequestOut,
     ExchangeResponseOut,
@@ -217,27 +215,3 @@ def exchange_detail(
         error=exchange.error_text,
     )
 
-
-def analysis_summary(
-    db: Session, project_id: uuid.UUID, run_id: uuid.UUID | None
-) -> AnalysisQueryOut | None:
-    if run_id is None:
-        return None
-    analysis = db.scalar(
-        select(Analysis).where(
-            Analysis.run_id == run_id, Analysis.project_id == project_id
-        )
-    )
-    if analysis is None:
-        return None
-    finding_count = (
-        db.scalar(select(func.count(Finding.id)).where(Finding.run_id == run_id)) or 0
-    )
-    return AnalysisQueryOut(
-        run_id=run_id,
-        analyzer=analysis.analyzer,
-        model=analysis.model,
-        generated_at=analysis.generated_at,
-        summary=analysis.summary,
-        finding_count=finding_count,
-    )

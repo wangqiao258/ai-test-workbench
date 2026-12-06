@@ -57,9 +57,41 @@ def test_ticket_out_exposes_one_cell_and_run_scope() -> None:
     assert result.ticket_id == "T-20261206-ABC123"
     assert result.missing_method == "permission"
     assert result.quota == 2 and result.max_cases == 3
-    assert result.variant_hints
     assert result.existing_cases == [{"nodeid": "a::old", "method": "permission"}]
     assert result.run_scope == ["a::test_one"]
+
+
+def test_ticket_out_hints_only_missing_variants() -> None:
+    """variantHints 只列尚未覆盖的变体，不再无条件回整张词表。"""
+    ticket = _ticket(acceptance={
+        "existingCases": [],
+        "missingVariants": ["low_role", "cross_tenant"],
+    })
+    result = ticket_out(ticket)
+    assert result.variant_hints == ["低权限账号", "跨租户 token"]
+
+    # 没有缺失变体时不应给出误导性提示
+    empty = ticket_out(_ticket(acceptance={"existingCases": []}))
+    assert empty.variant_hints == []
+
+
+def test_single_ticket_caps_new_cases_at_three() -> None:
+    """单张工单一次最多新增 3 条，防止爆发式提交把格子瞬间填满。"""
+    from app.services.requirement_queue import MAX_NEW_PER_TICKET, _new_ticket
+
+    cell = {
+        "method": "contract", "minCases": 1, "verifiedCases": 0,
+        "maxCases": 3, "totalCases": 0, "caseNodeids": [],
+        "missingVariants": [{"key": "success", "label": "成功路径"}],
+    }
+    ticket = _new_ticket(
+        uuid4(), uuid4(), type("R", (), {"external_id": "REQ"})(),
+        {"key": "s1", "sectionKey": "k1", "sectionHash": "h1",
+         "sectionTitle": "t", "title": "t", "given": "g", "when": "w", "then": "n"},
+        cell, utcnow(),
+    )
+    assert ticket.acceptance["maxNewCases"] == MAX_NEW_PER_TICKET
+    assert ticket.acceptance["missingVariants"] == ["success"]
 
 
 def test_expired_reopens_only_after_retry_window() -> None:

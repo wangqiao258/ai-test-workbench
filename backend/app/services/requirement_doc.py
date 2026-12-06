@@ -101,6 +101,23 @@ _UI_FRAMEWORKS = ("playwright", "cypress", "miniprogram-automator")
 # 标签必须整词命中：直接子串匹配 "ui" 会误伤 build/guide/quick 之类的英文词。
 _UI_TAGS = frozenset({"ui", "e2e", "interaction", "visual", "dom"})
 _WRITE_WORDS = ("新增", "创建", "修改", "更新", "删除", "提交", "导入", "审批", "绑定", "解绑", "上传")
+# 每个手段的合法变体：slug 进库做去重键，label 是给 AI 看的中文说明。
+# 一个格子的容量就是它的变体数——不设数字上限，而是"同变体不可重复声明"，
+# 这样 +1/+2/+3 式变种刷单在结构上无法登记，真正不同的变体仍可各占一条。
+METHOD_VARIANTS: dict[str, dict[str, str]] = {
+    "contract": {"success": "成功路径", "error_code": "响应结构/错误码",
+                 "schema": "字段类型与必填"},
+    "data": {"persist": "落库/状态变化", "query": "查询结果符合场景 then",
+             "rollback": "失败时数据不变"},
+    "permission": {"low_role": "低权限账号", "cross_tenant": "跨租户 token",
+                   "unauthenticated": "未登录/凭证失效"},
+    "boundary": {"empty": "空结果/最小值", "limit": "上限/分页", "overflow": "越界拒绝"},
+    "negative": {"invalid_input": "非法输入", "missing_ref": "不存在/重复"},
+    "idempotency": {"repeat": "重复提交", "replay": "重放无副作用"},
+    "consistency": {"multi_step": "多步骤后状态一致", "cross_service": "跨服务数据一致"},
+    "ui": {"visible": "页面可见性", "interaction": "交互流程"},
+}
+
 _BIZ_WORDS = ("支持", "仅", "只能", "必须", "不得", "不允许", "不能", "需要", "应当", "当", "如果", "则",
               "返回", "展示", "隐藏", "校验", "限制", "上限", "最多", "分页", "每页", "默认",
               "同步", "更新", "删除", "绑定", "解绑")
@@ -216,24 +233,31 @@ class ScenarioCompiler:
     @classmethod
     def _methods(cls, blob: str, kind: str) -> list[dict]:
         specs = {
-            "contract": {"required": True, "minCases": 1, "maxCases": 2},
-            "data": {"required": True, "minCases": 1, "maxCases": 3},
+            "contract": {"required": True, "minCases": 1},
+            "data": {"required": True, "minCases": 1},
         }
         for method, words in _METHOD_RULES:
             if any(word in blob for word in words):
                 specs[method] = {
                     "required": True,
                     "minCases": 2 if method in ("permission", "boundary") else 1,
-                    "maxCases": 3 if method in ("permission", "boundary") else 2,
                 }
         if any(word in blob for word in _WRITE_WORDS):
-            specs.setdefault("idempotency", {"required": True, "minCases": 1, "maxCases": 2})
-            specs.setdefault("consistency", {"required": True, "minCases": 1, "maxCases": 2})
+            specs.setdefault("idempotency", {"required": True, "minCases": 1})
+            specs.setdefault("consistency", {"required": True, "minCases": 1})
         if kind == "risk":
-            specs["permission"] = {"required": True, "minCases": 2, "maxCases": 3}
-            specs.setdefault("negative", {"required": True, "minCases": 1, "maxCases": 2})
+            specs["permission"] = {"required": True, "minCases": 2}
+            specs.setdefault("negative", {"required": True, "minCases": 1})
         return [
-            {"method": method, **spec}
+            {
+                "method": method,
+                **spec,
+                "maxCases": len(METHOD_VARIANTS[method]),
+                "variants": [
+                    {"key": slug, "label": label}
+                    for slug, label in METHOD_VARIANTS[method].items()
+                ],
+            }
             for method, spec in specs.items()
         ]
 

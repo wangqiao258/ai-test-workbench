@@ -119,9 +119,15 @@ def aggregate_cells(
     **只有 case_scenario_marker 声明过的 (scenario, method) 才计入 total/verified。**
     未声明的用例走 name/tags/framework 推断，只进 inferred 提示，不影响格子状态：
     推断一旦计入 verified，猜错的格子会被刷绿而永久停止派单，属于不可逆的沉默失败。
+
+    每个格子同时记录已占用的变体集合——派单据此只推未覆盖的变体，
+    而不是笼统地"再补 N 条"，避免 AI 反复产出同一变体的近义用例。
     """
     key_index = {draft.key: index for index, draft in enumerate(drafts)}
-    grouped = [defaultdict(lambda: {"total": 0, "verified": 0, "cases": []}) for _ in drafts]
+    grouped = [
+        defaultdict(lambda: {"total": 0, "verified": 0, "cases": [], "variants": []})
+        for _ in drafts
+    ]
     hints: list[dict[str, list[str]]] = [defaultdict(list) for _ in drafts]
     for row in rows:
         _section_key, section_hash, case_id, nodeid, name, tags, status, last_run_at, framework = row
@@ -130,16 +136,18 @@ def aggregate_cells(
             and last_run_at is not None and last_run_at >= requirement_updated_at
         )
         explicit = [
-            (key_index[key], method)
-            for key, method in declared.get(case_id, ())
+            (key_index[key], method, variant)
+            for key, method, variant in declared.get(case_id, ())
             if key in key_index
         ]
         if explicit:
-            for index, method in explicit:
+            for index, method, variant in explicit:
                 bucket = grouped[index][method]
                 bucket["total"] += 1
                 bucket["cases"].append(nodeid)
                 bucket["verified"] += int(verified)
+                if variant and variant not in bucket["variants"]:
+                    bucket["variants"].append(variant)
             continue
         index = ScenarioCompiler.best_index(name or "", tags or [], drafts)
         method = ScenarioCompiler.method_for_case(name or "", tags or [], framework or "")
@@ -163,15 +171,16 @@ def scenario_matrix(
             TestCase.archived_at.is_(None),
         )
     ).all()
-    declared: dict[UUID, list[tuple[str, str]]] = defaultdict(list)
-    for case_id, scenario_key, method in db.execute(
+    declared: dict[UUID, list[tuple[str, str, str]]] = defaultdict(list)
+    for case_id, scenario_key, method, variant in db.execute(
         select(
             CaseScenarioMarker.case_id,
             CaseScenarioMarker.scenario_key,
             CaseScenarioMarker.method,
+            CaseScenarioMarker.variant_key,
         ).where(CaseScenarioMarker.project_id == project_id)
     ).all():
-        declared[case_id].append((scenario_key, method))
+        declared[case_id].append((scenario_key, method, variant))
     by_section: dict[str, list] = defaultdict(list)
     for row in rows:
         by_section[row[0]].append(row)
@@ -190,12 +199,19 @@ def scenario_matrix(
         ):
             methods = []
             for spec in draft.methods:
-                bucket = counts.get(spec["method"], {"total": 0, "verified": 0, "cases": []})
+                bucket = counts.get(
+                    spec["method"], {"total": 0, "verified": 0, "cases": [], "variants": []})
                 verified, minimum = bucket["verified"], spec["minCases"]
+                covered = set(bucket["variants"])
+                missing = [
+                    item for item in spec["variants"] if item["key"] not in covered
+                ]
                 methods.append({
                     **spec, "totalCases": bucket["total"], "verifiedCases": verified,
                     "caseNodeids": bucket["cases"],
                     "inferredCases": inferred.get(spec["method"], []),
+                    "coveredVariants": sorted(covered),
+                    "missingVariants": missing,
                     "status": (
                         "verified" if verified >= minimum
                         else "partial" if bucket["total"] else "uncovered"
@@ -208,6 +224,7 @@ def scenario_matrix(
                         "method": method, "required": False, "minCases": 0,
                         "maxCases": 0, "totalCases": 0, "verifiedCases": 0,
                         "caseNodeids": [], "inferredCases": nodeids,
+                        "coveredVariants": [], "missingVariants": [],
                         "status": "uncovered",
                     })
             required = [item for item in methods if item["required"]]

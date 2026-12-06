@@ -44,7 +44,7 @@ def test_declared_case_counts_for_its_cell() -> None:
     drafts, section_hash = _section()
     scenario_key = drafts[0].key
     rows = [_row("a.py::test_ui", "任意名字", ["x"], section_hash)]
-    declared = {"a.py::test_ui": [(scenario_key, "ui")]}
+    declared = {"a.py::test_ui": [(scenario_key, "ui", "visible")]}
 
     counts, hints = aggregate_cells(
         drafts, rows, declared, section_hash, utcnow() - timedelta(days=1)
@@ -52,7 +52,27 @@ def test_declared_case_counts_for_its_cell() -> None:
     assert counts["ui"]["total"] == 1
     assert counts["ui"]["verified"] == 1
     assert counts["ui"]["cases"] == ["a.py::test_ui"]
+    assert counts["ui"]["variants"] == ["visible"]
     assert not hints
+
+
+def test_same_variant_twice_counts_once_per_variant() -> None:
+    """同变体重复声明时只记一个变体，但用例条数照实统计（供上限校验用）。"""
+    drafts, section_hash = _section()
+    scenario_key = drafts[0].key
+    rows = [
+        _row("a.py::test_ui_1", "名字一", ["x"], section_hash),
+        _row("a.py::test_ui_2", "名字二", ["x"], section_hash),
+    ]
+    declared = {
+        "a.py::test_ui_1": [(scenario_key, "ui", "visible")],
+        "a.py::test_ui_2": [(scenario_key, "ui", "visible")],
+    }
+    counts, _hints = aggregate_cells(
+        drafts, rows, declared, section_hash, utcnow() - timedelta(days=1)
+    )[0]
+    assert counts["ui"]["total"] == 2
+    assert counts["ui"]["variants"] == ["visible"]
 
 
 def test_ui_framework_is_inferred_as_ui() -> None:

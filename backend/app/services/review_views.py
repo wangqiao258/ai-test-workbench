@@ -9,7 +9,7 @@ from app.core.pagination import paginate
 from app.db.models.analysis import Finding
 from app.db.models.asset import Operation
 from app.db.models.identity import AppUser
-from app.db.models.review import Defect, DefectEvent, Judgment
+from app.db.models.review import Defect, DefectEvent
 from app.db.models.run import Run
 from app.schemas.review import (
     DefectDetailOut,
@@ -17,10 +17,8 @@ from app.schemas.review import (
     DefectListOut,
     DefectOut,
     DefectStatus,
-    FindingDetailOut,
     FindingListOut,
     FindingStatus,
-    JudgmentOut,
 )
 from app.services.review import (
     _load_cluster_occurrences,
@@ -30,56 +28,6 @@ from app.services.review import (
     resolve_finding_operation_id,
 )
 from app.services.runs import resolve_run
-
-
-def finding_detail(
-    db: Session,
-    project_id: UUID,
-    finding: Finding,
-    operations: list[Operation] | None = None,
-) -> FindingDetailOut:
-    if operations is None:
-        operations = list(
-            db.scalars(select(Operation).where(Operation.project_id == project_id))
-        )
-    root = finding
-    if not finding.is_cluster_root:
-        resolved = db.get(Finding, finding.cluster_id)
-        if resolved is not None:
-            root = resolved
-    run = db.get(Run, root.run_id)
-    defect = db.scalar(select(Defect).where(Defect.finding_id == root.id))
-    occurrences = _load_cluster_occurrences(db, project_id, [root]).get(root.id)
-    base = build_finding_out(
-        root,
-        run_external_id=run.external_id if run is not None else "",
-        operation_id=resolve_finding_operation_id(db, root, operations),
-        defect_number=defect.number if defect is not None else None,
-        occurrences=occurrences,
-    )
-    rows = db.execute(
-        select(Judgment, AppUser.display_name, AppUser.username)
-        .outerjoin(AppUser, AppUser.id == Judgment.actor_user_id)
-        .where(Judgment.finding_id == root.id)
-        .order_by(Judgment.created_at)
-    ).all()
-    return FindingDetailOut(
-        **base.model_dump(),
-        judgments=[
-            JudgmentOut(
-                verdict=judgment.verdict,
-                note=judgment.note,
-                actor=actor_name(display_name, username),
-                defect_id=(
-                    defect.number
-                    if judgment.defect_id is not None and defect is not None
-                    else None
-                ),
-                created_at=judgment.created_at,
-            )
-            for judgment, display_name, username in rows
-        ],
-    )
 
 
 def defect_out(db: Session, defect: Defect) -> DefectOut:
