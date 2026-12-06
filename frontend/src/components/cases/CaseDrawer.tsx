@@ -1,6 +1,6 @@
 import type { AppData, Navigate, TestCase } from '../../types'
 import { formatDateTime, formatDuration } from '../../utils/format'
-import { Icon, MethodTag, RunStatusBadge } from '../ui'
+import { Icon, MethodTag, OperationLink, RunStatusBadge } from '../ui'
 
 export interface CaseDrawerProps {
   testCase: TestCase
@@ -117,24 +117,7 @@ export function CaseDrawer({ testCase, data, navigate, canEdit, onEditSpec, onAr
             </div>
             {operations.length ? (
               operations.map((item) => (
-                <button
-                  type="button"
-                  key={item.id}
-                  className="rail-link"
-                  onClick={() =>
-                    navigate({
-                      module: 'assets',
-                      assetTab: 'openapi',
-                      docId: item.docId,
-                      operationId: item.id,
-                      caseNodeid: '',
-                    })
-                  }
-                >
-                  <MethodTag method={item.method} />
-                  <code>{item.path}</code>
-                  <Icon name="arrowRight" size={13} />
-                </button>
+                <OperationLink key={item.id} operation={item} navigate={navigate} caseNodeid="" />
               ))
             ) : (
               <div className="inline-warning">

@@ -157,6 +157,33 @@ export function MethodTag({ method }: { method: HttpMethod }) {
   return <span className={`method method-${method.toLowerCase()}`}>{method}</span>
 }
 
+/** 关联接口链接：文档侧栏与用例抽屉共用，避免同一段跳转逻辑写三遍。 */
+export function OperationLink({
+  operation,
+  navigate,
+  caseNodeid,
+  className = 'rail-link',
+  icon,
+}: {
+  operation: { id: string; docId: string; method: HttpMethod; path: string }
+  navigate: (nav: Record<string, string>) => void
+  caseNodeid?: string
+  className?: string
+  icon?: boolean
+}) {
+  return (
+    <button
+      type="button"
+      className={className}
+      onClick={() => navigate({ module: 'assets', assetTab: 'openapi', docId: operation.docId, operationId: operation.id, caseNodeid: caseNodeid ?? '' })}
+    >
+      <MethodTag method={operation.method} />
+      {icon === false ? operation.path : <code>{operation.path}</code>}
+      {icon !== false && <Icon name="arrowRight" size={13} />}
+    </button>
+  )
+}
+
 export function FindingTypeBadge({ type }: { type: FindingType }) {
   return <span className={`finding-type finding-type-${type}`}>{findingTypeLabel[type]}</span>
 }

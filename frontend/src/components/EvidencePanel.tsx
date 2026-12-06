@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AppData, Exchange, Navigate, NavState, RunCase, TestCase, ToastTone } from '../types'
 import { formatDuration, logLevel, severityLabel } from '../utils/format'
-import { CopyButton, EmptyState, Icon, MethodTag, RunStatusBadge } from './ui'
+import { CopyButton, EmptyState, Icon, MethodTag, OperationLink, RunStatusBadge } from './ui'
 import { FindingReport } from './FindingReport'
 import { api } from '../services/api'
 import { download } from '../services/api/client'
@@ -202,21 +202,7 @@ export function EvidencePanel({
             <span className="meta-muted">未关联需求</span>
           )}
           {operation ? (
-            <button
-              type="button"
-              className="meta-link"
-              onClick={() =>
-                navigate({
-                  module: 'assets',
-                  assetTab: 'openapi',
-                  docId: operation.docId,
-                  operationId: operation.id,
-                })
-              }
-            >
-              <MethodTag method={operation.method} />
-              {operation.path}
-            </button>
+            <OperationLink operation={operation} navigate={navigate} className="meta-link" icon={false} />
           ) : (
             <span className="meta-muted">未关联接口</span>
           )}
