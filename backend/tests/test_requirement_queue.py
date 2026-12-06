@@ -3,7 +3,15 @@ from uuid import uuid4
 
 from app.core.time import utcnow
 from app.db.models.asset import WorkTicket
-from app.services.requirement_queue import _release, _take, ticket_out
+from app.services.requirement_queue import (
+    EXPIRED_RETRY,
+    MAX_ATTEMPTS,
+    _apply_reopen,
+    _release,
+    _should_reopen,
+    _take,
+    ticket_out,
+)
 
 
 def _ticket(**fields) -> WorkTicket:
@@ -52,3 +60,34 @@ def test_ticket_out_exposes_one_cell_and_run_scope() -> None:
     assert result.variant_hints
     assert result.existing_cases == [{"nodeid": "a::old", "method": "permission"}]
     assert result.run_scope == ["a::test_one"]
+
+
+def test_expired_reopens_only_after_retry_window() -> None:
+    """expired 超期才回 open；未到期仍转人工。否则格子被永久封死。"""
+    now = utcnow()
+    stale = _ticket(status="expired", attempts=MAX_ATTEMPTS)
+    stale.updated_at = now - EXPIRED_RETRY - timedelta(hours=1)
+    fresh = _ticket(status="expired", attempts=MAX_ATTEMPTS)
+    fresh.updated_at = now
+
+    assert _should_reopen(stale, now) is True
+    assert _should_reopen(fresh, now) is False
+
+
+def test_apply_reopen_keeps_one_attempt_left() -> None:
+    """重开后 attempts 必须是 MAX-1，再失败一次才会又过期。"""
+    ticket = _ticket(status="expired", attempts=MAX_ATTEMPTS,
+                     claimed_by_token_id=uuid4(), lease_until=utcnow())
+    _apply_reopen(ticket)
+    assert ticket.status == "open"
+    assert ticket.attempts == MAX_ATTEMPTS - 1
+    assert ticket.claimed_by_token_id is None
+    assert ticket.lease_until is None
+
+
+def test_waived_is_never_reopened() -> None:
+    """waived 是人工接受，不能被自动重开重新派单。"""
+    now = utcnow()
+    ticket = _ticket(status="waived")
+    ticket.updated_at = now - EXPIRED_RETRY * 10
+    assert _should_reopen(ticket, now) is False
