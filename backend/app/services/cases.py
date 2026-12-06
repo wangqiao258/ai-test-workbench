@@ -4,7 +4,7 @@ from collections import defaultdict
 from typing import Literal
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import Text, cast, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
@@ -44,7 +44,8 @@ def cases_page(
     if q and q.strip():
         pattern = f"%{q.strip()}%"
         conditions.append(or_(
-            TestCase.nodeid.ilike(pattern), TestCase.name.ilike(pattern), TestCase.file.ilike(pattern)))
+            TestCase.nodeid.ilike(pattern), TestCase.name.ilike(pattern), TestCase.file.ilike(pattern),
+            cast(TestCase.tags, Text).ilike(pattern)))
     if status is not None:
         conditions.append(TestCase.last_status == status)
     if requirement:

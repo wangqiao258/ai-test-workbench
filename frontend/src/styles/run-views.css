@@ -905,44 +905,38 @@
   min-width: 0;
 }
 
-.evidence-finding-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 7px 12px;
-  border-bottom: 1px solid var(--primary-line);
-  background: var(--primary-weak);
+.cell-fold > summary {
+  list-style: none;
+  cursor: pointer;
 }
 
-.evidence-finding-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+.cell-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.cell-fold > summary .count-pill:hover {
   color: var(--primary);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
 }
 
-.evidence-finding-title {
-  flex: 1;
-  min-width: 120px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--ink);
-  font-size: 12.5px;
-  font-weight: 600;
+.cell-fold[open] {
+  flex-basis: 100%;
 }
 
-.evidence-finding-meta {
+.cell-fold-list {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-  flex-shrink: 0;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
+  padding-left: 6px;
+  border-left: 2px solid var(--line-strong);
+}
+
+.cell-fold-list.is-inferred {
+  border-left-color: var(--warning);
+}
+
+.cell-fold-list.is-inferred .evidence-nodeid {
+  color: var(--warning);
 }
 
 .detail-part {

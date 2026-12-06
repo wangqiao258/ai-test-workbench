@@ -69,12 +69,6 @@
   gap: 8px;
 }
 
-.asset-version {
-  font-family: var(--mono);
-  font-size: 12px;
-  color: var(--ink-3);
-}
-
 .asset-item-title {
   color: var(--ink);
   font-size: 14px;
@@ -84,14 +78,6 @@
 
 .asset-item.is-active .asset-item-title {
   color: var(--primary-strong);
-}
-
-.asset-item-meta {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 2px;
-  overflow: hidden;
 }
 
 .asset-time {
@@ -143,38 +129,6 @@
 
 .doc-body {
   padding: 28px 36px 56px;
-}
-
-.doc-headline {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.doc-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.source-note {
-  color: var(--ink-3);
-  font-family: var(--mono);
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  white-space: nowrap;
-}
-
-.doc-source {
-  margin: 0;
-  color: var(--ink-2);
-  font-family: var(--mono);
-  font-size: 13px;
-  line-height: 1.8;
-  white-space: pre-wrap;
-  word-break: break-word;
 }
 
 .doc-rail {
@@ -275,12 +229,6 @@
 .rail-requirement strong {
   color: var(--ink);
   font-size: 13px;
-}
-
-.rail-requirement-version {
-  color: var(--ink-3);
-  font-family: var(--mono);
-  font-size: 12px;
 }
 
 .rail-requirement:hover {

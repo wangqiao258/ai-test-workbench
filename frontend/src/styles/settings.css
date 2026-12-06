@@ -195,14 +195,6 @@
 
 /* ---------- Project settings: access tokens ---------- */
 
-.dialog-settings {
-  display: flex;
-  flex-direction: column;
-  width: min(840px, 100%);
-  max-height: calc(100vh - 40px);
-  overflow: hidden;
-}
-
 .settings-tabs {
   display: flex;
   flex: 0 0 auto;
@@ -229,19 +221,6 @@
   border-bottom-color: var(--primary);
   color: var(--primary);
   font-weight: 600;
-}
-
-.settings-panel {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  padding-right: 2px;
-}
-
-.settings-panel .token-section {
-  margin-top: 12px;
-  padding-top: 0;
-  border-top: none;
 }
 
 .token-section {

@@ -3,7 +3,6 @@ import type { AppData, Defect, DefectStatus, Navigate, NavState, Severity, Toast
 import { formatDateTime, formatFullTime, severityLabel, statusLabel } from '../utils/format'
 import { EmptyState, Icon, LoadMore, MethodTag, SeverityBadge, VerdictStamp } from './ui'
 import { FindingReport } from './FindingReport'
-import { api } from '../services/api'
 
 interface Props {
   data: AppData

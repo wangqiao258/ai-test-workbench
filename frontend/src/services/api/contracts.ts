@@ -14,7 +14,6 @@ export interface BackendUser {
 
 export interface LoginResponse {
   accessToken: string
-  tokenType: string
   user: BackendUser
   projects: BackendProject[]
 }
@@ -86,8 +85,6 @@ export interface BackendExchangeSummary {
   status?: number | null
   elapsedMs: number
   error?: string | null
-  hasRequestBody: boolean
-  hasResponseBody: boolean
 }
 
 export interface BackendRunCaseDetail {
@@ -140,7 +137,6 @@ export interface BackendCase {
   lastRunId?: string | null
   lastStatus?: string | null
   lastDurationMs?: number | null
-  lastRunAt?: string | null
   archivedAt?: string | null
 }
 
@@ -256,6 +252,5 @@ export interface BackendDefect {
 export interface Page<T> {
   items: T[]
   page: number
-  pageSize: number
   total: number
 }

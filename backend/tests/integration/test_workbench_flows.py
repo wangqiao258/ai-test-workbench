@@ -637,6 +637,55 @@ def test_case_fingerprint_dedupes_catalog_and_run(client: TestClient, seed) -> N
     assert cases["total"] == 1
 
 
+def test_case_search_covers_tags(client: TestClient, seed) -> None:
+    """q 必须能搜到标签：标签是唯一不随文件路径漂移的检索维度。
+
+    用例列表的搜索框一直写着「搜索用例名、nodeid、标签」，但后端只匹配
+    nodeid/name/file。标签用的是连字符（class-removal），文件名用的是下划线
+    （class_removal），两边对不上，用户按标签搜永远搜不到。
+    """
+    configure_test_repo(client, seed)
+    response = client.post(
+        "/ingest/v1/catalog",
+        headers={**token_header(seed), "Idempotency-Key": "catalog-tags"},
+        json={
+            "source": catalog_source(),
+            "cases": [
+                catalog_case(
+                    "tests/test_student.py::test_remove_student",
+                    "学生从班级删除",
+                    tags=["my-courses", "class-removal"],
+                ),
+                catalog_case(
+                    "tests/test_student.py::test_readd_student",
+                    "重新加入后课程数正确",
+                    tags=["my-courses", "state"],
+                ),
+            ],
+        },
+    )
+    assert response.status_code == 200, response.text
+
+    def search(term: str) -> list[str]:
+        listing = client.get(
+            f"/api/v1/projects/{seed.project_id}/cases",
+            params={"q": term, "page_size": 100},
+            headers=jwt_header(seed),
+        ).json()
+        return sorted(item["nodeid"] for item in listing["items"])
+
+    # 名字和 nodeid 里都没有 class-removal，只有标签里有
+    assert search("class-removal") == ["tests/test_student.py::test_remove_student"]
+    assert len(search("my-courses")) == 2
+    # 原有三个字段的命中不能被破坏
+    assert search("test_remove_student") == ["tests/test_student.py::test_remove_student"]
+    assert search("学生从班级删除") == ["tests/test_student.py::test_remove_student"]
+    assert search("test_student.py") == [
+        "tests/test_student.py::test_readd_student",
+        "tests/test_student.py::test_remove_student",
+    ]
+
+
 def test_failed_run_without_scenario_is_not_a_bug(client: TestClient, seed) -> None:
     """无场景归属的失败只留在 run/evidence，不生成 finding。"""
     nodeid = "tests/test_orphan.py::test_case"

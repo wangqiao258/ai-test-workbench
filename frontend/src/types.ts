@@ -57,13 +57,7 @@ export interface RequirementSection {
   key: string
   title: string
   level: number
-  path: string[]
-  start: number
-  end: number
-  chars: number
-  leaf: boolean
   caseCount: number
-  lastStatus?: string | null
   covered: boolean
 }
 
@@ -71,18 +65,14 @@ export interface RequirementRef {
   id: string
   sectionKey?: string
   sectionTitle?: string
-  sectionPath?: string[]
 }
 
 export interface ScenarioMethod {
   method: string
-  required: boolean
   minCases: number
-  maxCases: number
-  status: string
-  totalCases: number
   verifiedCases: number
   caseNodeids: string[]
+  inferredCases: string[]
 }
 
 export interface ScenarioMatrix {
@@ -92,8 +82,6 @@ export interface ScenarioMatrix {
   when: string
   then: string
   businessRule: string
-  sectionKey: string
-  sectionTitle: string
   status: string
   methods: ScenarioMethod[]
 }
@@ -235,7 +223,6 @@ export interface FindingReportData {
   steps?: string[]
   environment?: Record<string, string>
   repro?: string
-  signature?: string
 }
 
 export interface FindingOccurrence {
