@@ -78,10 +78,7 @@ export interface ScenarioMethod {
 export interface ScenarioMatrix {
   key: string
   title: string
-  given: string
-  when: string
   then: string
-  businessRule: string
   status: string
   methods: ScenarioMethod[]
 }
@@ -105,12 +102,9 @@ export interface SchemaField {
   description: string
 }
 
-export interface OperationParam {
-  name: string
+/** 参数在字段基础上多一个位置。 */
+export interface OperationParam extends SchemaField {
   in: 'path' | 'query' | 'header'
-  type: string
-  required: boolean
-  description: string
 }
 
 export interface OperationResponse {
@@ -170,21 +164,20 @@ export interface HarHeader {
   value: string
 }
 
+/** 请求与响应共用的报文形状。 */
+export interface ExchangeSide {
+  headers: HarHeader[]
+  body: string
+}
+
 export interface Exchange {
   index: number
   method: HttpMethod
   url: string
   status: number
   elapsedMs: number
-  request: {
-    headers: HarHeader[]
-    body: string
-  }
-  response: {
-    status: number
-    headers: HarHeader[]
-    body: string
-  }
+  request: ExchangeSide
+  response: ExchangeSide & { status: number }
   error?: string
 }
 
@@ -228,10 +221,10 @@ export interface FindingReportData {
   repro?: string
 }
 
+/** 单次发现：集群里每次复现都长这样。 */
 export interface FindingOccurrence {
   id: string
   runId: string
-  runExternalId: string
   nodeid: string
   type: FindingType
   title: string
@@ -251,44 +244,25 @@ export interface FindingOccurrence {
   report?: FindingReportData
   status: FindingStatus
   defectId?: string
-  relatedFindingId?: string
   createdAt: string
 }
 
-export interface Finding {
+/**
+ * 集群根节点：在单次发现的字段之上，追加聚合与评审状态。
+ * 复用 FindingOccurrence 而不是重复声明 22 个同名字段。
+ */
+export interface Finding extends Omit<FindingOccurrence, 'evidence'> {
   projectId: string
-  id: string
-  runId: string
-  nodeid: string
-  type: FindingType
-  title: string
-  summary: string
-  expected?: string
-  actual?: string
-  rootCause: string
-  impact: string
-  suggestedSeverity: Severity
-  exchangeIndex?: number
   /** 按步骤排列的证据链，元素为 exchange index */
   evidence?: number[]
-  requirementId?: string
-  requirementSectionKey?: string
-  scenarioKey?: string
-  method?: string
-  expectedSource?: string
-  report?: FindingReportData
   operationId?: string
-  status: FindingStatus
   note?: string
   judgedAt?: string
-  defectId?: string
-  createdAt: string
   clusterId: string
   isClusterRoot: boolean
   occurrenceCount: number
   firstSeenAt: string
   lastSeenAt: string
-  relatedFindingId?: string
   occurrences: FindingOccurrence[]
 }
 

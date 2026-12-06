@@ -122,67 +122,9 @@ export function mapCase(
   }
 }
 
-function mapOccurrence(
-  projectId: string,
-  item: BackendFindingOccurrence,
-  root: BackendFinding,
-): Finding {
+/** FindingOccurrence 与 Finding 共有的字段，只在这里映射一次。 */
+function mapFindingBase(item: BackendFindingOccurrence) {
   return {
-    projectId,
-    id: item.id,
-    runId: item.runExternalId || item.runId,
-    nodeid: item.nodeid,
-    type: item.type as FindingType,
-    title: item.title,
-    summary: item.summary,
-    expected: item.expected ?? undefined,
-    actual: item.actual ?? undefined,
-    rootCause: item.rootCause,
-    impact: item.impact,
-    suggestedSeverity: item.suggestedSeverity as Severity,
-    exchangeIndex: item.exchangeIndex ?? undefined,
-    evidence: item.evidence ?? [],
-    requirementId: item.requirementId ?? undefined,
-    status: item.status as FindingStatus,
-    defectId: item.defectId ?? undefined,
-    relatedFindingId: item.relatedFindingId ?? undefined,
-    createdAt: item.createdAt,
-    clusterId: root.id,
-    isClusterRoot: false,
-    occurrenceCount: 1,
-    firstSeenAt: item.createdAt,
-    lastSeenAt: item.createdAt,
-    occurrences: [],
-  }
-}
-
-export function mapFinding(
-  projectId: string,
-  item: BackendFinding,
-): Finding {
-  const occurrences: FindingOccurrence[] = (item.occurrences ?? []).map((occurrence) => ({
-    id: occurrence.id,
-    runId: occurrence.runExternalId || occurrence.runId,
-    runExternalId: occurrence.runExternalId,
-    nodeid: occurrence.nodeid,
-    type: occurrence.type as FindingType,
-    title: occurrence.title,
-    summary: occurrence.summary,
-    expected: occurrence.expected ?? undefined,
-    actual: occurrence.actual ?? undefined,
-    rootCause: occurrence.rootCause,
-    impact: occurrence.impact,
-    suggestedSeverity: occurrence.suggestedSeverity as Severity,
-    exchangeIndex: occurrence.exchangeIndex ?? undefined,
-    evidence: occurrence.evidence ?? [],
-    requirementId: occurrence.requirementId ?? undefined,
-    status: occurrence.status as FindingStatus,
-    defectId: occurrence.defectId ?? undefined,
-    relatedFindingId: occurrence.relatedFindingId ?? undefined,
-    createdAt: occurrence.createdAt,
-  }))
-  return {
-    projectId,
     id: item.id,
     runId: item.runExternalId || item.runId,
     nodeid: item.nodeid,
@@ -198,19 +140,44 @@ export function mapFinding(
     evidence: item.evidence ?? [],
     requirementId: item.requirementId ?? undefined,
     requirementSectionKey: item.requirementSectionKey ?? undefined,
-    operationId: item.operationId ?? undefined,
+    scenarioKey: item.scenarioKey ?? undefined,
+    method: item.method ?? undefined,
+    expectedSource: item.expectedSource ?? undefined,
     status: item.status as FindingStatus,
-    note: item.note ?? undefined,
-    judgedAt: item.judgedAt ?? undefined,
     defectId: item.defectId ?? undefined,
     createdAt: item.createdAt,
+  }
+}
+
+function mapOccurrence(projectId: string, item: BackendFindingOccurrence, root: BackendFinding): Finding {
+  return {
+    ...mapFindingBase(item),
+    projectId,
+    clusterId: root.id,
+    isClusterRoot: false,
+    occurrenceCount: 1,
+    firstSeenAt: item.createdAt,
+    lastSeenAt: item.createdAt,
+    occurrences: [],
+  }
+}
+
+export function mapFinding(projectId: string, item: BackendFinding): Finding {
+  return {
+    ...mapFindingBase(item),
+    projectId,
+    operationId: item.operationId ?? undefined,
+    note: item.note ?? undefined,
+    judgedAt: item.judgedAt ?? undefined,
     clusterId: item.clusterId,
     isClusterRoot: item.isClusterRoot,
     occurrenceCount: item.occurrenceCount,
     firstSeenAt: item.firstSeenAt,
     lastSeenAt: item.lastSeenAt,
-    relatedFindingId: item.relatedFindingId ?? undefined,
-    occurrences,
+    occurrences: (item.occurrences ?? []).map((occurrence) => ({
+      ...mapFindingBase(occurrence),
+      evidence: occurrence.evidence ?? [],
+    })),
   }
 }
 

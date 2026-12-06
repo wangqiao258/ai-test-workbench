@@ -107,7 +107,7 @@ export function AssetsView({ data, nav, navigate, canEdit, onRefresh, onToast }:
     filtered.forEach((item) => {
       groups.set(item.tag, [...(groups.get(item.tag) ?? []), item])
     })
-    return Array.from(groups.entries())
+    return Array.from(groups.entries()).sort(([left], [right]) => left.localeCompare(right))
   }, [doc, opSearch])
 
   const totalOperations = data.openapi.reduce((acc, item) => acc + item.operations.length, 0)

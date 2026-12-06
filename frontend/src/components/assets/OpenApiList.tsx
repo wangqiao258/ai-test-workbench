@@ -1,5 +1,12 @@
 import type { Navigate, OpenApiDoc, Operation } from '../../types'
 import { EmptyState, Icon, MethodTag } from '../ui'
+import { useSort, type SortField } from '../SortControl'
+
+const OPERATION_SORTS: Array<SortField<Operation>> = [
+  { value: 'path', label: '按路径', get: (row) => row.path },
+  { value: 'summary', label: '按摘要', get: (row) => row.summary },
+  { value: 'method', label: '按方法', get: (row) => row.method },
+]
 
 interface OpenApiListProps {
   docs: OpenApiDoc[]
@@ -26,6 +33,9 @@ export function OpenApiList({
   onEditDoc,
   onDeleteDoc,
 }: OpenApiListProps) {
+  const allOps = opGroups.flatMap(([, items]) => items)
+  const { control, compare } = useSort(allOps, OPERATION_SORTS, OPERATION_SORTS[0].value, 'asc')
+  const ordered = opGroups.map(([tag, items]) => [tag, [...items].sort(compare)] as [string, Operation[]])
   return (
     <div className="asset-list">
       <div className="asset-list-head">
@@ -81,9 +91,10 @@ export function OpenApiList({
           aria-label="搜索接口"
         />
       </label>
+      {control}
       <div className="asset-list-scroll">
         {opGroups.length ? (
-          opGroups.map(([tag, items]) => (
+          ordered.map(([tag, items]) => (
             <div className="op-group" key={tag}>
               <div className="op-group-title">
                 {tag || '未分组'}

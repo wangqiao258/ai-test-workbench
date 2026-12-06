@@ -12,6 +12,7 @@ import {
   severityLabel,
   severityRank,
 } from '../utils/format'
+import { useSort, type SortField } from './SortControl'
 import {
   EmptyState,
   FindingTypeBadge,
@@ -30,6 +31,12 @@ interface Props {
 
 const SEVERITIES: Severity[] = ['blocker', 'critical', 'major', 'minor']
 
+const INBOX_SORTS: Array<SortField<Finding>> = [
+  { value: 'severity', label: '按严重度', get: (row) => severityRank[row.suggestedSeverity] },
+  { value: 'created', label: '按发现时间', get: (row) => row.createdAt },
+  { value: 'recent', label: '按最近复现', get: (row) => row.lastSeenAt || row.createdAt },
+]
+
 export function InboxView({
   data,
   navigate,
@@ -40,46 +47,33 @@ export function InboxView({
   const [severity, setSeverity] = useState<'all' | Severity>('all')
   const [runFilter, setRunFilter] = useState('all')
   const [keyword, setKeyword] = useState('')
-  const [sort, setSort] = useState<'severity' | 'created'>('severity')
 
-  const pending = useMemo(
-    () => data.findings.filter((item) => item.isClusterRoot && item.status === 'pending'),
-    [data.findings],
-  )
-
-  const { byRun, runsWithPending } = useMemo(() => {
+  const { pending, byRun, runsWithPending } = useMemo(() => {
+    const rows = data.findings.filter((item) => item.isClusterRoot && item.status === 'pending')
     const counts = new Map<string, number>()
-    for (const item of pending) {
+    for (const item of rows) {
       for (const runId of new Set(item.occurrences.map((o) => o.runId))) {
         counts.set(runId, (counts.get(runId) ?? 0) + 1)
       }
     }
-    return {
-      byRun: counts,
-      runsWithPending: data.runs.filter((run) => counts.has(run.id)),
-    }
-  }, [data.runs, pending])
+    return { pending: rows, byRun: counts, runsWithPending: data.runs.filter((run) => counts.has(run.id)) }
+  }, [data.findings, data.runs])
 
-  const filtered = useMemo(() => {
+  const matched = useMemo(() => {
     const lower = keyword.trim().toLowerCase()
-    return pending
-      .filter((item) => {
-        if (severity !== 'all' && item.suggestedSeverity !== severity) return false
-        if (runFilter !== 'all' && !item.occurrences.some((o) => o.runId === runFilter)) {
-          return false
-        }
-        if (!lower) return true
-        return `${item.id} ${item.title} ${item.summary} ${item.nodeid}`
-          .toLowerCase()
-          .includes(lower)
-      })
-      .sort((left, right) => {
-        const bySeverity =
-          severityRank[left.suggestedSeverity] - severityRank[right.suggestedSeverity]
-        const byTime = right.createdAt.localeCompare(left.createdAt)
-        return sort === 'severity' ? bySeverity || byTime : byTime || bySeverity
-      })
-  }, [keyword, pending, runFilter, severity, sort])
+    return pending.filter((item) => {
+      if (severity !== 'all' && item.suggestedSeverity !== severity) return false
+      if (runFilter !== 'all' && !item.occurrences.some((o) => o.runId === runFilter)) {
+        return false
+      }
+      if (!lower) return true
+      return `${item.id} ${item.title} ${item.summary} ${item.nodeid}`
+        .toLowerCase()
+        .includes(lower)
+    })
+  }, [keyword, pending, runFilter, severity])
+
+  const { sorted: filtered, control: sortControl } = useSort(matched, INBOX_SORTS)
 
   const openFinding = (finding: Finding) =>
     navigate({ module: 'runs', ...findingTarget(finding) })
@@ -111,10 +105,7 @@ export function InboxView({
               <option value="all">全部严重度</option>
               {SEVERITIES.map((item) => <option key={item} value={item}>{severityLabel[item]}</option>)}
             </select>
-            <select className="select" value={sort} onChange={(event) => setSort(event.target.value as 'severity' | 'created')} aria-label="排序方式">
-              <option value="severity">按严重度</option>
-              <option value="created">按发现时间</option>
-            </select>
+            {sortControl}
             <select
               className="select"
               value={runFilter}

@@ -87,13 +87,8 @@ export interface BackendExchangeSummary {
   error?: string | null
 }
 
-export interface BackendRunCaseDetail {
-  nodeid: string
-  name?: string | null
-  file?: string | null
-  status: string
-  durationMs: number
-  error?: string | null
+/** 详情比列表项多日志与完整交换列表。 */
+export interface BackendRunCaseDetail extends Omit<BackendRunCase, 'exchangeCount'> {
   logs: string[]
   exchanges: BackendExchangeSummary[]
 }
@@ -108,15 +103,9 @@ export interface BackendExchangeSide {
   body?: string | null
 }
 
-export interface BackendExchange {
-  index: number
-  method: string
-  url: string
-  status?: number | null
-  elapsedMs: number
+export interface BackendExchange extends BackendExchangeSummary {
   request: BackendExchangeSide
   response: BackendExchangeSide & { status?: number | null }
-  error?: string | null
 }
 
 export type BackendRequirementSection = RequirementSection
@@ -194,42 +183,26 @@ export interface BackendFindingOccurrence {
   exchangeIndex?: number | null
   evidence?: number[] | null
   requirementId?: string | null
+  requirementSectionKey?: string | null
+  scenarioKey?: string | null
+  method?: string | null
+  expectedSource?: string | null
   status: string
   defectId?: string | null
-  relatedFindingId?: string | null
   createdAt: string
 }
 
-export interface BackendFinding {
-  id: string
-  runId: string
-  runExternalId: string
-  nodeid: string
-  type: string
-  title: string
-  summary: string
-  expected?: string | null
-  actual?: string | null
-  rootCause: string
-  impact: string
-  suggestedSeverity: string
-  exchangeIndex?: number | null
-  evidence?: number[] | null
-  requirementId?: string | null
-  requirementSectionKey?: string | null
+/** 集群根节点：在单次发现之上追加聚合与评审字段。 */
+export interface BackendFinding extends BackendFindingOccurrence {
   operationId?: string | null
-  status: string
   note?: string | null
   judgedAt?: string | null
-  defectId?: string | null
   clusterId: string
   isClusterRoot: boolean
   occurrenceCount: number
   firstSeenAt: string
   lastSeenAt: string
-  relatedFindingId?: string | null
   occurrences?: BackendFindingOccurrence[] | null
-  createdAt: string
 }
 
 export interface BackendDefect {

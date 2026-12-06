@@ -12,17 +12,25 @@ import type {
 } from '../types'
 import { api } from '../services/api'
 import {
+  cmpSeverityThenTime,
   findingTarget,
   formatDateTime,
   formatDuration,
   occurrenceForCase,
   occurrenceForRun,
-  severityRank,
+  runStatusLabel,
 } from '../utils/format'
 import { EvidencePanel } from './EvidencePanel'
 import { FindingsPanel } from './FindingsPanel'
 import { RunBatchPicker } from './runs/RunBatchPicker'
 import { EmptyState, Icon } from './ui'
+import { useSort, type SortField } from './SortControl'
+
+const RUN_CASE_SORTS: Array<SortField<RunCase>> = [
+  { value: 'nodeid', label: '按用例名', get: (row) => row.nodeid },
+  { value: 'status', label: '按状态', get: (row) => row.status },
+  { value: 'duration', label: '按耗时', get: (row) => row.durationMs },
+]
 
 interface Props {
   data: AppData
@@ -35,12 +43,7 @@ interface Props {
   onLoadMoreRuns: () => void
 }
 
-const STAT_ITEMS: Array<{ key: RunStatus; label: string }> = [
-  { key: 'passed', label: '通过' },
-  { key: 'failed', label: '失败' },
-  { key: 'error', label: '错误' },
-  { key: 'skipped', label: '跳过' },
-]
+const STAT_ITEMS = Object.keys(runStatusLabel) as RunStatus[]
 
 function RunHeader() {
   return (
@@ -183,19 +186,15 @@ export function RunTrialView({
   const pendingCount = caseFindings.filter((item) => item.status === 'pending').length
 
   const cases = runCases ?? []
-  const visibleCases = onlyFailed ? cases.filter((item) => item.status === 'failed' || item.status === 'error') : cases
+  const filteredCases = onlyFailed ? cases.filter((item) => item.status === 'failed' || item.status === 'error') : cases
+  const { sorted: visibleCases, control: sortControl } = useSort(filteredCases, RUN_CASE_SORTS, 'nodeid', 'asc')
 
   const openTrial = () => {
     const casePending = data.findings.filter(
       (item) => item.isClusterRoot && item.status === 'pending' && occurrenceForCase(item, run.id, runCase.nodeid)
     )
     const target =
-      casePending.find((item) => item.id === nav.findingId) ??
-      casePending.sort(
-        (left, right) =>
-          severityRank[left.suggestedSeverity] - severityRank[right.suggestedSeverity] ||
-          right.createdAt.localeCompare(left.createdAt)
-      )[0]
+      casePending.find((item) => item.id === nav.findingId) ?? casePending.sort(cmpSeverityThenTime)[0]
     if (target) {
       const next = findingTarget(target, occurrenceForCase(target, run.id, runCase.nodeid))
       if (next.findingId !== nav.findingId) {
@@ -210,7 +209,7 @@ export function RunTrialView({
     if (!nextRun) return
     const nextPending = data.findings
       .filter((item) => item.isClusterRoot && item.status === 'pending' && occurrenceForRun(item, runId))
-      .sort((left, right) => severityRank[left.suggestedSeverity] - severityRank[right.suggestedSeverity])[0]
+      .sort(cmpSeverityThenTime)[0]
     const nextCases = nextRun.casesLoaded ? nextRun.cases : (casesByRun[nextRun.id] ?? [])
     const fallbackCase = nextCases.find((item) => item.status === 'failed' || item.status === 'error') ?? nextCases[0]
     if (nextPending) {
@@ -235,7 +234,7 @@ export function RunTrialView({
       .sort(
         (left, right) =>
           (left.status === 'pending' ? 0 : 1) - (right.status === 'pending' ? 0 : 1) ||
-          severityRank[left.suggestedSeverity] - severityRank[right.suggestedSeverity]
+          cmpSeverityThenTime(left, right)
       )[0]
     const occurrence = matched ? occurrenceForCase(matched, run.id, nodeid) : undefined
     navigate({
@@ -274,10 +273,10 @@ export function RunTrialView({
                 </span>
               </div>
               <div className="run-stats">
-                {STAT_ITEMS.map((item) => (
-                  <div key={item.key} className={`run-stat run-stat-${item.key}`}>
-                    <b>{run.stats[item.key]}</b>
-                    <span>{item.label}</span>
+                {STAT_ITEMS.map((key) => (
+                  <div key={key} className={`run-stat run-stat-${key}`}>
+                    <b>{run.stats[key]}</b>
+                    <span>{runStatusLabel[key]}</span>
                   </div>
                 ))}
               </div>
@@ -293,6 +292,7 @@ export function RunTrialView({
                 <span className="switch-track" />
                 仅看失败
               </label>
+              {sortControl}
             </div>
 
             <div className="case-list">
