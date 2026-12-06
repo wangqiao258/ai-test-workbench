@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import type { Navigate, Operation, Requirement, TestCase } from '../../types'
 import { formatDateTime } from '../../utils/format'
-import { Icon, LoadMore, MethodTag, RunStatusBadge } from '../ui'
+import { Icon, LoadMore, MethodTag, OperationLink, RunStatusBadge } from '../ui'
 import { useSort, type SortField } from '../SortControl'
 
 const scrollToHeading = (index: number) => {
@@ -192,23 +192,7 @@ export function RequirementSection({
           </div>
           {linkedOperations.length ? (
             linkedOperations.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className="rail-link"
-                onClick={() =>
-                  navigate({
-                    module: 'assets',
-                    assetTab: 'openapi',
-                    docId: item.docId,
-                    operationId: item.id,
-                  })
-                }
-              >
-                <MethodTag method={item.method} />
-                <code>{item.path}</code>
-                <Icon name="arrowRight" size={13} />
-              </button>
+              <OperationLink key={item.id} operation={item} navigate={navigate} />
             ))
           ) : (
             <p className="rail-empty">暂无关联接口</p>
