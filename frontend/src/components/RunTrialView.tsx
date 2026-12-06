@@ -149,6 +149,12 @@ export function RunTrialView({
     return counts
   }, [data.findings, run])
 
+  // 注意：必须放在下面 `if (!run)` / `if (!runCase)` 提前 return 之前，
+  // 否则首屏与数据到达后的 hook 数量不一致，React 会抛错导致整页白屏。
+  const cases = runCases ?? []
+  const filteredCases = onlyFailed ? cases.filter((item) => item.status === 'failed' || item.status === 'error') : cases
+  const { sorted: visibleCases, control: sortControl } = useSort(filteredCases, RUN_CASE_SORTS, 'nodeid', 'asc')
+
   const activeCaseRef = useRef<HTMLButtonElement | null>(null)
   const lastNodeidRef = useRef('')
 
@@ -184,10 +190,6 @@ export function RunTrialView({
   const runFindings = data.findings.filter((item) => item.isClusterRoot && occurrenceForRun(item, run.id))
   const caseFindings = runFindings.filter((item) => occurrenceForCase(item, run.id, runCase.nodeid))
   const pendingCount = caseFindings.filter((item) => item.status === 'pending').length
-
-  const cases = runCases ?? []
-  const filteredCases = onlyFailed ? cases.filter((item) => item.status === 'failed' || item.status === 'error') : cases
-  const { sorted: visibleCases, control: sortControl } = useSort(filteredCases, RUN_CASE_SORTS, 'nodeid', 'asc')
 
   const openTrial = () => {
     const casePending = data.findings.filter(
