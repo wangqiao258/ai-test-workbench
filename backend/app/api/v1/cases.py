@@ -1,3 +1,4 @@
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
@@ -24,6 +25,7 @@ def list_cases(
     operation: str | None = None,
     framework: str | None = None,
     nodeid: str | None = None,
+    sort: Literal["default", "recent"] = "default",
     include_archived: bool = Query(default=False, alias="includeArchived"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
@@ -39,6 +41,7 @@ def list_cases(
         operation=operation,
         framework=framework,
         nodeid=nodeid,
+        recent=sort == "recent",
         include_archived=include_archived,
         page=page,
         page_size=page_size,

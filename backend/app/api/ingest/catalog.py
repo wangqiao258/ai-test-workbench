@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, Header
 from sqlalchemy.orm import Session
 
-from app.core.deps import SCOPE_CATALOG_WRITE, require_token_scope
+from app.core.deps import SCOPE_CATALOG_WRITE, TokenContext, get_token_context, require_token_scope
 from app.db.models.project import Project
 from app.db.session import get_db
 from app.schemas.ingest import CatalogIn, CatalogOut
@@ -16,6 +16,7 @@ def upload_catalog(
     payload: CatalogIn,
     idempotency_key: str = Header(alias="Idempotency-Key"),
     project: Project = Depends(require_token_scope(SCOPE_CATALOG_WRITE)),
+    context: TokenContext = Depends(get_token_context),
     db: Session = Depends(get_db),
 ) -> CatalogOut:
     record, replay = begin_idempotent(
@@ -24,7 +25,7 @@ def upload_catalog(
     if replay is not None:
         return replay
 
-    result = upsert_catalog(db, project.id, payload)
+    result = upsert_catalog(db, project.id, payload, context.token_id)
     finish_idempotent(record, result.model_dump(mode="json"))
     db.commit()
     return result

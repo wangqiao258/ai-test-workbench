@@ -1,20 +1,16 @@
 {
   "workflow": [
-    "next_requirements", "requirement_detail",
-    "find_operations", "operation_detail", "upload_specs", "upload_run",
-    "read_run_case", "read_run_stats", "write_analysis"
+    "next_ticket", "requirement_detail",
+    "find_operations", "operation_detail", "upload_specs", "write_catalog", "upload_run",
+    "read_run_case", "read_run_stats"
   ],
   "actions": [
-    {"step": "next_requirements", "method": "GET", "path": "/ingest/v1/requirements/next", "query": {"limit": 3}, "scope": "assets:read"},
+    {"step": "next_ticket", "method": "GET", "path": "/ingest/v1/tickets/next", "scope": "assets:read"},
     {"step": "requirement_detail", "method": "GET", "path": "/ingest/v1/requirements/{requirement_id}", "scope": "assets:read"},
     {"step": "find_operations", "method": "GET", "path": "/ingest/v1/operations", "query": {"limit": 10}, "scope": "assets:read"},
     {"step": "operation_detail", "method": "GET", "path": "/ingest/v1/operations/{operation_id}", "scope": "assets:read"},
     {"step": "upload_specs", "method": "POST", "path": "/ingest/v1/specs", "scope": "specs:write"},
     {"step": "read_run_stats", "method": "GET", "path": "/ingest/v1/assets/runs", "query": {"limit": 20}, "scope": "runs:read"},
-    {"step": "write_analysis", "method": "POST", "path": "/ingest/v1/runs/{run_id}/analysis", "scope": "analysis:write"},
-    {"step": "list_pending_findings", "method": "GET", "path": "/ingest/v1/findings", "query": {"status": "pending", "limit": 20, "view": "brief"}, "scope": "runs:read"},
-    {"step": "read_finding", "method": "GET", "path": "/ingest/v1/findings/{finding_id}", "scope": "runs:read"},
-    {"step": "read_defect", "method": "GET", "path": "/ingest/v1/defects/{defect_id}", "scope": "runs:read"},
     {"step": "write_openapi", "method": "POST", "path": "/ingest/v1/openapi", "scope": "assets:write"},
     {"step": "write_catalog", "method": "POST", "path": "/ingest/v1/catalog", "scope": "catalog:write"},
     {"step": "upload_run", "method": "POST", "path": "/ingest/v1/runs", "scope": "runs:write"},

@@ -58,12 +58,7 @@ async def upload_artifact(
             select(RunCase).where(RunCase.run_id == run.id, RunCase.nodeid == nodeid)
         )
         if run_case is None:
-            raise ApiError(
-                422,
-                "unknown_nodeid",
-                "该 nodeid 不属于当前运行",
-                details={"nodeid": nodeid},
-            )
+            raise ApiError(422, "unknown_nodeid", "该 nodeid 不属于当前运行", details={"nodeid": nodeid})
     if kind == "har" and run_case is None:
         raise ApiError(
             422,

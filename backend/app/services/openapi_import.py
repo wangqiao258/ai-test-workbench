@@ -13,6 +13,9 @@ from app.schemas.asset import OpenApiDocIn, OperationIn
 
 _HTTP_METHODS = ("get", "put", "post", "delete", "options", "head", "patch", "trace")
 
+# 与 operation.summary 的数据库列长度保持一致。
+SUMMARY_LIMIT = 255
+
 
 class OpenApiParseError(ValueError):
     """原始文档无法解析为可入库的契约。"""
@@ -48,14 +51,19 @@ def parse_openapi_document(
                 operation.get("operationId") or f"{method.upper()} {path}"
             )
             operation_id = _unique(operation_id, used_ids)
+            summary = _text(operation.get("summary"))
+            description = _text(operation.get("description"))
+            if len(summary) > SUMMARY_LIMIT and not description:
+                # summary 对应定长列，超长原文降级到 description，避免丢失信息。
+                description = summary
             operations.append(
                 OperationIn(
                     external_id=operation_id,
                     method=method.upper(),
                     path=str(path),
-                    summary=_text(operation.get("summary")),
+                    summary=summary,
                     tag=_first_tag(operation),
-                    description=_text(operation.get("description")),
+                    description=description,
                     params=_params(document, operation),
                     request_body=_request_body(document, operation),
                     responses=_responses(document, operation),

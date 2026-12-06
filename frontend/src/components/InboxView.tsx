@@ -46,7 +46,7 @@ export function InboxView({
     [data.findings],
   )
 
-  const pendingByRun = useMemo(() => {
+  const byRun = useMemo(() => {
     const counts = new Map<string, number>()
     const seen = new Set<string>()
     for (const item of pending) {
@@ -60,10 +60,7 @@ export function InboxView({
     return counts
   }, [pending])
 
-  const runsWithPending = useMemo(
-    () => data.runs.filter((run) => pendingByRun.has(run.id)),
-    [data.runs, pendingByRun],
-  )
+  const runsWithPending = useMemo(() => data.runs.filter((run) => byRun.has(run.id)), [data.runs, byRun])
 
   const filtered = useMemo(() => {
     const lower = keyword.trim().toLowerCase()
@@ -133,7 +130,7 @@ export function InboxView({
               <option value="all">全部批次</option>
               {runsWithPending.map((run) => (
                 <option key={run.id} value={run.id}>
-                  {run.id} · {pendingByRun.get(run.id)} 条
+                  {run.id} · {byRun.get(run.id)} 条
                 </option>
               ))}
             </select>

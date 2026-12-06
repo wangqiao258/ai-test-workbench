@@ -14,4 +14,5 @@ export const FRAMEWORK_LABELS: Record<string, string> = {
   postman: 'Postman',
   playwright: 'Playwright',
   cypress: 'Cypress',
+  'miniprogram-automator': '小程序自动化',
 }

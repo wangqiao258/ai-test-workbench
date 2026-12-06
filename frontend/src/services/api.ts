@@ -31,8 +31,6 @@ import {
   upsertRequirement,
 } from './api/assets'
 import {
-  createDefectTicket,
-  createFindingTicket,
   fetchRunCaseDetail,
   judgeFinding,
   setCaseArchived,
@@ -116,6 +114,4 @@ export const api = {
   setCaseArchived,
   judgeFinding,
   updateDefectStatus,
-  createFindingTicket,
-  createDefectTicket,
 }

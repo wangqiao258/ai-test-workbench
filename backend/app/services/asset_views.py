@@ -6,7 +6,13 @@ from uuid import UUID
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.db.models.asset import CaseOperationMarker, OpenApiDoc, Operation, Requirement
+from app.db.models.asset import (
+    CaseOperationMarker,
+    CaseScenarioMarker,
+    OpenApiDoc,
+    Operation,
+    Requirement,
+)
 from app.db.models.case import CaseRequirementMarker, TestCase
 from app.schemas.query import (
     OpenApiDocOut,
@@ -16,7 +22,7 @@ from app.schemas.query import (
     RequirementOut,
     RequirementSectionOut,
 )
-from app.services.requirement_doc import RequirementDoc
+from app.services.requirement_doc import RequirementDoc, ScenarioCompiler
 
 STATUS_RANK = {"error": 4, "failed": 3, "skipped": 2, "passed": 1}
 
@@ -54,12 +60,7 @@ def _section_rows(
     db: Session, project_id: UUID, requirement_id: str
 ) -> dict[str, dict]:
     rows = db.execute(
-        select(
-            CaseRequirementMarker.section_key,
-            TestCase.id,
-            TestCase.last_status,
-            TestCase.last_run_at,
-        )
+        select(CaseRequirementMarker.section_key, TestCase.id, TestCase.last_status, TestCase.last_run_at)
         .join(TestCase, TestCase.id == CaseRequirementMarker.case_id)
         .where(
             CaseRequirementMarker.project_id == project_id,
@@ -110,6 +111,121 @@ def _section_outs(
     return items
 
 
+def aggregate_cells(
+    drafts: list, rows: list, declared: dict, current_hash: str, requirement_updated_at,
+) -> list[tuple[dict, dict[str, list[str]]]]:
+    """把某章节的用例归到「场景 × 手段」格子，返回 [(各手段计数, 推断提示)]。
+
+    **只有 case_scenario_marker 声明过的 (scenario, method) 才计入 total/verified。**
+    未声明的用例走 name/tags/framework 推断，只进 inferred 提示，不影响格子状态：
+    推断一旦计入 verified，猜错的格子会被刷绿而永久停止派单，属于不可逆的沉默失败。
+    """
+    key_index = {draft.key: index for index, draft in enumerate(drafts)}
+    grouped = [defaultdict(lambda: {"total": 0, "verified": 0, "cases": []}) for _ in drafts]
+    hints: list[dict[str, list[str]]] = [defaultdict(list) for _ in drafts]
+    for row in rows:
+        _section_key, section_hash, case_id, nodeid, name, tags, status, last_run_at, framework = row
+        verified = (
+            status == "passed" and section_hash == current_hash
+            and last_run_at is not None and last_run_at >= requirement_updated_at
+        )
+        explicit = [
+            (key_index[key], method)
+            for key, method in declared.get(case_id, ())
+            if key in key_index
+        ]
+        if explicit:
+            for index, method in explicit:
+                bucket = grouped[index][method]
+                bucket["total"] += 1
+                bucket["cases"].append(nodeid)
+                bucket["verified"] += int(verified)
+            continue
+        index = ScenarioCompiler.best_index(name or "", tags or [], drafts)
+        method = ScenarioCompiler.method_for_case(name or "", tags or [], framework or "")
+        hints[index][method].append(nodeid)
+    return list(zip(grouped, hints, strict=True))
+
+
+def scenario_matrix(
+    db: Session, project_id: UUID, requirement: Requirement, doc: RequirementDoc
+) -> list[dict]:
+    rows = db.execute(
+        select(
+            CaseRequirementMarker.section_key, CaseRequirementMarker.section_hash,
+            TestCase.id, TestCase.nodeid, TestCase.name, TestCase.tags,
+            TestCase.last_status, TestCase.last_run_at, TestCase.framework,
+        )
+        .join(TestCase, TestCase.id == CaseRequirementMarker.case_id)
+        .where(
+            CaseRequirementMarker.project_id == project_id,
+            CaseRequirementMarker.requirement_external_id == requirement.external_id,
+            TestCase.archived_at.is_(None),
+        )
+    ).all()
+    declared: dict[UUID, list[tuple[str, str]]] = defaultdict(list)
+    for case_id, scenario_key, method in db.execute(
+        select(
+            CaseScenarioMarker.case_id,
+            CaseScenarioMarker.scenario_key,
+            CaseScenarioMarker.method,
+        ).where(CaseScenarioMarker.project_id == project_id)
+    ).all():
+        declared[case_id].append((scenario_key, method))
+    by_section: dict[str, list] = defaultdict(list)
+    for row in rows:
+        by_section[row[0]].append(row)
+    kind = requirement.kind or "business"
+    scenarios: list[dict] = []
+    for node in doc.leaves():
+        drafts = ScenarioCompiler.compile(node.key, node.title, doc.section_text(node), kind)
+        current_hash = doc.section_hash(node)
+        for draft, (counts, inferred) in zip(
+            drafts,
+            aggregate_cells(
+                drafts, by_section.get(node.key, []), declared, current_hash,
+                requirement.updated_at,
+            ),
+            strict=True,
+        ):
+            methods = []
+            for spec in draft.methods:
+                bucket = counts.get(spec["method"], {"total": 0, "verified": 0, "cases": []})
+                verified, minimum = bucket["verified"], spec["minCases"]
+                methods.append({
+                    **spec, "totalCases": bucket["total"], "verifiedCases": verified,
+                    "caseNodeids": bucket["cases"],
+                    "inferredCases": inferred.get(spec["method"], []),
+                    "status": (
+                        "verified" if verified >= minimum
+                        else "partial" if bucket["total"] else "uncovered"
+                    ),
+                })
+            known = {item["method"] for item in methods}
+            for method, nodeids in inferred.items():
+                if method not in known:
+                    methods.append({
+                        "method": method, "required": False, "minCases": 0,
+                        "maxCases": 0, "totalCases": 0, "verifiedCases": 0,
+                        "caseNodeids": [], "inferredCases": nodeids,
+                        "status": "uncovered",
+                    })
+            required = [item for item in methods if item["required"]]
+            status = (
+                "uncovered" if required and all(item["status"] == "uncovered" for item in required)
+                else "partial" if any(item["status"] != "verified" for item in required)
+                else "verified"
+            )
+            scenarios.append({
+                "key": draft.key, "title": draft.title, "given": draft.given,
+                "when": draft.when, "then": draft.then, "businessRule": draft.business_rule,
+                "sectionKey": node.key, "sectionTitle": node.title,
+                "sectionHash": current_hash,
+                "status": status, "methods": methods,
+            })
+    return scenarios
+
+
 def requirement_out(
     requirement: Requirement,
     tested_operation_map: dict[str, list[str]],
@@ -118,6 +234,7 @@ def requirement_out(
     operation_ids = set(tested_operation_map.get(requirement.external_id, []))
     return RequirementOut(
         id=requirement.external_id,
+        kind=requirement.kind or "business",
         title=requirement.title,
         updated_at=requirement.updated_at,
         content_md=requirement.content_md if with_content else "",
@@ -154,10 +271,11 @@ def requirement_outs(
         .order_by(Requirement.updated_at.desc(), Requirement.external_id)
     ))
     tested_operation_map = requirement_operation_map(db, project_id)
-    return [
-        requirement_out(item, tested_operation_map, with_content)
-        for item in requirements
-    ]
+    results = [requirement_out(item, tested_operation_map, with_content) for item in requirements]
+    for item, result in zip(requirements, results, strict=True):
+        result.sections = _section_outs(RequirementDoc(item.content_md or ""),
+                                        _section_rows(db, project_id, item.external_id))
+    return results
 
 
 def requirement_out_one(
@@ -174,9 +292,8 @@ def requirement_out_one(
     )
     if with_content:
         doc = RequirementDoc(requirement.content_md or "")
-        result.sections = _section_outs(
-            doc, _section_rows(db, project_id, requirement.external_id)
-        )
+        result.sections = _section_outs(doc, _section_rows(db, project_id, requirement.external_id))
+        result.scenarios = scenario_matrix(db, project_id, requirement, doc)
     return result
 
 
@@ -216,11 +333,7 @@ def operation_out_one(
     db: Session, project_id: UUID, operation: Operation
 ) -> OperationOut:
     doc = db.get(OpenApiDoc, operation.doc_id)
-    return operation_out(
-        operation,
-        doc,
-        operation_requirement_map(db, project_id),
-    )
+    return operation_out(operation, doc, operation_requirement_map(db, project_id))
 
 
 def openapi_doc_out_one(db: Session, project_id: UUID, doc: OpenApiDoc) -> OpenApiDocOut:

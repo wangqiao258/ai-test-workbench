@@ -148,12 +148,8 @@ def save_spec_content(
     if expected_sha256 and target.exists():
         current = hashlib.sha256(target.read_bytes()).hexdigest()
         if current != expected_sha256:
-            raise ApiError(
-                409,
-                "spec_conflict",
-                "规格已被修改，请刷新后重试",
-                details={"currentSha256": current},
-            )
+            raise ApiError(409, "spec_conflict", "规格已被修改，请刷新后重试",
+                           details={"currentSha256": current})
     parsed = parse_spec_content(content)
     target.parent.mkdir(parents=True, exist_ok=True)
     temp = target.with_name(f"{target.name}.tmp")

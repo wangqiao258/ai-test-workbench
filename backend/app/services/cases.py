@@ -43,13 +43,8 @@ def cases_page(
         conditions.append(TestCase.archived_at.is_(None))
     if q and q.strip():
         pattern = f"%{q.strip()}%"
-        conditions.append(
-            or_(
-                TestCase.nodeid.ilike(pattern),
-                TestCase.name.ilike(pattern),
-                TestCase.file.ilike(pattern),
-            )
-        )
+        conditions.append(or_(
+            TestCase.nodeid.ilike(pattern), TestCase.name.ilike(pattern), TestCase.file.ilike(pattern)))
     if status is not None:
         conditions.append(TestCase.last_status == status)
     if requirement:
@@ -124,6 +119,7 @@ def cases_page(
                     else None
                 ),
                 framework=case.framework,
+                scope=case.scope or "section",
                 tags=case.tags,
                 requirement_ids=sorted(set(requirement_map[case.id])),
                 requirement_refs=ref_map[case.id],

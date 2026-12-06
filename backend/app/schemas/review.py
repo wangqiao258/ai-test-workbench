@@ -35,6 +35,12 @@ class FindingBaseOut(ApiModel):
     exchange_index: int | None = None
     evidence: list[int] = Field(default_factory=list)
     requirement_id: str | None = None
+    requirement_section_key: str = ""
+    scenario_key: str = ""
+    method: str = ""
+    expected_source: str = ""
+    report: dict = {}
+    scope: str = ""
     status: str
     defect_id: str | None = None
     related_finding_id: str | None = None

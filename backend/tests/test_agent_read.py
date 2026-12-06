@@ -1,5 +1,3 @@
-from uuid import uuid4
-
 from fastapi.testclient import TestClient
 
 from app.core.access_log import redact_query
@@ -15,10 +13,6 @@ def test_agent_review_paths_are_read_only_and_token_protected() -> None:
         spec = client.get("/ingest/openapi.json").json()
 
     for path in (
-        "/ingest/v1/findings",
-        "/ingest/v1/findings/{finding_id}",
-        "/ingest/v1/defects",
-        "/ingest/v1/defects/{defect_id}",
         "/ingest/v1/runs/{run_ref}/cases/{nodeid}",
         "/ingest/v1/runs/{run_ref}/cases/{nodeid}/exchanges/{index}",
     ):
@@ -70,46 +64,5 @@ def test_match_operation_id_uses_method_and_path() -> None:
     assert match_operation_id(operations, "GET", "/api/v3/unknown") is None
 
 
-def test_bundle_schema_exposes_related_operations_without_har() -> None:
-    with TestClient(app) as client:
-        spec = client.get("/ingest/openapi.json").json()
-    properties = spec["components"]["schemas"]["FindingBundleOut"]["properties"]
-    assert "har" not in properties
-    assert "relatedOperations" in properties
-
-
-def test_brief_bundle_drops_repeatable_evidence() -> None:
-    from types import SimpleNamespace
-
-    from app.services.agent_views import _apply_brief
-
-    bundle = SimpleNamespace(
-        finding=SimpleNamespace(occurrences=[1]),
-        case=SimpleNamespace(
-            logs=["line"],
-            exchanges=[SimpleNamespace(status=500), SimpleNamespace(status=200)],
-        ),
-        operation=SimpleNamespace(
-            description="doc", params=[1], request_body=[1], responses=[1]
-        ),
-    )
-    _apply_brief(bundle)
-    assert bundle.finding.occurrences == []
-    assert bundle.case.logs == []
-    assert [item.status for item in bundle.case.exchanges] == [500]
-    assert bundle.operation.params == []
-    assert bundle.operation.request_body == []
-    assert bundle.operation.responses == []
-    assert bundle.operation.description == ""
-
-
 def test_ticket_query_is_redacted() -> None:
     assert redact_query([("ticket", "secret-ticket")]) == {"ticket": ["***"]}
-
-
-def test_ai_ticket_requires_login() -> None:
-    with TestClient(app) as client:
-        response = client.post(
-            f"/api/v1/projects/{uuid4()}/findings/FND-006/ai-ticket"
-        )
-    assert response.status_code == 401

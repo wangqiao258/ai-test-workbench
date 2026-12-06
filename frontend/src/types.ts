@@ -74,14 +74,40 @@ export interface RequirementRef {
   sectionPath?: string[]
 }
 
+export interface ScenarioMethod {
+  method: string
+  required: boolean
+  minCases: number
+  maxCases: number
+  status: string
+  totalCases: number
+  verifiedCases: number
+  caseNodeids: string[]
+}
+
+export interface ScenarioMatrix {
+  key: string
+  title: string
+  given: string
+  when: string
+  then: string
+  businessRule: string
+  sectionKey: string
+  sectionTitle: string
+  status: string
+  methods: ScenarioMethod[]
+}
+
 export interface Requirement {
   projectId: string
   id: string
+  kind: 'business' | 'risk'
   title: string
   updatedAt: string
   contentMd: string
   operationIds: string[]
   sections?: RequirementSection[]
+  scenarios?: ScenarioMatrix[]
 }
 
 export interface SchemaField {
@@ -137,6 +163,7 @@ export interface TestCase {
   file: string
   specPath?: string
   framework: string
+  scope: string
   tags: string[]
   requirementIds: string[]
   requirementRefs: RequirementRef[]
@@ -203,6 +230,14 @@ export interface Run {
   casesLoaded?: boolean
 }
 
+export interface FindingReportData {
+  version?: string
+  steps?: string[]
+  environment?: Record<string, string>
+  repro?: string
+  signature?: string
+}
+
 export interface FindingOccurrence {
   id: string
   runId: string
@@ -219,6 +254,11 @@ export interface FindingOccurrence {
   exchangeIndex?: number
   evidence: number[]
   requirementId?: string
+  requirementSectionKey?: string
+  scenarioKey?: string
+  method?: string
+  expectedSource?: string
+  report?: FindingReportData
   status: FindingStatus
   defectId?: string
   relatedFindingId?: string
@@ -242,6 +282,11 @@ export interface Finding {
   /** 按步骤排列的证据链，元素为 exchange index */
   evidence?: number[]
   requirementId?: string
+  requirementSectionKey?: string
+  scenarioKey?: string
+  method?: string
+  expectedSource?: string
+  report?: FindingReportData
   operationId?: string
   status: FindingStatus
   note?: string

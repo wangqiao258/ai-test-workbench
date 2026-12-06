@@ -5,6 +5,7 @@ from collections import defaultdict
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from app.core.errors import ApiError
 from app.db.models.asset import CaseOperationMarker, Operation, Requirement
 from app.db.models.case import CaseRequirementMarker, TestCase
 from app.db.models.run import Exchange, RunCase
@@ -98,6 +99,7 @@ def replace_requirement_markers(
     project_id: uuid.UUID,
     case_id: uuid.UUID,
     requirements: list[str],
+    scope: str = "",
 ) -> int:
     """用用例上的 requirement refs 覆盖 marker 关联；保留人工关联。"""
     wanted: list[tuple[str, str]] = []
@@ -106,8 +108,8 @@ def replace_requirement_markers(
         if doc_id and (doc_id, key) not in wanted:
             wanted.append((doc_id, key))
     doc_ids = {doc_id for doc_id, _ in wanted}
-    docs = {
-        item.external_id: RequirementDoc(item.content_md or "")
+    loaded = {
+        item.external_id: item
         for item in db.scalars(
             select(Requirement).where(
                 Requirement.project_id == project_id,
@@ -115,6 +117,10 @@ def replace_requirement_markers(
             )
         )
     } if doc_ids else {}
+    docs = {key: RequirementDoc(item.content_md or "") for key, item in loaded.items()}
+    if scope == "risk" and not any(
+            key and (item := loaded.get(doc_id)) and item.kind == "risk" for doc_id, key in wanted):
+        raise ApiError(422, "risk_section_required", "scope=risk 必须关联 kind=risk 的需求章节")
     existing = {
         (marker.requirement_external_id, marker.section_key): marker
         for marker in db.scalars(
@@ -125,6 +131,9 @@ def replace_requirement_markers(
     for doc_id, key in wanted:
         doc = docs.get(doc_id)
         node = doc.by_key.get(key) if doc is not None and key else None
+        if key and doc is not None and node is None:
+            raise ApiError(422, "unknown_section", f"需求 {doc_id} 没有章节 {key}")
+        digest = doc.section_hash(node) if doc is not None and node is not None else ""
         marker = existing.get((doc_id, key))
         if marker is None:
             db.add(
@@ -133,6 +142,7 @@ def replace_requirement_markers(
                     case_id=case_id,
                     requirement_external_id=doc_id,
                     section_key=key,
+                    section_hash=digest,
                     section_title=node.title if node else "",
                     section_path=list(node.path) if node else [],
                     line_start=node.start if node else None,
@@ -140,6 +150,8 @@ def replace_requirement_markers(
                     source="marker",
                 )
             )
+        elif marker.source == "marker":
+            marker.section_hash = digest
     for pair, marker in existing.items():
         if marker.source == "marker" and pair not in wanted_set:
             db.delete(marker)

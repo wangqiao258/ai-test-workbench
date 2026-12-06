@@ -1,5 +1,4 @@
 from app.db.models.analysis import Finding
-from app.schemas.ingest import FindingIn
 from app.schemas.review import FindingOut
 from app.services.review import can_transition
 
@@ -22,11 +21,5 @@ def test_defect_rejects_legacy_and_unknown_statuses() -> None:
 def test_finding_contract_drops_confidence() -> None:
     assert "confidence" not in FindingOut.model_fields
     assert "confidence" not in Finding.__table__.columns
-    item = FindingIn(
-        external_id="FND-1",
-        nodeid="tests/test_a.py::test_a",
-        type="contract",
-        title="t",
-        confidence=0.9,
-    )
-    assert not hasattr(item, "confidence")
+    assert "scenario_key" in FindingOut.model_fields
+    assert "scenario_key" in Finding.__table__.columns

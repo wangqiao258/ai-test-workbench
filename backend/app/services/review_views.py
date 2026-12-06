@@ -218,15 +218,9 @@ def defects_page(
     )
 
     finding_ids = {item.finding_id for item in defects if item.finding_id is not None}
-    finding_map = (
-        dict(
-            db.execute(
-                select(Finding.id, Finding.external_id).where(Finding.id.in_(finding_ids))
-            ).all()
-        )
-        if finding_ids
-        else {}
-    )
+    finding_map = dict(db.execute(
+        select(Finding.id, Finding.external_id).where(Finding.id.in_(finding_ids))
+    ).all()) if finding_ids else {}
     run_ids = {item.run_id for item in defects if item.run_id is not None}
     run_map = (
         dict(

@@ -15,13 +15,8 @@ def paginate(
     page_size: int,
 ) -> tuple[list[Any], int]:
     total = db.scalar(select(func.count()).select_from(model).where(*conditions)) or 0
-    rows = list(
-        db.scalars(
-            select(model)
-            .where(*conditions)
-            .order_by(*order_by)
-            .offset((page - 1) * page_size)
-            .limit(page_size)
-        )
-    )
+    rows = list(db.scalars(
+        select(model).where(*conditions).order_by(*order_by)
+        .offset((page - 1) * page_size).limit(page_size)
+    ))
     return rows, total

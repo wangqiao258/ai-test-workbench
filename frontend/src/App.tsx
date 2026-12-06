@@ -20,7 +20,6 @@ import { CreateProjectDialog } from './components/CreateProjectDialog'
 import { SettingsView, type SettingsSection } from './components/SettingsView'
 import { ProjectSwitcher, type ProjectSummary } from './components/ProjectSwitcher'
 import { severityRank } from './utils/format'
-
 const MODULES: Array<{
   key: ModuleKey
   label: string
@@ -58,7 +57,6 @@ const MODULES: Array<{
     icon: 'bug',
   },
 ]
-
 const INITIAL_NAV: NavState = {
   projectId: '',
   module: 'runs',
@@ -74,7 +72,6 @@ const INITIAL_NAV: NavState = {
   findingId: '',
   defectId: '',
 }
-
 const NAV_COLLAPSED_KEY = 'ai-test-workbench:nav-collapsed'
 const PROJECT_KEY = 'ai-test-workbench:project-id'
 const MODULE_KEY = 'ai-test-workbench:module'
@@ -110,13 +107,11 @@ const readNavCollapsed = () => {
     return false
   }
 }
-
 interface ToastState {
   id: number
   text: string
   tone: ToastTone
 }
-
 function projectNavPatch(data: AppData, projectId: string): Partial<NavState> {
   const requirements = data.requirements.filter((item) => item.projectId === projectId)
   const docs = data.openapi.filter((item) => item.projectId === projectId)
@@ -144,7 +139,6 @@ function projectNavPatch(data: AppData, projectId: string): Partial<NavState> {
     defectId: defect?.id ?? '',
   }
 }
-
 function defaultNav(data: AppData, preferredProjectId = '', preferredModule: ModuleKey | '' = ''): NavState {
   const project =
     data.projects.find((item) => item.id === preferredProjectId) ??
@@ -160,11 +154,9 @@ function defaultNav(data: AppData, preferredProjectId = '', preferredModule: Mod
     ...projectNavPatch(data, project.id),
   }
 }
-
 function replaceProjectItems<T extends { projectId: string }>(items: T[], projectId: string, fresh: T[]): T[] {
   return [...items.filter((item) => item.projectId !== projectId), ...fresh]
 }
-
 function appendProjectItems<T extends { projectId: string; id: string }>(
   items: T[],
   projectId: string,
@@ -173,7 +165,6 @@ function appendProjectItems<T extends { projectId: string; id: string }>(
   const known = new Set(items.filter((item) => item.projectId === projectId).map((item) => item.id))
   return [...items, ...fresh.filter((item) => !known.has(item.id))]
 }
-
 function mergeProjectBundle(prev: AppData, bundle: ProjectBundle): AppData {
   const projectId = bundle.project.id
   const projects = prev.projects.some((item) => item.id === projectId)
@@ -188,7 +179,6 @@ function mergeProjectBundle(prev: AppData, bundle: ProjectBundle): AppData {
     defects: replaceProjectItems(prev.defects, projectId, bundle.defects),
   }
 }
-
 export default function App() {
   const [data, setData] = useState<AppData | null>(null)
   const [nav, setNav] = useState<NavState>(INITIAL_NAV)
@@ -206,13 +196,11 @@ export default function App() {
   const refreshSeq = useRef(0)
   const [more, setMore] = useState<Record<string, Partial<Record<ListKind, boolean>>>>({})
   const [moreLoading, setMoreLoading] = useState<Record<string, boolean>>({})
-
   const notify = useCallback((text: string, tone: ToastTone = 'info') => {
     if (toastTimer.current) window.clearTimeout(toastTimer.current)
     setToast({ id: Date.now(), text, tone })
     toastTimer.current = window.setTimeout(() => setToast(null), 2800)
   }, [])
-
   useEffect(() => {
     let alive = true
     const load = async () => {
@@ -246,7 +234,6 @@ export default function App() {
       if (toastTimer.current) window.clearTimeout(toastTimer.current)
     }
   }, [])
-
   useEffect(() => {
     const handler = () => {
       setSession(null)
@@ -258,7 +245,6 @@ export default function App() {
     window.addEventListener('workbench:unauthorized', handler)
     return () => window.removeEventListener('workbench:unauthorized', handler)
   }, [])
-
   const handleLogin = useCallback(async (username: string, password: string) => {
     setLoginLoading(true)
     setLoginError('')
@@ -278,7 +264,6 @@ export default function App() {
       setLoginLoading(false)
     }
   }, [])
-
   const handleLogout = useCallback(() => {
     api.logout()
     setSession(null)
@@ -288,12 +273,10 @@ export default function App() {
     setLoginError('')
     notify('已退出登录', 'info')
   }, [notify])
-
   const navigate = useCallback((patch: Partial<NavState>) => {
     if (patch.module) writeStoredModule(patch.module)
     setNav((prev) => ({ ...prev, ...patch }))
   }, [])
-
   const toggleNavCollapsed = useCallback(() => {
     setNavCollapsed((value) => {
       const next = !value
@@ -305,7 +288,6 @@ export default function App() {
       return next
     })
   }, [])
-
   const refreshProjectData = useCallback(
     async (projectId: string, key: string, reportError = true) => {
       const seq = ++refreshSeq.current
@@ -329,14 +311,12 @@ export default function App() {
     },
     [notify],
   )
-
   useEffect(() => {
     if (!nav.projectId) return
     const key = `${nav.projectId}:${nav.module}`
     if (lastRefreshKey.current === key) return
     void refreshProjectData(nav.projectId, key)
   }, [nav.module, nav.projectId, refreshProjectData])
-
   // 刷新非首屏项目后补选当前 finding，避免运行证据页没有默认重点。
   useEffect(() => {
     if (!data || !nav.projectId || nav.findingId || nav.evidenceNodeid) return
@@ -355,7 +335,6 @@ export default function App() {
       exchangeIndex: finding.exchangeIndex ?? 0,
     })
   }, [data, nav.evidenceNodeid, nav.findingId, nav.projectId, navigate])
-
   const projectData = useMemo<AppData | null>(() => {
     if (!data) return null
     if (data.projects.length > 0 && !data.projects.some((item) => item.id === nav.projectId)) {
@@ -371,7 +350,6 @@ export default function App() {
       defects: data.defects.filter((item) => item.projectId === nav.projectId),
     }
   }, [data, nav.projectId])
-
   const projectSummaries = useMemo<ProjectSummary[]>(() => {
     if (!data) return []
     return data.projects.map((project) => ({

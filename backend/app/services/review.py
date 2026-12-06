@@ -1,23 +1,15 @@
-import secrets
 import uuid
-from datetime import datetime, timedelta
-from urllib.parse import quote
 
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.agent_rules import PROMPT_VERSION, render_prompt
-from app.core.config import get_settings
 from app.core.errors import ApiError
-from app.core.secrets import encrypt_secret
-from app.core.security import hash_api_token
 from app.core.time import utcnow
 from app.db.models.analysis import Finding
 from app.db.models.asset import CaseOperationMarker, Operation
 from app.db.models.project import Project
-from app.db.models.review import AiTicket, Defect, DefectEvent, Judgment
+from app.db.models.review import Defect, DefectEvent, Judgment
 from app.db.models.run import Exchange, Run, RunCase
-from app.schemas.agent import AiTicketOut
 from app.schemas.review import (
     DefectDecisionOut,
     DefectOut,
@@ -39,10 +31,8 @@ VERDICT_STATUS = {
     "false-positive": "false-positive",
 }
 
-
 def actor_name(display_name: str | None, username: str | None) -> str:
     return display_name or username or "系统"
-
 
 def load_finding(db: Session, project_id: uuid.UUID, finding_id: str) -> Finding:
     return load_by_external_id(
@@ -54,7 +44,6 @@ def load_finding(db: Session, project_id: uuid.UUID, finding_id: str) -> Finding
         message="AI finding 不存在",
     )
 
-
 def load_defect(db: Session, project_id: uuid.UUID, defect_id: str) -> Defect:
     return load_by_number(
         db,
@@ -65,96 +54,8 @@ def load_defect(db: Session, project_id: uuid.UUID, defect_id: str) -> Defect:
         message="缺陷不存在",
     )
 
-
-def issue_ai_ticket(
-    db: Session, project_id: uuid.UUID, *, kind: str, resource_id: str,
-    run_ref: str | None, nodeid: str | None, ttl_minutes: int,
-) -> tuple[str, datetime]:
-    """签发服务端存储的短票据：URL 只带 22 个字符，避免 AI 转抄长 token 时改字。"""
-    now = utcnow()
-    # 过期票据保留 7 天供排查，签发时顺手清理更早的历史行，避免表无界增长。
-    db.execute(delete(AiTicket).where(AiTicket.expires_at < now - timedelta(days=7)))
-    token = secrets.token_urlsafe(16)
-    expires_at = now + timedelta(minutes=ttl_minutes)
-    db.add(AiTicket(project_id=project_id, resource=f"{kind.removesuffix('s')}:{resource_id}",
-                    run_ref=run_ref, nodeid=nodeid, token_hash=hash_api_token(token),
-                    token_ciphertext=encrypt_secret(token), expires_at=expires_at))
-    db.commit()
-    return token, expires_at
-
-
-def _ai_ticket(
-    db: Session,
-    project_id: uuid.UUID,
-    *,
-    kind: str,
-    resource_id: str,
-    run_ref: str | None,
-    nodeid: str | None,
-    origin: str,
-) -> AiTicketOut:
-    ttl = get_settings().ai_ticket_ttl_minutes
-    token, expires_at = issue_ai_ticket(
-        db,
-        project_id,
-        kind=kind,
-        resource_id=resource_id,
-        run_ref=run_ref,
-        nodeid=nodeid,
-        ttl_minutes=ttl,
-    )
-    url = f"/ingest/v1/{kind}/{quote(resource_id, safe='')}?ticket={quote(token, safe='')}"
-    return AiTicketOut(
-        url=url,
-        expires_at=expires_at,
-        ttl_seconds=ttl * 60,
-        prompt=render_prompt(
-            f"{kind.removesuffix('s')}_ticket",
-            ref=resource_id,
-            origin=origin,
-            url=url,
-            minutes=ttl,
-            expires=expires_at.isoformat(),
-        ),
-        prompt_version=PROMPT_VERSION,
-    )
-
-
-def finding_ai_ticket(db: Session, finding: Finding, *, origin: str) -> AiTicketOut:
-    latest = db.scalar(
-        select(Finding)
-        .where(Finding.project_id == finding.project_id, Finding.cluster_id == finding.cluster_id)
-        .order_by(Finding.created_at.desc(), Finding.external_id.desc())
-    )
-    target = latest or finding
-    run = db.get(Run, target.run_id)
-    return _ai_ticket(
-        db,
-        finding.project_id,
-        kind="findings",
-        resource_id=finding.external_id,
-        run_ref=run.external_id if run is not None else None,
-        nodeid=target.nodeid,
-        origin=origin,
-    )
-
-
-def defect_ai_ticket(db: Session, defect: Defect, *, origin: str) -> AiTicketOut:
-    run = db.get(Run, defect.run_id) if defect.run_id is not None else None
-    return _ai_ticket(
-        db,
-        defect.project_id,
-        kind="defects",
-        resource_id=defect.number,
-        run_ref=run.external_id if run is not None else None,
-        nodeid=defect.nodeid or None,
-        origin=origin,
-    )
-
-
 def can_transition(from_status: str, to_status: str) -> bool:
     return to_status in DEFECT_TRANSITIONS.get(from_status, set())
-
 
 def match_operation_id(
     operations: list[Operation], method: str, path_norm: str
@@ -171,7 +72,6 @@ def match_operation_id(
     best = min(operation.path.count("{") for operation in matches)
     winners = [operation for operation in matches if operation.path.count("{") == best]
     return winners[0].external_id if len(winners) == 1 else None
-
 
 def resolve_finding_operation_id(
     db: Session, finding: Finding, operations: list[Operation] | None = None
@@ -205,17 +105,12 @@ def resolve_finding_operation_id(
                 return matched
 
     if run_case is not None and run_case.case_id is not None:
-        markers = list(
-            db.scalars(
-                select(CaseOperationMarker).where(
-                    CaseOperationMarker.case_id == run_case.case_id
-                )
-            )
-        )
+        markers = list(db.scalars(
+            select(CaseOperationMarker).where(CaseOperationMarker.case_id == run_case.case_id)
+        ))
         if len(markers) == 1:
             return markers[0].operation_external_id
     return None
-
 
 def _load_cluster_occurrences(
     db: Session,
@@ -239,15 +134,9 @@ def _load_cluster_occurrences(
         else {}
     )
     related_ids = {member.related_finding_id for member in members if member.related_finding_id}
-    related_map = (
-        dict(
-            db.execute(
-                select(Finding.id, Finding.external_id).where(Finding.id.in_(related_ids))
-            ).all()
-        )
-        if related_ids
-        else {}
-    )
+    related_map = dict(db.execute(
+        select(Finding.id, Finding.external_id).where(Finding.id.in_(related_ids))
+    ).all()) if related_ids else {}
     defect_map = dict(
         db.execute(
             select(Defect.finding_id, Defect.number).where(
@@ -284,6 +173,8 @@ def _load_cluster_occurrences(
                     or ([item.exchange_index] if item.exchange_index is not None else [])
                 ),
                 requirement_id=item.requirement_external_id,
+                requirement_section_key=item.requirement_section_key,
+                scope=item.scope,
                 status=item.status,
                 defect_id=defect_number,
                 related_finding_id=related_map.get(item.related_finding_id),
@@ -292,7 +183,6 @@ def _load_cluster_occurrences(
             for item in items
         ]
     return result
-
 
 def build_finding_out(
     finding: Finding,
@@ -322,6 +212,12 @@ def build_finding_out(
             or ([finding.exchange_index] if finding.exchange_index is not None else [])
         ),
         requirement_id=finding.requirement_external_id,
+        requirement_section_key=finding.requirement_section_key,
+        scenario_key=finding.scenario_key,
+        method=finding.method,
+        expected_source=finding.expected_source,
+        report=finding.report or {},
+        scope=finding.scope,
         operation_id=operation_id,
         status=finding.status,
         note=finding.note,
@@ -335,7 +231,6 @@ def build_finding_out(
         occurrences=items,
         created_at=finding.created_at,
     )
-
 
 def build_defect_out(
     defect: Defect,
@@ -367,7 +262,6 @@ def build_defect_out(
         updated_at=defect.updated_at,
     )
 
-
 def _evidence_summary(run: Run | None, finding: Finding) -> str:
     run_id = run.external_id if run is not None else str(finding.run_id)
     evidence = list(finding.evidence or [])
@@ -377,7 +271,6 @@ def _evidence_summary(run: Run | None, finding: Finding) -> str:
     if finding.exchange_index is not None:
         return f"{run_id} / {finding.nodeid} / 第 {finding.exchange_index + 1} 次交换"
     return f"{run_id} / {finding.nodeid}"
-
 
 def _change_defect_status(
     db: Session,

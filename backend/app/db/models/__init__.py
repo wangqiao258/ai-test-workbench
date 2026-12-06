@@ -1,5 +1,12 @@
 from app.db.models.analysis import Analysis, Finding  # noqa: F401
-from app.db.models.asset import CaseOperationMarker, OpenApiDoc, Operation, Requirement  # noqa: F401
+from app.db.models.asset import (  # noqa: F401
+    CaseOperationMarker,
+    CaseScenarioMarker,
+    OpenApiDoc,
+    Operation,
+    Requirement,
+    WorkTicket,
+)
 from app.db.models.case import CaseRequirementMarker, TestCase  # noqa: F401
 from app.db.models.identity import AppUser, ProjectMember  # noqa: F401
 from app.db.models.ingest import IdempotencyRecord, IngestionJob  # noqa: F401

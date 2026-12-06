@@ -23,7 +23,7 @@ from app.core.time import utcnow
 from app.db.models.asset import OpenApiDoc, Operation
 from app.db.models.project import ProjectSecret
 from app.db.session import get_db
-from app.services.requirement_queue import build_requirement_queue
+from app.services.requirement_queue import ticket_summary
 
 router = APIRouter(tags=["ingest"])
 
@@ -59,14 +59,10 @@ def whoami(
     rules = list(resolve_rules(custom_rules))
     rules_hash = hashlib.sha256("\n".join(rules).encode()).hexdigest()[:16]
     assets_only = scopes and all(s.startswith("assets:") for s in scopes)
-    queue = build_requirement_queue(db, context.project.id, limit=1000, offset=0) if (
-        view != "brief" and not assets_only and context.ticket_resource is None) else None
-    work = {} if queue is None else {
-        "pendingFindings": queue.pending_findings,
-        "requirements": {"needCases": queue.need_cases, "needRun": queue.need_run,
-                         "verified": queue.verified},
-        "next": queue.next_action,
-    }
+    work_ticket = (
+        ticket_summary(db, context.project.id, context.token_id)
+        if context.token_id is not None else None
+    )
     scene = f"{context.ticket_resource.split(':', 1)[0]}_ticket" if context.ticket_resource else (
         "token_onboarding_assets" if assets_only else "token_onboarding")
     layers = {
@@ -104,7 +100,7 @@ def whoami(
     payload = {
         "project": project,
         "readiness": readiness,
-        "work": work,
+        "workTicket": work_ticket,
         "auth": "ticket" if context.ticket_resource else "token",
         "ticket": {"resource": context.ticket_resource, "run": context.ticket_run,
                    "nodeid": context.ticket_nodeid} if context.ticket_resource else None,

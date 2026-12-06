@@ -30,14 +30,6 @@ import type {
  * 运行、用例、证据交换、finding、defect 与分析。
  */
 
-export interface AiTicket {
-  url: string
-  expiresAt: string
-  ttlSeconds: number
-  prompt: string
-  promptVersion: string
-}
-
 export function mapExchange(exchange: BackendExchange): Exchange {
   const status = exchange.status ?? exchange.response.status ?? 0
   return {
@@ -115,6 +107,7 @@ export function mapCase(
     file: item.file ?? item.nodeid.split('::')[0],
     specPath: item.specPath ?? undefined,
     framework: item.framework ?? '',
+    scope: item.scope ?? 'section',
     tags: item.tags ?? [],
     requirementIds: item.requirementIds ?? [],
     requirementRefs: item.requirementRefs ?? [],
@@ -201,6 +194,7 @@ export function mapFinding(
     exchangeIndex: item.exchangeIndex ?? undefined,
     evidence: item.evidence ?? [],
     requirementId: item.requirementId ?? undefined,
+    requirementSectionKey: item.requirementSectionKey ?? undefined,
     operationId: item.operationId ?? undefined,
     status: item.status as FindingStatus,
     note: item.note ?? undefined,
@@ -297,28 +291,6 @@ export async function judgeFinding(
     finding: mapFinding(projectId, result.finding),
     defect: result.defect ? mapDefect(projectId, result.defect) : undefined,
   }
-}
-
-export async function createFindingTicket(
-  projectId: string,
-  findingId: string,
-): Promise<AiTicket> {
-  const origin = encodeURIComponent(window.location.origin)
-  return fetchJson<AiTicket>(
-    `/projects/${projectId}/findings/${findingId}/ai-ticket?origin=${origin}`,
-    { method: 'POST' },
-  )
-}
-
-export async function createDefectTicket(
-  projectId: string,
-  defectId: string,
-): Promise<AiTicket> {
-  const origin = encodeURIComponent(window.location.origin)
-  return fetchJson<AiTicket>(
-    `/projects/${projectId}/defects/${defectId}/ai-ticket?origin=${origin}`,
-    { method: 'POST' },
-  )
 }
 
 export async function updateDefectStatus(

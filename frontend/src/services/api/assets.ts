@@ -51,11 +51,13 @@ export function mapRequirement(projectId: string, item: BackendRequirement): Req
   return {
     projectId,
     id: item.id,
+    kind: item.kind === 'risk' ? 'risk' : 'business',
     title: item.title,
     updatedAt: item.updatedAt,
     contentMd: item.contentMd,
     operationIds: item.operationIds,
     sections: item.sections ?? [],
+    scenarios: item.scenarios ?? [],
   }
 }
 

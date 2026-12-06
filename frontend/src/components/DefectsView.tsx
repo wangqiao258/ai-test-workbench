@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { AppData, Defect, DefectStatus, Navigate, NavState, Severity, ToastTone } from '../types'
 import { formatDateTime, formatFullTime, severityLabel, statusLabel } from '../utils/format'
-import { EmptyState, Icon, LoadMore, MethodTag, SeverityBadge, TicketCopyButton, VerdictStamp } from './ui'
+import { EmptyState, Icon, LoadMore, MethodTag, SeverityBadge, VerdictStamp } from './ui'
 import { FindingReport } from './FindingReport'
 import { api } from '../services/api'
 
@@ -164,14 +164,6 @@ export function DefectsView({ data, nav, navigate, onStatusChange, onToast, hasM
                     <span className="mono-id defect-id">{selected.id}</span>
                     <SeverityBadge severity={selected.severity} />
                     <div className="toolbar-spacer" />
-                    <TicketCopyButton
-                      build={async () => {
-                        const ticket = await api.createDefectTicket(selected.projectId, selected.id)
-                        return ticket.prompt
-                      }}
-                      onCopied={() => onToast(`已复制 ${selected.id} 查询指令`, 'success')}
-                      onError={(error) => onToast(error instanceof Error ? error.message : '票据生成失败', 'danger')}
-                    />
                     <label className="status-select-wrap">
                       <span>状态</span>
                       <select
@@ -278,6 +270,10 @@ export function DefectsView({ data, nav, navigate, onStatusChange, onToast, hasM
                         expected={finding.expected}
                         actual={finding.actual}
                         rootCause={finding.rootCause}
+                        scenarioKey={finding.scenarioKey}
+                        method={finding.method}
+                        expectedSource={finding.expectedSource}
+                        report={finding.report}
                       />
                     </div>
                   </section>
