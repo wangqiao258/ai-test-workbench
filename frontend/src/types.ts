@@ -159,6 +159,9 @@ export interface TestCase {
   lastRunId: string
   lastStatus: RunStatus
   lastDurationMs: number
+  lastRunAt?: string
+  firstSeenAt?: string
+  lastSeenAt?: string
   archivedAt?: string
 }
 

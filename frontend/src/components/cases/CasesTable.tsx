@@ -4,7 +4,7 @@ import type {
   Requirement,
   TestCase,
 } from '../../types'
-import { formatDuration } from '../../utils/format'
+import { formatDateTime } from '../../utils/format'
 import { EmptyState, Icon, MethodTag, RunStatusBadge } from '../ui'
 import { FRAMEWORK_LABELS } from './constants'
 
@@ -32,8 +32,8 @@ export function CasesTable({
               <th style={{ width: '31%' }}>用例</th>
               <th style={{ width: '16%' }}>关联需求</th>
               <th style={{ width: '21%' }}>关联接口</th>
-              <th style={{ width: '13%' }}>状态</th>
-              <th style={{ width: '9%' }}>耗时</th>
+              <th style={{ width: '13%' }}>状态 / 时间</th>
+              <th style={{ width: '9%' }}>录入时间</th>
               <th style={{ width: '10%' }} />
             </tr>
           </thead>
@@ -45,8 +45,6 @@ export function CasesTable({
               const operation = operations.find((item) =>
                 testCase.operationIds.includes(item.id),
               )
-              const rowStatus = testCase.lastStatus
-              const rowDuration = testCase.lastDurationMs
               return (
                 <tr
                   key={testCase.nodeid}
@@ -58,13 +56,10 @@ export function CasesTable({
                     <code className="case-nodeid">{testCase.nodeid}</code>
                     {testCase.framework && (
                       <span className="framework-chip">
-                        {FRAMEWORK_LABELS[testCase.framework] ??
-                          testCase.framework}
+                        {FRAMEWORK_LABELS[testCase.framework] ?? testCase.framework}
                       </span>
                     )}
-                    {testCase.archivedAt && (
-                      <span className="warn-chip">已归档</span>
-                    )}
+                    {testCase.archivedAt && <span className="warn-chip">已归档</span>}
                   </td>
                   <td>
                     {requirement ? (
@@ -85,13 +80,15 @@ export function CasesTable({
                   </td>
                   <td>
                     <div className="status-stack">
-                      <RunStatusBadge status={rowStatus} />
+                      <RunStatusBadge status={testCase.lastStatus} />
                       <span className="cell-sub">
-                        {testCase.lastRunId}
+                        {testCase.lastRunAt ? formatDateTime(testCase.lastRunAt) : '未运行'}
                       </span>
                     </div>
                   </td>
-                  <td className="num-cell">{formatDuration(rowDuration)}</td>
+                  <td className="num-cell">
+                    {testCase.firstSeenAt && formatDateTime(testCase.firstSeenAt)}
+                  </td>
                   <td>
                     <button
                       type="button"

@@ -24,6 +24,7 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
   const [frameworkFilter, setFrameworkFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState<'all' | RunStatus>('all')
   const [includeArchived, setIncludeArchived] = useState(false)
+  const [sort, setSort] = useState('created')
   const [cases, setCases] = useState<TestCase[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -47,7 +48,7 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
     operation: operationFilter === 'all' ? undefined : operationFilter,
     framework: frameworkFilter === 'all' ? undefined : frameworkFilter,
     includeArchived,
-    sort: 'recent',
+    sort,
   }
 
   useEffect(() => {
@@ -87,6 +88,7 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
     operationFilter,
     frameworkFilter,
     includeArchived,
+    sort,
     reload,
     onToast,
   ])
@@ -121,28 +123,21 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
       .catch(() => setSelectedCase(undefined))
   }, [cases, nav.caseNodeid, nav.projectId])
 
-  const handleArchive = async () => {
-    if (!archiveTarget) return
+  const setArchived = async (nodeid: string, archived: boolean) => {
     try {
-      await api.setCaseArchived(nav.projectId, archiveTarget.nodeid, true)
-      setArchiveTarget(null)
-      onToast('用例已归档，可随时恢复', 'success')
+      await api.setCaseArchived(nav.projectId, nodeid, archived)
+      onToast(archived ? '用例已归档，可随时恢复' : '用例已恢复', 'success')
       setReload((value) => value + 1)
       await onRefresh()
     } catch (err) {
-      onToast(err instanceof Error ? err.message : '归档失败', 'danger')
+      onToast(err instanceof Error ? err.message : '操作失败', 'danger')
     }
   }
 
-  const handleRestore = async (nodeid: string) => {
-    try {
-      await api.setCaseArchived(nav.projectId, nodeid, false)
-      onToast('用例已恢复', 'success')
-      setReload((value) => value + 1)
-      await onRefresh()
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : '恢复失败', 'danger')
-    }
+  const handleArchive = async () => {
+    if (!archiveTarget) return
+    setArchiveTarget(null)
+    await setArchived(archiveTarget.nodeid, true)
   }
 
   const handleSpecSaved = async (message: string) => {
@@ -164,22 +159,26 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
       <div className="view-body cases-body">
         <div className="table-card">
           <CasesFilters
-            keyword={keyword}
-            onKeywordChange={setKeyword}
-            requirementFilter={requirementFilter}
-            onRequirementFilterChange={setRequirementFilter}
-            operationFilter={operationFilter}
-            onOperationFilterChange={setOperationFilter}
-            frameworkFilter={frameworkFilter}
-            onFrameworkFilterChange={setFrameworkFilter}
-            statusFilter={statusFilter}
-            onStatusFilterChange={setStatusFilter}
-            includeArchived={includeArchived}
-            onIncludeArchivedChange={setIncludeArchived}
-            requirements={data.requirements}
-            operations={allOperations}
-            frameworkOptions={frameworkOptions}
-            resultCount={total}
+            state={{
+              keyword,
+              onKeywordChange: setKeyword,
+              requirementFilter,
+              onRequirementFilterChange: setRequirementFilter,
+              operationFilter,
+              onOperationFilterChange: setOperationFilter,
+              frameworkFilter,
+              onFrameworkFilterChange: setFrameworkFilter,
+              statusFilter,
+              onStatusFilterChange: setStatusFilter,
+              sort,
+              onSortChange: setSort,
+              includeArchived,
+              onIncludeArchivedChange: setIncludeArchived,
+              requirements: data.requirements,
+              operations: allOperations,
+              frameworkOptions,
+              resultCount: total,
+            }}
           />
 
           <CasesTable
@@ -206,7 +205,7 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
           canEdit={canEdit}
           onEditSpec={(path) => setSpecEditor({ open: true, path })}
           onArchive={(testCase) => setArchiveTarget(testCase)}
-          onRestore={handleRestore}
+          onRestore={(nodeid) => setArchived(nodeid, false)}
         />
       )}
 

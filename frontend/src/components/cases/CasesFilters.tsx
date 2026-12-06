@@ -1,118 +1,107 @@
 import type { Operation, Requirement, RunStatus } from '../../types'
 import { Icon } from '../ui'
-import { STATUS_OPTIONS } from './constants'
+import { SORT_OPTIONS, STATUS_OPTIONS } from './constants'
 
-interface CasesFiltersProps {
+export interface CasesFiltersState {
   keyword: string
-  onKeywordChange: (value: string) => void
   requirementFilter: string
-  onRequirementFilterChange: (value: string) => void
   operationFilter: string
-  onOperationFilterChange: (value: string) => void
   frameworkFilter: string
-  onFrameworkFilterChange: (value: string) => void
   statusFilter: 'all' | RunStatus
-  onStatusFilterChange: (value: 'all' | RunStatus) => void
+  sort: string
   includeArchived: boolean
-  onIncludeArchivedChange: (value: boolean) => void
   requirements: Requirement[]
   operations: Operation[]
   frameworkOptions: Array<{ value: string; label: string }>
   resultCount: number
+  onKeywordChange: (value: string) => void
+  onRequirementFilterChange: (value: string) => void
+  onOperationFilterChange: (value: string) => void
+  onFrameworkFilterChange: (value: string) => void
+  onStatusFilterChange: (value: 'all' | RunStatus) => void
+  onSortChange: (value: string) => void
+  onIncludeArchivedChange: (value: boolean) => void
 }
 
-export function CasesFilters({
-  keyword,
-  onKeywordChange,
-  requirementFilter,
-  onRequirementFilterChange,
-  operationFilter,
-  onOperationFilterChange,
-  frameworkFilter,
-  onFrameworkFilterChange,
-  statusFilter,
-  onStatusFilterChange,
-  includeArchived,
-  onIncludeArchivedChange,
-  requirements,
-  operations,
-  frameworkOptions,
-  resultCount,
-}: CasesFiltersProps) {
+function SelectField({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  options: Array<{ value: string; label: string }>
+}) {
+  return (
+    <select className="select" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
+      {options.map((item) => (
+        <option key={item.value} value={item.value}>{item.label}</option>
+      ))}
+    </select>
+  )
+}
+
+export function CasesFilters({ state }: { state: CasesFiltersState }) {
+  const { requirements, operations, frameworkOptions } = state
   return (
     <div className="table-toolbar">
       <label className="search-field">
         <Icon name="search" size={14} />
         <input
-          value={keyword}
-          onChange={(event) => onKeywordChange(event.target.value)}
+          value={state.keyword}
+          onChange={(event) => state.onKeywordChange(event.target.value)}
           placeholder="搜索用例名、nodeid、标签"
           aria-label="搜索用例"
         />
       </label>
-      <select
-        className="select"
-        value={requirementFilter}
-        onChange={(event) => onRequirementFilterChange(event.target.value)}
-        aria-label="按需求筛选"
-      >
-        <option value="all">全部需求</option>
-        {requirements.map((item) => (
-          <option key={item.id} value={item.id}>
-            {item.id} · {item.title}
-          </option>
-        ))}
-      </select>
-      <select
-        className="select"
-        value={operationFilter}
-        onChange={(event) => onOperationFilterChange(event.target.value)}
-        aria-label="按接口筛选"
-      >
-        <option value="all">全部接口</option>
-        {operations.map((item) => (
-          <option key={item.id} value={item.id}>
-            {item.method} {item.path}
-          </option>
-        ))}
-      </select>
-      <select
-        className="select"
-        value={frameworkFilter}
-        onChange={(event) => onFrameworkFilterChange(event.target.value)}
-        aria-label="按框架筛选"
-      >
-        <option value="all">全部框架</option>
-        {frameworkOptions.map((item) => (
-          <option key={item.value} value={item.value}>
-            {item.label}
-          </option>
-        ))}
-      </select>
-      <select
-        className="select"
-        value={statusFilter}
-        onChange={(event) =>
-          onStatusFilterChange(event.target.value as 'all' | RunStatus)
-        }
-        aria-label="按状态筛选"
-      >
-        {STATUS_OPTIONS.map((item) => (
-          <option key={item.value} value={item.value}>
-            {item.label}
-          </option>
-        ))}
-      </select>
+      <SelectField
+        label="按需求筛选"
+        value={state.requirementFilter}
+        onChange={state.onRequirementFilterChange}
+        options={[
+          { value: 'all', label: '全部需求' },
+          ...requirements.map((item) => ({ value: item.id, label: `${item.id} · ${item.title}` })),
+        ]}
+      />
+      <SelectField
+        label="按接口筛选"
+        value={state.operationFilter}
+        onChange={state.onOperationFilterChange}
+        options={[
+          { value: 'all', label: '全部接口' },
+          ...operations.map((item) => ({ value: item.id, label: `${item.method} ${item.path}` })),
+        ]}
+      />
+      <SelectField
+        label="按框架筛选"
+        value={state.frameworkFilter}
+        onChange={state.onFrameworkFilterChange}
+        options={[{ value: 'all', label: '全部框架' }, ...frameworkOptions]}
+      />
+      <SelectField
+        label="按状态筛选"
+        value={state.statusFilter}
+        onChange={(value) => state.onStatusFilterChange(value as 'all' | RunStatus)}
+        options={STATUS_OPTIONS}
+      />
+      <SelectField
+        label="排序方式"
+        value={state.sort}
+        onChange={state.onSortChange}
+        options={SORT_OPTIONS}
+      />
       <label className="check-field">
         <input
           type="checkbox"
-          checked={includeArchived}
-          onChange={(event) => onIncludeArchivedChange(event.target.checked)}
+          checked={state.includeArchived}
+          onChange={(event) => state.onIncludeArchivedChange(event.target.checked)}
         />
         显示已归档
       </label>
       <div className="toolbar-spacer" />
-      <span className="result-count">{resultCount} 条用例</span>
+      <span className="result-count">{state.resultCount} 条用例</span>
     </div>
   )
 }

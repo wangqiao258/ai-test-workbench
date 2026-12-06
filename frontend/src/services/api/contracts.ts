@@ -137,6 +137,9 @@ export interface BackendCase {
   lastRunId?: string | null
   lastStatus?: string | null
   lastDurationMs?: number | null
+  lastRunAt?: string | null
+  firstSeenAt?: string | null
+  lastSeenAt?: string | null
   archivedAt?: string | null
 }
 

@@ -115,6 +115,9 @@ export function mapCase(
     lastRunId: item.lastRunId ? runIdByUuid.get(item.lastRunId) ?? '' : '',
     lastStatus: (item.lastStatus ?? 'skipped') as RunStatus,
     lastDurationMs: item.lastDurationMs ?? 0,
+    lastRunAt: item.lastRunAt ?? undefined,
+    firstSeenAt: item.firstSeenAt ?? undefined,
+    lastSeenAt: item.lastSeenAt ?? undefined,
     archivedAt: item.archivedAt ?? undefined,
   }
 }
