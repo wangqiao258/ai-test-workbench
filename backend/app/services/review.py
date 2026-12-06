@@ -17,7 +17,7 @@ from app.schemas.review import (
     FindingOut,
     JudgeOut,
 )
-from app.services.lookups import load_by_external_id, load_by_number
+from app.services.lookups import load_by_number
 from app.services.operations import compile_path
 
 DEFECT_TRANSITIONS: dict[str, set[str]] = {
@@ -33,16 +33,6 @@ VERDICT_STATUS = {
 
 def actor_name(display_name: str | None, username: str | None) -> str:
     return display_name or username or "系统"
-
-def load_finding(db: Session, project_id: uuid.UUID, finding_id: str) -> Finding:
-    return load_by_external_id(
-        db,
-        Finding,
-        project_id,
-        finding_id,
-        error_code="finding_not_found",
-        message="AI finding 不存在",
-    )
 
 def load_defect(db: Session, project_id: uuid.UUID, defect_id: str) -> Defect:
     return load_by_number(

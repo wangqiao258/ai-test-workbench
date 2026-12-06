@@ -1909,3 +1909,120 @@ def test_catalog_links_case_to_multiple_sections(client: TestClient, seed) -> No
             )
         ).all()
         assert len(markers) == 2
+
+
+def test_variant_dedup_blocks_same_variant_reuse(client: TestClient, seed) -> None:
+    """同一格子的同一变体只能占一条：这是替代数字上限的防刷约束。
+
+    `test_x_1` / `test_x_2` 这类同族变种名字不同、指纹不同，
+    只有变体唯一索引能拦住它们把格子刷满而覆盖并未真的变深。
+    """
+    configure_test_repo(client, seed)
+    content = "# 登录\n## 密码登录\n" + "正文" * 250
+    client.post(
+        f"/api/v1/projects/{seed.project_id}/requirements",
+        headers=jwt_header(seed, "admin"),
+        json={"external_id": "REQ-VAR", "title": "登录", "content_md": content},
+    )
+    outline = client.get(
+        "/ingest/v1/requirements/REQ-VAR?mode=outline", headers=token_header(seed)
+    ).json()
+    section_key = outline["contentMd"].splitlines()[1].rsplit("#", 1)[-1].strip()
+    scene = client.get(
+        f"/api/v1/projects/{seed.project_id}/requirements/REQ-VAR",
+        headers=jwt_header(seed, "admin"),
+    ).json()["scenarios"][0]
+    scene_key = scene["key"]
+
+    def ingest(external_id: str, nodeid: str, variant: str):
+        return client.post(
+            "/ingest/v1/runs",
+            headers={**token_header(seed), "Idempotency-Key": external_id},
+            json={
+                "run": {
+                    "external_id": external_id,
+                    "started_at": utcnow().isoformat(),
+                    "duration_ms": 1,
+                    "branch": "main",
+                    "commit": "var",
+                    "environment": "test",
+                },
+                "cases": [{
+                    "nodeid": nodeid, "name": nodeid.rsplit("::", 1)[-1],
+                    "framework": "pytest", "status": "passed", "duration_ms": 1,
+                    "requirements": [f"REQ-VAR#{section_key}"],
+                    "scenarios": [{
+                        "scenario_key": scene_key, "method": "contract",
+                        "variant": variant,
+                    }],
+                }],
+            },
+        )
+
+    # 第一个变体正常登记
+    first = ingest("RUN-VAR-1", "tests/test_var.py::test_login_success", "success")
+    assert first.status_code == 200, first.text
+
+    # 同一变体换个名字再来 —— 必须被拒，否则 +1/+2/+3 刷单无解
+    dup = ingest("RUN-VAR-2", "tests/test_var.py::test_login_success_2", "success")
+    assert dup.status_code == 409, dup.text
+    assert "scenario_variant_taken" in dup.text
+
+    # 不同变体可以正常登记
+    other = ingest("RUN-VAR-3", "tests/test_var.py::test_login_error_code", "error_code")
+    assert other.status_code == 200, other.text
+
+    detail = client.get(
+        f"/api/v1/projects/{seed.project_id}/requirements/REQ-VAR",
+        headers=jwt_header(seed, "admin"),
+    ).json()
+    contract = next(
+        method
+        for scene_item in detail["scenarios"] for method in scene_item["methods"]
+        if method["method"] == "contract"
+    )
+    assert contract["totalCases"] == 2
+    assert sorted(contract["coveredVariants"]) == ["error_code", "success"]
+    assert [item["key"] for item in contract["missingVariants"]] == ["schema"]
+
+
+def test_variant_rejects_unknown_key(client: TestClient, seed) -> None:
+    """变体必须在词表内，否则 AI 可以自造 key 绕过去重。"""
+    configure_test_repo(client, seed)
+    content = "# 登录\n## 密码登录\n" + "正文" * 250
+    client.post(
+        f"/api/v1/projects/{seed.project_id}/requirements",
+        headers=jwt_header(seed, "admin"),
+        json={"external_id": "REQ-VAR2", "title": "登录", "content_md": content},
+    )
+    outline = client.get(
+        "/ingest/v1/requirements/REQ-VAR2?mode=outline", headers=token_header(seed)
+    ).json()
+    section_key = outline["contentMd"].splitlines()[1].rsplit("#", 1)[-1].strip()
+    scene_key = client.get(
+        f"/api/v1/projects/{seed.project_id}/requirements/REQ-VAR2",
+        headers=jwt_header(seed, "admin"),
+    ).json()["scenarios"][0]["key"]
+    response = client.post(
+        "/ingest/v1/runs",
+        headers={**token_header(seed), "Idempotency-Key": "RUN-VAR-BAD"},
+        json={
+            "run": {
+                "external_id": "RUN-VAR-BAD",
+                "started_at": utcnow().isoformat(),
+                "duration_ms": 1,
+                "branch": "main", "commit": "var", "environment": "test",
+            },
+            "cases": [{
+                "nodeid": "tests/test_var.py::test_made_up",
+                "framework": "pytest", "status": "passed", "duration_ms": 1,
+                "requirements": [f"REQ-VAR2#{section_key}"],
+                "scenarios": [{
+                    "scenario_key": scene_key, "method": "contract",
+                    "variant": "whatever_i_want_1",
+                }],
+            }],
+        },
+    )
+    assert response.status_code == 422, response.text
+    assert "unknown_scenario_variant" in response.text

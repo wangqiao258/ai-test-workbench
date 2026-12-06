@@ -4,7 +4,7 @@
     {"key": "entry.truth", "layer": "core", "text": "测试入口见 project.entries（名称、地址、备注；可能是页面、接口，也可能是 SSH/FTP/数据库等任意连接信息，仅供 AI 参考）；接口地址以 OpenAPI 文档 server、实际请求或有效 HAR 为准，不要用入口地址直接拼接 operation.path"},
     {"key": "action.detail_first", "layer": "core", "text": "动作需要参数或请求体先读 action.detail?view=compact 取字段清单，不足再读 full，不要猜；tickets/next 一次只返回一张工单，204 表示没有缺口，必须停止"},
     {"key": "action.order", "layer": "core", "text": "按 workflow 顺序执行；一次只处理一张工单，没有工单就停止"},
-    {"key": "ticket.protocol", "layer": "core", "text": "你是执行工，不是项目经理：只补工单指定的 (scenario, method) 格子；quota 是最低验证条数，不是用例数上限，variantHints 只是建议、可拆成多条用例，不要为凑 quota 把多个变体塞进一条用例，最多到 maxCases；先在 requirement_detail 的 mode=section 读该场景章节，再写用例；catalog 时 cases[].scenarios 必须声明工单的 scenarioKey 与 missingMethod，并带 ticketId；只跑 runScope 内的用例，upload_run 必须带 ticketId；不读整篇需求、不跑全量回归、不写测试总结、不评审 finding"},
+    {"key": "ticket.protocol", "layer": "core", "text": "你是执行工，不是项目经理：只补工单指定的 (scenario, method) 格子；quota 是最低验证条数，不是用例数上限；每个格子按变体划分，variantHints 列出尚未覆盖的变体，每条用例声明一个不同的 variant，重复变体会被平台拒绝（409），禁止用 _1/_2/_3 之类同义用例凑数；单张工单一次最多新增 3 条；先在 requirement_detail 的 mode=section 读该场景章节，再写用例；catalog 时 cases[].scenarios 必须声明工单的 scenarioKey、missingMethod 与 variant，并带 ticketId；只跑 runScope 内的用例，upload_run 必须带 ticketId；不读整篇需求、不跑全量回归、不写测试总结、不评审 finding"},
     {"key": "operation.reuse_first", "layer": "core", "text": "已测接口优先复用，未覆盖的再按 tag / q 检索；禁止猜端点，路径以 actions 为准；whoami readiness.suggested 含 write_openapi 时先用 write_openapi 导入 SUT 契约，不要每次会话读 SUT 文档"},
     {"key": "requirement.coverage", "layer": "guidance", "text": "覆盖单位是「业务场景 × 验证手段」格子，不是用例数：先领 tickets/next，工单给出 scenario(given/when/then)、missingMethod、quota、existingCases 与 runScope；只按工单补缺口；章节定位用 requirement_detail?mode=outline 取 #nodeKey，再 mode=section&line= 读局部，不读整篇；用例的 requirements 写 <需求ID>#<nodeKey>，scenarios 声明 {scenarioKey, method}"},
     {"key": "work.contract", "layer": "guidance", "text": "工单 quota = minCases - verifiedCases，表示最低新增验证数，不是用例条数上限；可先登记能执行、有真实证据的用例，其余变体按需拆成多条，最多到 maxCases；没有工单时说明所有必需格子已验证，直接停止；不要输出覆盖率汇报或完成总结"},
@@ -26,7 +26,7 @@
     {"key": "secrets.env_reference", "layer": "core", "text": "测试凭据只引用名称：pytest/Playwright 读环境变量（os.environ / process.env），Tavern 用 {tavern.env_vars.KEY}；运行时从平台读取后注入环境变量，不要写死"}
   ],
   "tools": {
-    "next_ticket": "领取一张「场景 × 验证手段」缺口工单（含 scenario、missingMethod、quota、variantHints、existingCases、runScope、租约）；quota 是最低验证条数，variantHints 可拆成多条用例；没有缺口返回 204，必须先停止；同一令牌已有工单时返回原单并续租",
+    "next_ticket": "领取一张「场景 × 验证手段」缺口工单（含 scenario、missingMethod、quota、variantHints、existingCases、runScope、租约）；quota 是最低验证条数；variantHints 是尚未覆盖的变体，每条用例声明不同 variant，重复变体平台会拒绝；单张工单一次最多新增 3 条；没有缺口返回 204，必须先停止；同一令牌已有工单时返回原单并续租",
     "requirement_detail": "按工单读需求局部：mode=outline 取带 #nodeKey 的标题树，mode=section&line= 读场景所在章节；不要 mode=full 读整篇",
     "find_operations": "按 tag / 关键词检索接口摘要",
     "operation_detail": "生成用例前读取完整契约",
