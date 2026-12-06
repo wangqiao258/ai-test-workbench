@@ -23,17 +23,13 @@ export interface CasesFiltersState {
   onIncludeArchivedChange: (value: boolean) => void
 }
 
-function SelectField({
-  label,
-  value,
-  onChange,
-  options,
-}: {
+interface SelectFieldProps {
   label: string
   value: string
   onChange: (value: string) => void
   options: Array<{ value: string; label: string }>
-}) {
+}
+function SelectField({ label, value, onChange, options }: SelectFieldProps) {
   return (
     <select className="select" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
       {options.map((item) => (
@@ -93,11 +89,7 @@ export function CasesFilters({ state }: { state: CasesFiltersState }) {
         options={SORT_OPTIONS}
       />
       <label className="check-field">
-        <input
-          type="checkbox"
-          checked={state.includeArchived}
-          onChange={(event) => state.onIncludeArchivedChange(event.target.checked)}
-        />
+        <input type="checkbox" checked={state.includeArchived} onChange={(event) => state.onIncludeArchivedChange(event.target.checked)} />
         显示已归档
       </label>
       <div className="toolbar-spacer" />

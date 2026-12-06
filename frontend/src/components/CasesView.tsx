@@ -24,7 +24,7 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
   const [frameworkFilter, setFrameworkFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState<'all' | RunStatus>('all')
   const [includeArchived, setIncludeArchived] = useState(false)
-  const [sort, setSort] = useState('created')
+  const [sort, setSort] = useState('created:desc')
   const [cases, setCases] = useState<TestCase[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -48,7 +48,8 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
     operation: operationFilter === 'all' ? undefined : operationFilter,
     framework: frameworkFilter === 'all' ? undefined : frameworkFilter,
     includeArchived,
-    sort,
+    sort: sort.split(':')[0],
+    order: sort.split(':')[1],
   }
 
   useEffect(() => {
