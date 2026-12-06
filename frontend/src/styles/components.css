@@ -287,11 +287,6 @@
   white-space: nowrap;
 }
 
-.tag-strong {
-  background: var(--primary-weak);
-  color: var(--primary);
-}
-
 .tag-row {
   display: flex;
   flex-wrap: wrap;

@@ -114,9 +114,35 @@ export function RequirementSection({
                     </div>
                     <div className="evidence-meta">
                       {scenario.methods.map((method) => (
-                        <span className="count-pill" key={method.method}>
-                          {method.method} {method.verifiedCases}/{method.minCases}
-                        </span>
+                        <details className="cell-fold" key={method.method}>
+                          <summary>
+                            <span className="count-pill">
+                              {method.method} {method.verifiedCases}/{method.minCases}
+                            </span>
+                          </summary>
+                          {method.caseNodeids.length === 0 && method.inferredCases.length === 0 && (
+                            <p className="muted-line">没有匹配到用例</p>
+                          )}
+                          {method.caseNodeids.length > 0 && (
+                            <div className="cell-fold-list">
+                              {method.caseNodeids.map((nodeid) => (
+                                <code className="evidence-nodeid" key={nodeid}>
+                                  {nodeid}
+                                </code>
+                              ))}
+                            </div>
+                          )}
+                          {method.inferredCases.length > 0 && (
+                            <div className="cell-fold-list is-inferred">
+                              <span className="muted-line">推断，未声明</span>
+                              {method.inferredCases.map((nodeid) => (
+                                <code className="evidence-nodeid" key={nodeid}>
+                                  {nodeid}
+                                </code>
+                              ))}
+                            </div>
+                          )}
+                        </details>
                       ))}
                     </div>
                   </div>
