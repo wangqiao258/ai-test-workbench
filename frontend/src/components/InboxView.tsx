@@ -40,59 +40,49 @@ export function InboxView({
   const [severity, setSeverity] = useState<'all' | Severity>('all')
   const [runFilter, setRunFilter] = useState('all')
   const [keyword, setKeyword] = useState('')
+  const [sort, setSort] = useState<'severity' | 'created'>('severity')
 
   const pending = useMemo(
     () => data.findings.filter((item) => item.isClusterRoot && item.status === 'pending'),
     [data.findings],
   )
 
-  const byRun = useMemo(() => {
+  const { byRun, runsWithPending } = useMemo(() => {
     const counts = new Map<string, number>()
-    const seen = new Set<string>()
     for (const item of pending) {
-      for (const occurrence of item.occurrences) {
-        const key = `${item.id}:${occurrence.runId}`
-        if (seen.has(key)) continue
-        seen.add(key)
-        counts.set(occurrence.runId, (counts.get(occurrence.runId) ?? 0) + 1)
+      for (const runId of new Set(item.occurrences.map((o) => o.runId))) {
+        counts.set(runId, (counts.get(runId) ?? 0) + 1)
       }
     }
-    return counts
-  }, [pending])
-
-  const runsWithPending = useMemo(() => data.runs.filter((run) => byRun.has(run.id)), [data.runs, byRun])
+    return {
+      byRun: counts,
+      runsWithPending: data.runs.filter((run) => counts.has(run.id)),
+    }
+  }, [data.runs, pending])
 
   const filtered = useMemo(() => {
     const lower = keyword.trim().toLowerCase()
     return pending
-      .filter(
-        (item) => severity === 'all' || item.suggestedSeverity === severity,
-      )
-      .filter(
-        (item) =>
-          runFilter === 'all' ||
-          item.occurrences.some((occurrence) => occurrence.runId === runFilter),
-      )
       .filter((item) => {
+        if (severity !== 'all' && item.suggestedSeverity !== severity) return false
+        if (runFilter !== 'all' && !item.occurrences.some((o) => o.runId === runFilter)) {
+          return false
+        }
         if (!lower) return true
         return `${item.id} ${item.title} ${item.summary} ${item.nodeid}`
           .toLowerCase()
           .includes(lower)
       })
-      .sort(
-        (left, right) =>
-          severityRank[left.suggestedSeverity] -
-            severityRank[right.suggestedSeverity] ||
-          right.createdAt.localeCompare(left.createdAt),
-      )
-  }, [keyword, pending, runFilter, severity])
+      .sort((left, right) => {
+        const bySeverity =
+          severityRank[left.suggestedSeverity] - severityRank[right.suggestedSeverity]
+        const byTime = right.createdAt.localeCompare(left.createdAt)
+        return sort === 'severity' ? bySeverity || byTime : byTime || bySeverity
+      })
+  }, [keyword, pending, runFilter, severity, sort])
 
-  const openFinding = (finding: Finding) => {
-    navigate({
-      module: 'runs',
-      ...findingTarget(finding),
-    })
-  }
+  const openFinding = (finding: Finding) =>
+    navigate({ module: 'runs', ...findingTarget(finding) })
 
   return (
     <div className="view">
@@ -120,6 +110,10 @@ export function InboxView({
             <select className="select" value={severity} onChange={(event) => setSeverity(event.target.value as 'all' | Severity)} aria-label="按严重度筛选">
               <option value="all">全部严重度</option>
               {SEVERITIES.map((item) => <option key={item} value={item}>{severityLabel[item]}</option>)}
+            </select>
+            <select className="select" value={sort} onChange={(event) => setSort(event.target.value as 'severity' | 'created')} aria-label="排序方式">
+              <option value="severity">按严重度</option>
+              <option value="created">按发现时间</option>
             </select>
             <select
               className="select"
@@ -152,13 +146,10 @@ export function InboxView({
                 </thead>
                 <tbody>
                   {filtered.map((finding) => {
-                    const latest = latestOccurrence(finding)
-                    const runId = latest?.runId ?? finding.runId
-                    const nodeid = latest?.nodeid ?? finding.nodeid
-                    const createdAt = latest?.createdAt ?? finding.createdAt
-                    const run = data.runs.find(
-                      (item) => item.id === runId,
-                    )
+                    const latest = latestOccurrence(finding) ?? finding
+                    const runId = latest.runId
+                    const nodeid = latest.nodeid
+                    const createdAt = latest.createdAt
                     return (
                       <tr
                         key={finding.id}
@@ -184,16 +175,11 @@ export function InboxView({
                           </div>
                         </td>
                         <td>
-                          <div className="case-name">
-                            {nodeid.split('::')[1] ?? nodeid}
-                          </div>
                           <code className="case-nodeid">{nodeid}</code>
                         </td>
                         <td>
-                          <div className="status-stack">
-                            <code>{runId}</code>
-                            <span className="cell-sub">运行 {formatDateTime(run?.startedAt ?? createdAt)} · 发现 {formatDateTime(createdAt)}</span>
-                          </div>
+                          <code>{runId}</code>
+                          <span className="cell-sub">发现 {formatDateTime(createdAt)}</span>
                         </td>
                         <td>
                           <button
@@ -216,9 +202,7 @@ export function InboxView({
             ) : (
               <EmptyState
                 icon={pending.length ? 'filter' : 'check'}
-                title={
-                  pending.length ? '没有匹配的发现' : '待评审已清空'
-                }
+                title={pending.length ? '没有匹配的发现' : '待评审已清空'}
                 description={
                   pending.length
                     ? '调整严重度、类型、批次或关键字后再试。'
@@ -226,11 +210,7 @@ export function InboxView({
                 }
               />
             )}
-            <LoadMore
-              show={hasMore}
-              loading={loadingMore}
-              onClick={onLoadMore}
-            />
+            <LoadMore show={hasMore} loading={loadingMore} onClick={onLoadMore} />
           </div>
         </div>
       </div>
