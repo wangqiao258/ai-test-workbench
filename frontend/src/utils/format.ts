@@ -22,6 +22,14 @@ export const severityRank: Record<Severity, number> = {
   minor: 3,
 }
 
+/** 严重度优先、同严重度按发现时间倒序。多处评审列表共用。 */
+export function cmpSeverityThenTime(left: Finding, right: Finding): number {
+  return (
+    severityRank[left.suggestedSeverity] - severityRank[right.suggestedSeverity] ||
+    right.createdAt.localeCompare(left.createdAt)
+  )
+}
+
 export const statusLabel: Record<DefectStatus, string> = {
   open: '待复测',
   closed: '已关闭',

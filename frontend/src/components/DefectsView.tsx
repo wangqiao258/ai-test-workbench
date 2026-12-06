@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
 import type { AppData, Defect, DefectStatus, Navigate, NavState, Severity, ToastTone } from '../types'
-import { formatDateTime, formatFullTime, severityLabel, statusLabel } from '../utils/format'
+import { formatDateTime, formatFullTime, severityLabel, severityRank, statusLabel } from '../utils/format'
 import { EmptyState, Icon, LoadMore, MethodTag, SeverityBadge, VerdictStamp } from './ui'
 import { FindingReport } from './FindingReport'
+import { useSort, type SortField } from './SortControl'
 
 interface Props {
   data: AppData
@@ -17,6 +18,14 @@ interface Props {
 
 const STATUS_ORDER: DefectStatus[] = ['open', 'closed']
 
+const SEVERITIES: Severity[] = ['blocker', 'critical', 'major', 'minor']
+
+const DEFECT_SORTS: Array<SortField<Defect>> = [
+  { value: 'updated', label: '按更新时间', get: (row) => row.updatedAt },
+  { value: 'created', label: '按创建时间', get: (row) => row.createdAt },
+  { value: 'severity', label: '按严重级别', get: (row) => severityRank[row.severity] },
+]
+
 export function DefectsView({ data, nav, navigate, onStatusChange, onToast, hasMore, loadingMore, onLoadMore }: Props) {
   const [keyword, setKeyword] = useState('')
   const [severityFilter, setSeverityFilter] = useState<'all' | Severity>('all')
@@ -24,7 +33,7 @@ export function DefectsView({ data, nav, navigate, onStatusChange, onToast, hasM
 
   const selected = data.defects.find((item) => item.id === nav.defectId) ?? data.defects[0]
 
-  const filtered = useMemo(() => {
+  const matched = useMemo(() => {
     const lower = keyword.trim().toLowerCase()
     return data.defects.filter((defect) => {
       if (lower && !`${defect.id} ${defect.title} ${defect.nodeid}`.toLowerCase().includes(lower)) {
@@ -39,6 +48,8 @@ export function DefectsView({ data, nav, navigate, onStatusChange, onToast, hasM
       return true
     })
   }, [data.defects, keyword, severityFilter, statusFilter])
+
+  const { sorted: filtered, control: sortControl } = useSort(matched, DEFECT_SORTS)
 
   const finding = selected?.findingId ? data.findings.find((item) => item.id === selected.findingId) : undefined
   const requirement = selected?.requirementId
@@ -103,7 +114,7 @@ export function DefectsView({ data, nav, navigate, onStatusChange, onToast, hasM
                   aria-label="按严重级别筛选"
                 >
                   <option value="all">全部级别</option>
-                  {(['blocker', 'critical', 'major', 'minor'] as Severity[]).map((item) => (
+                  {SEVERITIES.map((item) => (
                     <option key={item} value={item}>
                       {severityLabel[item]}
                     </option>
@@ -122,6 +133,7 @@ export function DefectsView({ data, nav, navigate, onStatusChange, onToast, hasM
                     </option>
                   ))}
                 </select>
+                {sortControl}
               </div>
             </div>
 

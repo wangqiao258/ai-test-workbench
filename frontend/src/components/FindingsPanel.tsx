@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AppData, Defect, Finding, Navigate, NavState, Run, ToastTone, Verdict } from '../types'
-import { findingTarget, formatDateTime, latestOccurrence, occurrenceForCase, severityRank } from '../utils/format'
+import { cmpSeverityThenTime, findingTarget, formatDateTime, latestOccurrence, occurrenceForCase } from '../utils/format'
 import { EmptyState, FindingTypeBadge, Icon, Segmented, SeverityBadge, VerdictStamp } from './ui'
 import { FindingReport } from './FindingReport'
 
@@ -41,11 +41,7 @@ export function FindingsPanel({ run, nodeid, data, nav, navigate, onJudge, onToa
       if (filter === 'judged') return item.status !== 'pending'
       return true
     })
-    .sort(
-      (left, right) =>
-        severityRank[left.suggestedSeverity] - severityRank[right.suggestedSeverity] ||
-        right.createdAt.localeCompare(left.createdAt),
-    )
+    .sort(cmpSeverityThenTime)
 
   useEffect(() => {
     setVerdict(null)
@@ -80,11 +76,7 @@ export function FindingsPanel({ run, nodeid, data, nav, navigate, onJudge, onToa
       setNote('')
       const next = data.findings
         .filter((item) => item.isClusterRoot && item.status === 'pending' && item.id !== finding.id)
-        .sort(
-          (left, right) =>
-            severityRank[left.suggestedSeverity] - severityRank[right.suggestedSeverity] ||
-            right.createdAt.localeCompare(left.createdAt),
-        )[0]
+        .sort(cmpSeverityThenTime)[0]
       navigate(next ? findingTarget(next) : { findingId: '' })
     } catch {
       onToast('提交评审失败，请重试', 'danger')

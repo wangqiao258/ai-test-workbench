@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import type { Navigate, Operation, Requirement, TestCase } from '../../types'
 import { formatDateTime } from '../../utils/format'
 import { Icon, LoadMore, MethodTag, RunStatusBadge } from '../ui'
+import { useSort, type SortField } from '../SortControl'
 
 const scrollToHeading = (index: number) => {
   document.getElementById(`md-h-${index}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -24,6 +25,12 @@ interface RequirementSectionProps {
   onDelete: () => void
 }
 
+const REQUIREMENT_SORTS: Array<SortField<Requirement>> = [
+  { value: 'updated', label: '按更新时间', get: (row) => row.updatedAt },
+  { value: 'id', label: '按需求编号', get: (row) => row.id },
+  { value: 'title', label: '按标题', get: (row) => row.title },
+]
+
 export function RequirementSection({
   requirements,
   requirement,
@@ -42,6 +49,7 @@ export function RequirementSection({
 }: RequirementSectionProps) {
   const sections = requirement.sections ?? []
   const scenarios = requirement.scenarios ?? []
+  const { sorted: sortedRequirements, control: sortControl } = useSort(requirements, REQUIREMENT_SORTS)
 
   useEffect(() => {
     if (!focusSectionKey || !sections.length) return
@@ -57,8 +65,9 @@ export function RequirementSection({
           <span>需求文档</span>
           <span className="count-pill">{requirements.length}</span>
         </div>
+        {sortControl}
         <div className="asset-list-scroll">
-          {requirements.map((item) => (
+          {sortedRequirements.map((item) => (
             <button
               key={item.id}
               type="button"
