@@ -12,6 +12,7 @@ from app.core.errors import ApiError
 from app.core.frameworks import AD_HOC_FRAMEWORK
 from app.core.time import utcnow
 from app.db.models.analysis import Finding
+from app.db.models.asset import CaseScenarioMarker
 from app.db.models.case import TestCase
 from app.db.models.project import Project
 from app.db.models.run import Artifact, Exchange, Run, RunCase
@@ -172,6 +173,7 @@ def ingest_run(
         if test_case is not None:
             replace_requirement_markers(
                 db, project_id, test_case.id, case.requirements, _case_scope(case))
+            bind_declared_scenarios(db, project_id, test_case.id, case.scenarios)
             db.flush()
         exchange_count += replace_exchanges(db, storage, project_id, run.id, run_case.id, case.exchanges)
 
@@ -340,6 +342,31 @@ def upsert_catalog(
             ref.rpartition("#")[0] for case in payload.cases for ref in case.requirements
         }),
     )
+
+def bind_declared_scenarios(
+    db: Session, project_id: uuid.UUID, case_id: uuid.UUID, scenarios: list
+) -> int:
+    """把 run 里声明的 scenarios 落成 marker。
+
+    CaseIn.scenarios 一直被解析和校验，却从未写入 case_scenario_marker——
+    声明被静默丢弃，导致 explicit 分支永远走不到、只能靠名字猜手段。
+    """
+    added = 0
+    for item in scenarios:
+        exists = db.scalar(select(CaseScenarioMarker.id).where(
+            CaseScenarioMarker.case_id == case_id,
+            CaseScenarioMarker.scenario_key == item.scenario_key,
+            CaseScenarioMarker.method == item.method,
+        ))
+        if exists is not None:
+            continue
+        db.add(CaseScenarioMarker(
+            project_id=project_id, case_id=case_id,
+            scenario_key=item.scenario_key, method=item.method, source="declared",
+        ))
+        added += 1
+    return added
+
 
 def _upsert_test_case(
     db: Session, project_id: uuid.UUID, case: CaseIn, run: Run

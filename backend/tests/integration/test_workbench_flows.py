@@ -76,6 +76,7 @@ def case(
     *,
     exchanges: list[dict] | None = None,
     requirements: list[str] | None = None,
+    scenarios: list[dict] | None = None,
     status: str = "failed",
     scope: str | None = None,
 ) -> dict:
@@ -88,6 +89,8 @@ def case(
     }
     if requirements is not None:
         item["requirements"] = requirements
+    if scenarios is not None:
+        item["scenarios"] = scenarios
     if scope is not None:
         item["scope"] = scope
     return item
@@ -1663,9 +1666,16 @@ def test_requirement_detail_exposes_scenario_method_matrix(client: TestClient, s
     ).json()
     key = outline["contentMd"].splitlines()[1].rsplit("#", 1)[-1].strip()
     nodeid = "tests/test_scenario_matrix.py::test_query"
+    # 场景/手段必须显式声明才会计入 verified；名字推断只作提示（source=inferred）。
+    first = client.get(
+        f"/api/v1/projects/{seed.project_id}/requirements/REQ-SC",
+        headers=jwt_header(seed, "admin"),
+    ).json()["scenarios"][0]
+    scene_key = first["key"]
     body = run_body(
         "RUN-SC",
-        [case(nodeid, requirements=[f"REQ-SC#{key}"], status="passed")],
+        [case(nodeid, requirements=[f"REQ-SC#{key}"], status="passed",
+              scenarios=[{"scenario_key": scene_key, "method": "contract"}])],
     )
     body["run"]["started_at"] = utcnow().isoformat()
     response = client.post(
@@ -1762,6 +1772,12 @@ def test_scenario_matrix_invalidates_on_section_hash_change(client: TestClient, 
     ).json()
     key = outline["contentMd"].splitlines()[1].rsplit("#", 1)[-1].strip()
     nodeid = "tests/test_thin.py::test_thin"
+    # 场景 key 来自平台实时编译结果，避免自己拼错 section_title 导致对不上。
+    first = client.get(
+        f"/api/v1/projects/{seed.project_id}/requirements/REQ-THIN",
+        headers=jwt_header(seed, "admin"),
+    ).json()["scenarios"][0]
+    scene_key = first["key"]
 
     body = {
         "run": {
@@ -1772,7 +1788,8 @@ def test_scenario_matrix_invalidates_on_section_hash_change(client: TestClient, 
             "commit": "thin",
             "environment": "test",
         },
-        "cases": [case(nodeid, requirements=[f"REQ-THIN#{key}"], status="passed")],
+        "cases": [case(nodeid, requirements=[f"REQ-THIN#{key}"], status="passed",
+                       scenarios=[{"scenario_key": scene_key, "method": "contract"}])],
     }
     response = client.post(
         "/ingest/v1/runs",
