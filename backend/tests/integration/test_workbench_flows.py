@@ -2026,3 +2026,48 @@ def test_variant_rejects_unknown_key(client: TestClient, seed) -> None:
     )
     assert response.status_code == 422, response.text
     assert "unknown_scenario_variant" in response.text
+
+
+def test_cases_expose_three_timestamps_and_sort_by_each(client: TestClient, seed) -> None:
+    """用例必须暴露三个时间戳，且每个都能排序。
+
+    三个字段来源不同，不能混为一谈：
+    - firstSeenAt/lastSeenAt 是服务器时间，可靠；
+    - lastRunAt 来自客户端上报的 run.started_at，可能超前于服务器时钟。
+    """
+    configure_test_repo(client, seed)
+    for index, nodeid in enumerate(["tests/test_t.py::test_b", "tests/test_t.py::test_a"]):
+        body = {
+            "run": {
+                "external_id": f"RUN-TS-{index}",
+                "started_at": utcnow().isoformat(),
+                "duration_ms": 1,
+                "branch": "main", "commit": "ts", "environment": "test",
+            },
+            "cases": [{
+                "nodeid": nodeid, "name": nodeid.rsplit("::", 1)[-1],
+                "framework": "pytest", "status": "passed", "duration_ms": 1,
+            }],
+        }
+        response = client.post(
+            "/ingest/v1/runs",
+            headers={**token_header(seed), "Idempotency-Key": f"RUN-TS-{index}"},
+            json=body,
+        )
+        assert response.status_code == 200, response.text
+
+    url = f"/api/v1/projects/{seed.project_id}/cases?page_size=100"
+    items = client.get(url, headers=jwt_header(seed)).json()["items"]
+    assert len(items) == 2
+    for item in items:
+        assert item["firstSeenAt"] and item["lastSeenAt"] and item["lastRunAt"]
+
+    # 每个排序值都要被接受，且返回同一批用例（顺序可不同）
+    for sort in ("created", "seen", "recent", "default"):
+        response = client.get(f"{url}&sort={sort}", headers=jwt_header(seed))
+        assert response.status_code == 200, response.text
+        assert len(response.json()["items"]) == 2
+
+    # 非法排序值必须被拒绝，而不是静默回退
+    bad = client.get(f"{url}&sort=whatever", headers=jwt_header(seed))
+    assert bad.status_code == 422, bad.text

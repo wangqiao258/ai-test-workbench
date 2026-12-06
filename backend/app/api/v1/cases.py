@@ -1,4 +1,3 @@
-from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
@@ -8,7 +7,7 @@ from app.core.deps import get_membership, require_role
 from app.db.models.identity import ProjectMember
 from app.db.session import get_db
 from app.schemas.query import CaseArchiveIn, CaseArchiveOut, CaseListOut
-from app.services.cases import RunStatus, cases_page
+from app.services.cases import CaseSort, RunStatus, cases_page
 from app.services.cases import set_case_archived as archive_case
 
 router = APIRouter(prefix="/projects/{project_id}/cases", tags=["query"])
@@ -25,7 +24,7 @@ def list_cases(
     operation: str | None = None,
     framework: str | None = None,
     nodeid: str | None = None,
-    sort: Literal["default", "recent"] = "default",
+    sort: CaseSort = "default",
     include_archived: bool = Query(default=False, alias="includeArchived"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
@@ -41,7 +40,7 @@ def list_cases(
         operation=operation,
         framework=framework,
         nodeid=nodeid,
-        recent=sort == "recent",
+        sort=sort,
         include_archived=include_archived,
         page=page,
         page_size=page_size,

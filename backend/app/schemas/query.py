@@ -111,6 +111,8 @@ class CaseOut(ApiModel):
     last_status: str | None = None
     last_duration_ms: int | None = None
     last_run_at: datetime | None = None
+    first_seen_at: datetime | None = None
+    last_seen_at: datetime | None = None
     archived_at: datetime | None = None
 
 

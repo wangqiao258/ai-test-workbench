@@ -21,6 +21,15 @@ from app.schemas.query import (
 from app.services.specs import relative_spec_path
 
 RunStatus = Literal["passed", "failed", "skipped", "error"]
+# 三个时间字段语义不同，排序必须分开：created=录入时间（服务器），
+# seen=最近上报（服务器），recent=最近运行（客户端 run.started_at，可能超前于服务器时钟）。
+CaseSort = Literal["default", "recent", "created", "seen"]
+_SORTS = {
+    "created": (TestCase.first_seen_at.desc(), TestCase.nodeid),
+    "seen": (TestCase.last_seen_at.desc(), TestCase.nodeid),
+    "recent": (TestCase.last_run_at.desc().nulls_last(), TestCase.file, TestCase.nodeid),
+    "default": (TestCase.file, TestCase.nodeid),
+}
 
 
 def cases_page(
@@ -34,7 +43,7 @@ def cases_page(
     framework: str | None = None,
     nodeid: str | None = None,
     include_archived: bool = False,
-    recent: bool = False,
+    sort: CaseSort = "default",
     page: int = 1,
     page_size: int = 20,
 ) -> CaseListOut:
@@ -48,32 +57,19 @@ def cases_page(
             cast(TestCase.tags, Text).ilike(pattern)))
     if status is not None:
         conditions.append(TestCase.last_status == status)
-    if requirement:
-        conditions.append(
-            TestCase.id.in_(
-                select(CaseRequirementMarker.case_id).where(
-                    CaseRequirementMarker.project_id == project_id,
-                    CaseRequirementMarker.requirement_external_id == requirement,
-                )
-            )
-        )
-    if operation:
-        conditions.append(
-            TestCase.id.in_(
-                select(CaseOperationMarker.case_id).where(
-                    CaseOperationMarker.project_id == project_id,
-                    CaseOperationMarker.operation_external_id == operation,
-                )
-            )
-        )
+    for model, external_id, value in (
+        (CaseRequirementMarker, CaseRequirementMarker.requirement_external_id, requirement),
+        (CaseOperationMarker, CaseOperationMarker.operation_external_id, operation),
+    ):
+        if value:
+            conditions.append(TestCase.id.in_(select(model.case_id).where(
+                model.project_id == project_id, external_id == value)))
     if framework:
         conditions.append(TestCase.framework == framework)
     if nodeid:
         conditions.append(TestCase.nodeid == nodeid)
 
-    order = (TestCase.last_run_at.desc().nulls_last(), TestCase.file, TestCase.nodeid)
-    if not recent:
-        order = (TestCase.file, TestCase.nodeid)
+    order = _SORTS[sort]
     cases, total = paginate(db, TestCase, conditions, order, page, page_size)
 
     case_ids = [case.id for case in cases]
@@ -129,6 +125,8 @@ def cases_page(
                 last_status=case.last_status,
                 last_duration_ms=case.last_duration_ms,
                 last_run_at=case.last_run_at,
+                first_seen_at=case.first_seen_at,
+                last_seen_at=case.last_seen_at,
                 archived_at=case.archived_at,
             )
             for case in cases

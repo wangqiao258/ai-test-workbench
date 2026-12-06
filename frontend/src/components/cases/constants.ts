@@ -8,6 +8,12 @@ export const STATUS_OPTIONS: Array<{ value: 'all' | RunStatus; label: string }> 
   { value: 'skipped', label: '跳过' },
 ]
 
+export const SORT_OPTIONS = [
+  { value: 'created', label: '按录入时间' },
+  { value: 'seen', label: '按最近上报' },
+  { value: 'recent', label: '按最近运行' },
+]
+
 export const FRAMEWORK_LABELS: Record<string, string> = {
   pytest: 'pytest',
   tavern: 'Tavern',

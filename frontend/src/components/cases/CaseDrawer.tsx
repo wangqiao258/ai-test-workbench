@@ -19,6 +19,7 @@ export function CaseDrawer({ testCase, data, navigate, canEdit, onEditSpec, onAr
     .filter((item) => testCase.operationIds.includes(item.id))
   const run = data.runs.find((item) => item.id === testCase.lastRunId)
   const runCase = run?.cases.find((item) => item.nodeid === testCase.nodeid)
+  const fmt = (value?: string) => (value ? formatDateTime(value) : '—')
 
   return (
     <>
@@ -55,9 +56,10 @@ export function CaseDrawer({ testCase, data, navigate, canEdit, onEditSpec, onAr
               <dd className="mono-strong">{testCase.specPath ?? testCase.file}</dd>
             </div>
             <div>
-              <dt>最近运行</dt>
+              <dt>录入 / 上报 / 运行</dt>
               <dd>
-                {testCase.lastRunId} · {formatDuration(testCase.lastDurationMs)}
+                {fmt(testCase.firstSeenAt)} / {fmt(testCase.lastSeenAt)} /{' '}
+                {fmt(testCase.lastRunAt)}
               </dd>
             </div>
             <div>
@@ -149,9 +151,6 @@ export function CaseDrawer({ testCase, data, navigate, canEdit, onEditSpec, onAr
                 <div className="drawer-run-head">
                   <span className="mono-id">{run.id}</span>
                   <RunStatusBadge status={runCase.status} />
-                </div>
-                <div className="drawer-run-meta">
-                  {formatDateTime(run.startedAt)} · {run.environment}
                 </div>
                 <div className="drawer-run-stats">
                   <span>{runCase.exchangeCount} 条 HAR 交换</span>
