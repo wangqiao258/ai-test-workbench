@@ -9,9 +9,12 @@ export const STATUS_OPTIONS: Array<{ value: 'all' | RunStatus; label: string }> 
 ]
 
 export const SORT_OPTIONS = [
-  { value: 'created', label: '按录入时间' },
-  { value: 'seen', label: '按最近上报' },
-  { value: 'recent', label: '按最近运行' },
+  { value: 'created:desc', label: '录入时间 新→旧' },
+  { value: 'created:asc', label: '录入时间 旧→新' },
+  { value: 'seen:desc', label: '最近上报 新→旧' },
+  { value: 'seen:asc', label: '最近上报 旧→新' },
+  { value: 'recent:desc', label: '最近运行 新→旧' },
+  { value: 'recent:asc', label: '最近运行 旧→新' },
 ]
 
 export const FRAMEWORK_LABELS: Record<string, string> = {

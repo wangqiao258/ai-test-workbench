@@ -24,10 +24,11 @@ RunStatus = Literal["passed", "failed", "skipped", "error"]
 # 三个时间字段语义不同，排序必须分开：created=录入时间（服务器），
 # seen=最近上报（服务器），recent=最近运行（客户端 run.started_at，可能超前于服务器时钟）。
 CaseSort = Literal["default", "recent", "created", "seen"]
+CaseOrder = Literal["asc", "desc"]
 _SORTS = {
-    "created": (TestCase.first_seen_at.desc(), TestCase.nodeid),
-    "seen": (TestCase.last_seen_at.desc(), TestCase.nodeid),
-    "recent": (TestCase.last_run_at.desc().nulls_last(), TestCase.file, TestCase.nodeid),
+    "created": (TestCase.first_seen_at, TestCase.nodeid),
+    "seen": (TestCase.last_seen_at, TestCase.nodeid),
+    "recent": (TestCase.last_run_at, TestCase.file, TestCase.nodeid),
     "default": (TestCase.file, TestCase.nodeid),
 }
 
@@ -44,6 +45,7 @@ def cases_page(
     nodeid: str | None = None,
     include_archived: bool = False,
     sort: CaseSort = "default",
+    order: CaseOrder = "desc",
     page: int = 1,
     page_size: int = 20,
 ) -> CaseListOut:
@@ -69,8 +71,10 @@ def cases_page(
     if nodeid:
         conditions.append(TestCase.nodeid == nodeid)
 
-    order = _SORTS[sort]
-    cases, total = paginate(db, TestCase, conditions, order, page, page_size)
+    primary, *rest = _SORTS[sort]
+    column = getattr(primary, order)()
+    order_by = ((column.nulls_last() if sort == "recent" else column), *rest)
+    cases, total = paginate(db, TestCase, conditions, order_by, page, page_size)
 
     case_ids = [case.id for case in cases]
     requirement_map: dict[UUID, list[str]] = defaultdict(list)
