@@ -43,8 +43,6 @@ interface Props {
   onLoadMoreRuns: () => void
 }
 
-const STAT_ITEMS = Object.keys(runStatusLabel) as RunStatus[]
-
 function RunHeader() {
   return (
     <header className="view-head">
@@ -83,8 +81,13 @@ export function RunTrialView({
   const [casesByRun, setCasesByRun] = useState<Record<string, RunCase[]>>({})
 
   const header = <RunHeader />
-
-  const run = data.runs.find((item) => item.id === nav.runId) ?? data.runs[0]
+  // 目标批次可能不在首屏 50 个里：继续分页，否则会静默回退到最新批次而显示「没有需要评审的」。
+  const targetRun = data.runs.find((item) => item.id === nav.runId)
+  const waiting = Boolean(nav.runId) && !targetRun && hasMoreRuns
+  useEffect(() => {
+    if (waiting && !loadingMoreRuns) onLoadMoreRuns()
+  }, [loadingMoreRuns, waiting, onLoadMoreRuns])
+  const run = targetRun ?? (nav.runId && !hasMoreRuns ? undefined : data.runs[0])
   const runCases = run ? (run.casesLoaded ? run.cases : casesByRun[run.id]) : undefined
   const runCase = runCases?.find((item) => item.nodeid === nav.evidenceNodeid) ?? runCases?.[0]
   const detailKey = run && runCase ? `${run.id}::${runCase.nodeid}` : ''
@@ -172,19 +175,20 @@ export function RunTrialView({
   }, [onlyFailed, runCase])
 
   if (!run) {
+    const busy = waiting || loadingMoreRuns
+    const title = busy ? '批次加载中…' : nav.runId ? '找不到所属批次' : '还没有运行批次'
+    const desc = busy ? '正在定位这条发现所属的运行批次。' : nav.runId ? '该批次可能已被清理，请重新选择。' : 'AI 上传运行结果后，这里会显示批次、用例与证据。'
+    return <RunEmpty header={header} title={title} description={desc} />
+  }
+  if (!runCase) {
+    const loaded = run.casesLoaded || casesByRun[run.id]
     return (
       <RunEmpty
         header={header}
-        title="还没有运行批次"
-        description="AI 上传运行结果与证据后，这里会显示批次、用例与证据。"
+        title={loaded ? '本次运行没有用例' : '用例加载中…'}
+        description={loaded ? '重新上传运行结果后再查看证据与 AI 发现。' : '正在拉取该批次的用例列表。'}
       />
     )
-  }
-  if (!runCase) {
-    if (!run.casesLoaded && !casesByRun[run.id]) {
-      return <RunEmpty header={header} title="用例加载中…" description="正在拉取该批次的用例列表。" />
-    }
-    return <RunEmpty header={header} title="本次运行没有用例" description="重新上传运行结果后再查看证据与 AI 发现。" />
   }
   const activeRunCase = detail ?? runCase
   const runFindings = data.findings.filter((item) => item.isClusterRoot && occurrenceForRun(item, run.id))
@@ -275,7 +279,7 @@ export function RunTrialView({
                 </span>
               </div>
               <div className="run-stats">
-                {STAT_ITEMS.map((key) => (
+                {(Object.keys(runStatusLabel) as RunStatus[]).map((key) => (
                   <div key={key} className={`run-stat run-stat-${key}`}>
                     <b>{run.stats[key]}</b>
                     <span>{runStatusLabel[key]}</span>
