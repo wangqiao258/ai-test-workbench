@@ -47,6 +47,7 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
     operation: operationFilter === 'all' ? undefined : operationFilter,
     framework: frameworkFilter === 'all' ? undefined : frameworkFilter,
     includeArchived,
+    sort: 'recent',
   }
 
   useEffect(() => {
