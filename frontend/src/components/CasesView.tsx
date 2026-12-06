@@ -24,17 +24,15 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
   const [frameworkFilter, setFrameworkFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState<'all' | RunStatus>('all')
   const [includeArchived, setIncludeArchived] = useState(false)
-  const [sort, setSort] = useState('created:desc')
+  const [sort, setSort] = useState('created')
+  const [asc, setAsc] = useState(false)
   const [cases, setCases] = useState<TestCase[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(false)
   const [reload, setReload] = useState(0)
   const [selectedCase, setSelectedCase] = useState<TestCase | undefined>()
-  const [specEditor, setSpecEditor] = useState<{ open: boolean; path: string }>({
-    open: false,
-    path: '',
-  })
+  const [specEditor, setSpecEditor] = useState<{ open: boolean; path: string }>({ open: false, path: '' })
   const [archiveTarget, setArchiveTarget] = useState<TestCase | null>(null)
 
   const project = data.projects.find((item) => item.id === nav.projectId)
@@ -48,8 +46,8 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
     operation: operationFilter === 'all' ? undefined : operationFilter,
     framework: frameworkFilter === 'all' ? undefined : frameworkFilter,
     includeArchived,
-    sort: sort.split(':')[0],
-    order: sort.split(':')[1],
+    sort,
+    order: asc ? 'asc' : 'desc',
   }
 
   useEffect(() => {
@@ -90,6 +88,7 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
     frameworkFilter,
     includeArchived,
     sort,
+    asc,
     reload,
     onToast,
   ])
@@ -173,6 +172,8 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
               onStatusFilterChange: setStatusFilter,
               sort,
               onSortChange: setSort,
+              asc,
+              onToggleOrder: () => setAsc((value) => !value),
               includeArchived,
               onIncludeArchivedChange: setIncludeArchived,
               requirements: data.requirements,

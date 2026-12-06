@@ -20,6 +20,8 @@ export interface CasesFiltersState {
   onFrameworkFilterChange: (value: string) => void
   onStatusFilterChange: (value: 'all' | RunStatus) => void
   onSortChange: (value: string) => void
+  asc: boolean
+  onToggleOrder: () => void
   onIncludeArchivedChange: (value: boolean) => void
 }
 
@@ -31,7 +33,7 @@ interface SelectFieldProps {
 }
 function SelectField({ label, value, onChange, options }: SelectFieldProps) {
   return (
-    <select className="select" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
+    <select className="select select-sm" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
       {options.map((item) => (
         <option key={item.value} value={item.value}>{item.label}</option>
       ))}
@@ -82,12 +84,10 @@ export function CasesFilters({ state }: { state: CasesFiltersState }) {
         onChange={(value) => state.onStatusFilterChange(value as 'all' | RunStatus)}
         options={STATUS_OPTIONS}
       />
-      <SelectField
-        label="排序方式"
-        value={state.sort}
-        onChange={state.onSortChange}
-        options={SORT_OPTIONS}
-      />
+      <SelectField label="排序方式" value={state.sort} onChange={state.onSortChange} options={SORT_OPTIONS} />
+      <button type="button" className="btn btn-ghost btn-xs" onClick={state.onToggleOrder} title={state.asc ? '正序（点击改为倒序）' : '倒序（点击改为正序）'}>
+        {state.asc ? '↑ 正序' : '↓ 倒序'}
+      </button>
       <label className="check-field">
         <input type="checkbox" checked={state.includeArchived} onChange={(event) => state.onIncludeArchivedChange(event.target.checked)} />
         显示已归档
