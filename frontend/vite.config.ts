@@ -39,8 +39,15 @@ const APP_VERSION = resolveAppVersion()
 
 export default defineConfig({
   plugins: [react()],
+  // dev 下 TS/TSX 由 esbuild 处理，只写 define 不会替换（浏览器里会拿到未定义的标识符，
+  // 版本号显示成空白）。esbuild.define 才真正作用于源码，两处都写才能覆盖 dev 与 build。
   define: {
     __APP_VERSION__: JSON.stringify(APP_VERSION),
+  },
+  esbuild: {
+    define: {
+      __APP_VERSION__: JSON.stringify(APP_VERSION),
+    },
   },
   server: {
     port: 5173,
