@@ -111,6 +111,42 @@ def _section_outs(
     return items
 
 
+def aggregate_cells(
+    drafts: list, rows: list, declared: dict, current_hash: str, requirement_updated_at,
+) -> list[tuple[dict, dict[str, list[str]]]]:
+    """把某章节的用例归到「场景 × 手段」格子，返回 [(各手段计数, 推断提示)]。
+
+    **只有 case_scenario_marker 声明过的 (scenario, method) 才计入 total/verified。**
+    未声明的用例走 name/tags/framework 推断，只进 inferred 提示，不影响格子状态：
+    推断一旦计入 verified，猜错的格子会被刷绿而永久停止派单，属于不可逆的沉默失败。
+    """
+    key_index = {draft.key: index for index, draft in enumerate(drafts)}
+    grouped = [defaultdict(lambda: {"total": 0, "verified": 0, "cases": []}) for _ in drafts]
+    hints: list[dict[str, list[str]]] = [defaultdict(list) for _ in drafts]
+    for row in rows:
+        _section_key, section_hash, case_id, nodeid, name, tags, status, last_run_at, framework = row
+        verified = (
+            status == "passed" and section_hash == current_hash
+            and last_run_at is not None and last_run_at >= requirement_updated_at
+        )
+        explicit = [
+            (key_index[key], method)
+            for key, method in declared.get(case_id, ())
+            if key in key_index
+        ]
+        if explicit:
+            for index, method in explicit:
+                bucket = grouped[index][method]
+                bucket["total"] += 1
+                bucket["cases"].append(nodeid)
+                bucket["verified"] += int(verified)
+            continue
+        index = ScenarioCompiler.best_index(name or "", tags or [], drafts)
+        method = ScenarioCompiler.method_for_case(name or "", tags or [], framework or "")
+        hints[index][method].append(nodeid)
+    return list(zip(grouped, hints, strict=True))
+
+
 def scenario_matrix(
     db: Session, project_id: UUID, requirement: Requirement, doc: RequirementDoc
 ) -> list[dict]:
@@ -118,7 +154,7 @@ def scenario_matrix(
         select(
             CaseRequirementMarker.section_key, CaseRequirementMarker.section_hash,
             TestCase.id, TestCase.nodeid, TestCase.name, TestCase.tags,
-            TestCase.last_status, TestCase.last_run_at,
+            TestCase.last_status, TestCase.last_run_at, TestCase.framework,
         )
         .join(TestCase, TestCase.id == CaseRequirementMarker.case_id)
         .where(
@@ -143,35 +179,15 @@ def scenario_matrix(
     scenarios: list[dict] = []
     for node in doc.leaves():
         drafts = ScenarioCompiler.compile(node.key, node.title, doc.section_text(node), kind)
-        key_index = {draft.key: index for index, draft in enumerate(drafts)}
         current_hash = doc.section_hash(node)
-        grouped = [defaultdict(lambda: {"total": 0, "verified": 0, "cases": []}) for _ in drafts]
-        for (
-            _section_key, section_hash, case_id, nodeid, name, tags, status, last_run_at
-        ) in by_section.get(node.key, []):
-            verified = (
-                status == "passed" and section_hash == current_hash
-                and last_run_at is not None and last_run_at >= requirement.updated_at
-            )
-            explicit = [
-                (key_index[key], method)
-                for key, method in declared.get(case_id, ())
-                if key in key_index
-            ]
-            if explicit:
-                for index, method in explicit:
-                    bucket = grouped[index][method]
-                    bucket["total"] += 1
-                    bucket["cases"].append(nodeid)
-                    bucket["verified"] += int(verified)
-                continue
-            index = ScenarioCompiler.best_index(name or "", tags or [], drafts)
-            method = ScenarioCompiler.method_for_case(name or "", tags or [])
-            bucket = grouped[index][method]
-            bucket["total"] += 1
-            bucket["cases"].append(nodeid)
-            bucket["verified"] += int(verified)
-        for draft, counts in zip(drafts, grouped, strict=True):
+        for draft, (counts, inferred) in zip(
+            drafts,
+            aggregate_cells(
+                drafts, by_section.get(node.key, []), declared, current_hash,
+                requirement.updated_at,
+            ),
+            strict=True,
+        ):
             methods = []
             for spec in draft.methods:
                 bucket = counts.get(spec["method"], {"total": 0, "verified": 0, "cases": []})
@@ -179,19 +195,20 @@ def scenario_matrix(
                 methods.append({
                     **spec, "totalCases": bucket["total"], "verifiedCases": verified,
                     "caseNodeids": bucket["cases"],
+                    "inferredCases": inferred.get(spec["method"], []),
                     "status": (
                         "verified" if verified >= minimum
                         else "partial" if bucket["total"] else "uncovered"
                     ),
                 })
             known = {item["method"] for item in methods}
-            for method, bucket in counts.items():
+            for method, nodeids in inferred.items():
                 if method not in known:
                     methods.append({
                         "method": method, "required": False, "minCases": 0,
-                        "maxCases": bucket["total"], "totalCases": bucket["total"],
-                        "verifiedCases": bucket["verified"], "caseNodeids": bucket["cases"],
-                        "status": "verified" if bucket["verified"] else "uncovered",
+                        "maxCases": 0, "totalCases": 0, "verifiedCases": 0,
+                        "caseNodeids": [], "inferredCases": nodeids,
+                        "status": "uncovered",
                     })
             required = [item for item in methods if item["required"]]
             status = (

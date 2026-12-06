@@ -31,7 +31,12 @@ from app.services.operations import (
     rebuild_case_operation_markers,
     replace_requirement_markers,
 )
-from app.services.requirement_queue import accept_ticket_run, bind_catalog_ticket
+from app.services.requirement_queue import (
+    accept_ticket_run,
+    bind_catalog_ticket,
+    missing_ticket_warnings,
+    overflow_warnings,
+)
 from app.services.storage import LocalStorage
 
 BODY_INLINE_LIMIT = 64 * 1024
@@ -108,8 +113,11 @@ def ingest_run(
             rejected.append({"index": index, "nodeid": case.nodeid, "code": error.code,
                              "message": error.message, "details": error.details})
     if payload.validate_only:
-        return RunIngestOut(run_id=uuid.UUID(int=0), external_id=payload.run.external_id,
-                            case_count=len(cases), exchange_count=0, finding_count=0, rejected=rejected)
+        return RunIngestOut(
+            run_id=uuid.UUID(int=0), external_id=payload.run.external_id,
+            case_count=len(cases), exchange_count=0, finding_count=0, rejected=rejected,
+            warnings=missing_ticket_warnings(db, project_id, token_id, payload.ticket_id),
+        )
     run = db.scalar(
         select(Run).where(Run.project_id == project_id, Run.external_id == payload.run.external_id)
     )
@@ -198,6 +206,7 @@ def ingest_run(
         duplicate_case_count=duplicate_case_count, rejected=rejected,
         ticket_id=payload.ticket_id, ticket_status=ticket_status,
         rework_reasons=rework_reasons,
+        warnings=missing_ticket_warnings(db, project_id, token_id, payload.ticket_id),
     )
 
 def _upsert_case(
@@ -256,7 +265,10 @@ def upsert_catalog(
                 planned[fingerprint] = case.nodeid
             claims.append(CaseClaimOut(action="reuse" if existing_nodeid else "new",
                                        existing_nodeid=existing_nodeid, match=match))
-        return CatalogOut(case_count=len(payload.cases), marker_count=0, claims=claims)
+        return CatalogOut(
+            case_count=len(payload.cases), marker_count=0, claims=claims,
+            warnings=missing_ticket_warnings(db, project_id, token_id, payload.ticket_id),
+        )
 
     now = utcnow()
     marker_count = 0
@@ -323,6 +335,10 @@ def upsert_catalog(
         ticket_id=payload.ticket_id,
         ticket_status=ticket.status if ticket is not None else None,
         run_scope=list(ticket.run_scope) if ticket is not None else [],
+        warnings=missing_ticket_warnings(db, project_id, token_id, payload.ticket_id)
+        + overflow_warnings(db, project_id, {
+            ref.rpartition("#")[0] for case in payload.cases for ref in case.requirements
+        }),
     )
 
 def _upsert_test_case(

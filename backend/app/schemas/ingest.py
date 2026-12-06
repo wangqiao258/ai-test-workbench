@@ -151,6 +151,7 @@ class RunIngestOut(BaseModel):
     ticket_id: str | None = None
     ticket_status: str | None = None
     rework_reasons: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
 
 
 class DuplicateCaseOut(BaseModel):
@@ -174,6 +175,7 @@ class CatalogOut(BaseModel):
     ticket_id: str | None = None
     ticket_status: str | None = None
     run_scope: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
 
 
 class ArtifactOut(BaseModel):

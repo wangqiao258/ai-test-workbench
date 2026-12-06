@@ -93,14 +93,25 @@ _METHOD_RULES = (
     ("negative", ("非法", "无效", "不存在", "校验", "必填", "异常", "失败", "错误")),
     ("idempotency", ("幂等", "重复提交", "重试")),
     ("consistency", ("一致", "同步", "状态", "落库", "更新", "删除")),
-    ("ui", ("页面", "菜单", "展示", "交互", "跳转", "可见")),
+    ("ui", ("页面", "菜单", "展示", "交互", "跳转", "可见", "渲染", "按钮", "弹窗",
+            "点击", "筛选", "收起", "展开")),
 )
+# 这些框架跑出来的用例本质上就是 UI 验证，不该靠中文用例名去碰运气猜手段。
+_UI_FRAMEWORKS = ("playwright", "cypress", "miniprogram-automator")
+# 标签必须整词命中：直接子串匹配 "ui" 会误伤 build/guide/quick 之类的英文词。
+_UI_TAGS = frozenset({"ui", "e2e", "interaction", "visual", "dom"})
 _WRITE_WORDS = ("新增", "创建", "修改", "更新", "删除", "提交", "导入", "审批", "绑定", "解绑", "上传")
 _BIZ_WORDS = ("支持", "仅", "只能", "必须", "不得", "不允许", "不能", "需要", "应当", "当", "如果", "则",
               "返回", "展示", "隐藏", "校验", "限制", "上限", "最多", "分页", "每页", "默认",
               "同步", "更新", "删除", "绑定", "解绑")
 _CANDIDATE_SPLIT = re.compile(r"[\n。；;]+")
 _TITLE_SPLIT = re.compile(r"[，,：:]")
+# 需求里大量是排版标题而非业务规则；把它们编译成场景会淹没真实缺口，
+# 让工单永远做不完、也让"某格缺 UI 验证"这类信号找不到。
+_NOISE_TITLES = frozenset({
+    "功能概述", "功能说明", "基本信息展示", "业务规则说明", "截图示例",
+    "页面说明", "字段说明", "交互说明", "备注", "说明",
+})
 
 
 @dataclass(frozen=True)
@@ -145,7 +156,11 @@ class ScenarioCompiler:
         return drafts
 
     @classmethod
-    def method_for_case(cls, name: str, tags: list[str]) -> str:
+    def method_for_case(cls, name: str, tags: list[str], framework: str = "") -> str:
+        if (framework or "").strip().lower() in _UI_FRAMEWORKS:
+            return "ui"
+        if _UI_TAGS & {(tag or "").strip().lower() for tag in tags}:
+            return "ui"
         blob = f"{name or ''} {' '.join(tags or [])}".lower()
         for method, words in _METHOD_RULES:
             if any(word in blob for word in words):
@@ -168,7 +183,11 @@ class ScenarioCompiler:
         items: list[str] = []
         for raw in _CANDIDATE_SPLIT.split(text):
             line = raw.strip(" \t-*|0123456789.、)）")
-            if 6 <= len(line) <= 200 and any(word in line for word in _BIZ_WORDS):
+            if not (6 <= len(line) <= 200):
+                continue
+            if cls._title(line).strip("*# ") in _NOISE_TITLES:
+                continue
+            if any(word in line for word in _BIZ_WORDS):
                 items.append(line)
         return items
 

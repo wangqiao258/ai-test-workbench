@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
 from sqlalchemy import or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
@@ -21,7 +22,11 @@ from app.services.review import reopen_defect_on_regression
 
 LEASE = timedelta(minutes=30)
 MAX_ATTEMPTS = 3
+# attempts 打满转 expired 是"转人工"，但人工可能永远不看；超期后自动重开，
+# 否则该格子会被 blocked 集合永久封死（平台上没有工单板 UI 可解封）。
+EXPIRED_RETRY = timedelta(days=7)
 _ACTIVE = ("open", "claimed", "rework")
+_BLOCKING = ("expired", "waived")
 _VARIANTS = {
     "contract": ["成功路径", "响应结构/错误码"],
     "data": ["落库/状态变化", "查询结果符合场景 then"],
@@ -65,8 +70,36 @@ def _close_stale(db: Session, project_id: UUID, cells: list[tuple]) -> None:
         status = statuses.get((ticket.scenario_key, ticket.method))
         if status == "verified":
             ticket.status, ticket.claimed_by_token_id, ticket.lease_until = "accepted", None, None
-        elif status is None:
+        elif status is None and ticket.status != "open":
+            # open 单的格子暂时消失只是需求抖动，别把仍有价值的单直接取消；
+            # 只有正在被持有的单才需要在格子消失时释放。
             ticket.status, ticket.claimed_by_token_id, ticket.lease_until = "cancelled", None, None
+    db.flush()
+
+
+def _should_reopen(ticket: WorkTicket, now: datetime) -> bool:
+    """expired 且已超人工等待窗口 -> 该重开。waived 是最终状态，不在此列。"""
+    return (
+        ticket.status == "expired"
+        and ticket.updated_at is not None
+        and ticket.updated_at <= now - EXPIRED_RETRY
+    )
+
+
+def _apply_reopen(ticket: WorkTicket) -> None:
+    ticket.status = "open"
+    ticket.attempts = MAX_ATTEMPTS - 1
+    ticket.claimed_by_token_id = None
+    ticket.lease_until = None
+
+
+def _reopen_stale_expired(db: Session, project_id: UUID, now: datetime) -> None:
+    """expired 超期后重开，并把 attempts 归 1 次机会；waived 是人工终态，不动。"""
+    tickets = db.scalars(select(WorkTicket).where(
+        WorkTicket.project_id == project_id, WorkTicket.status == "expired"))
+    for ticket in tickets:
+        if _should_reopen(ticket, now):
+            _apply_reopen(ticket)
     db.flush()
 
 
@@ -119,6 +152,7 @@ def _new_ticket(
 
 def claim_next_ticket(db: Session, project_id: UUID, token_id: UUID) -> WorkTicket | None:
     now = utcnow()
+    _reopen_stale_expired(db, project_id, now)
     held = db.scalar(select(WorkTicket).where(
         WorkTicket.project_id == project_id,
         WorkTicket.claimed_by_token_id == token_id,
@@ -157,15 +191,20 @@ def claim_next_ticket(db: Session, project_id: UUID, token_id: UUID) -> WorkTick
     blocked = {
         (ticket.scenario_key, ticket.method)
         for ticket in db.scalars(select(WorkTicket).where(
-            WorkTicket.project_id == project_id, WorkTicket.status == "expired"))
+            WorkTicket.project_id == project_id, WorkTicket.status.in_(_BLOCKING)))
     }
     for requirement, scene, cell in cells:
         key = (scene["key"], cell["method"])
         if cell["status"] == "verified" or key in active or key in blocked:
             continue
         ticket = _new_ticket(project_id, token_id, requirement, scene, cell, now)
-        db.add(ticket)
-        db.flush()
+        try:
+            # 用 savepoint 隔离：并发抢同一格时部分唯一索引会拦下第二张单，
+            # 只回退这次插入，不牵连本次请求里 _close_stale / 重开 expired 的写入。
+            with db.begin_nested():
+                db.add(ticket)
+        except IntegrityError:
+            return None
         return ticket
     return None
 
@@ -264,6 +303,56 @@ def bind_catalog_ticket(
     ticket.run_scope = scope
     db.flush()
     return ticket
+
+
+def overflow_warnings(
+    db: Session, project_id: UUID, requirement_ids: set[str]
+) -> list[str]:
+    """不带工单地声明 marker 时，格子可能被顶过 maxCases——只提示，不阻断。
+
+    硬 cap 仍只在带 ticketId 时校验（那才有明确的格子归属）；这里给出可见性，
+    避免静默把某个格子撑到远超上限。
+    """
+    warnings: list[str] = []
+    for external_id in sorted(requirement_ids):
+        requirement = db.scalar(select(Requirement).where(
+            Requirement.project_id == project_id,
+            Requirement.external_id == external_id,
+        ))
+        if requirement is None:
+            continue
+        doc = RequirementDoc(requirement.content_md or "")
+        for scene in scenario_matrix(db, project_id, requirement, doc):
+            for cell in scene["methods"]:
+                if cell["maxCases"] and cell["totalCases"] > cell["maxCases"]:
+                    warnings.append(
+                        f"格子 {scene['key']}/{cell['method']} 已登记 {cell['totalCases']} 条，"
+                        f"超过上限 {cell['maxCases']}；请合并用例或走人工 waiver。"
+                    )
+    return warnings
+
+
+def missing_ticket_warnings(
+    db: Session, project_id: UUID, token_id: UUID | None, ticket_id: str | None
+) -> list[str]:
+    """持有工单却未带 ticketId 时给出显式告警。
+
+    这种情况平台过去会静默接受：用例既不绑定格子，也绕过 run_scope/quota 校验，
+    施工方要到事后查库才发现白干。改成响应里当场可见。
+    """
+    if ticket_id is not None or token_id is None:
+        return []
+    held = db.scalar(select(WorkTicket).where(
+        WorkTicket.project_id == project_id,
+        WorkTicket.claimed_by_token_id == token_id,
+        WorkTicket.status.in_(("claimed", "rework")),
+    ))
+    if held is None:
+        return []
+    return [
+        f"你正持有工单 {held.ticket_no}（{held.scenario_key}/{held.method}）但本次请求未带 ticketId："
+        f"用例不会绑定到该格子，覆盖矩阵不会变化，工单也不会被交卷。"
+    ]
 
 
 def _actual(case) -> str:
