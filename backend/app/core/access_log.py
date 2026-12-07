@@ -86,7 +86,7 @@ class AccessLogMiddleware(BaseHTTPMiddleware):
             response = await call_next(request)
             status = response.status_code
             response.headers["X-Request-ID"] = request_id
-            if request.url.path == "/ingest/v1/whoami" or request.url.path.endswith("/ai-ticket"):
+            if request.url.path == "/ingest/v1/whoami":
                 response.headers["X-Prompt-Version"] = PROMPT_VERSION
             return response
         finally:

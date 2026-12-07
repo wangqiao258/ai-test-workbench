@@ -63,8 +63,7 @@ def whoami(
         ticket_summary(db, context.project.id, context.token_id)
         if context.token_id is not None else None
     )
-    scene = f"{context.ticket_resource.split(':', 1)[0]}_ticket" if context.ticket_resource else (
-        "token_onboarding_assets" if assets_only else "token_onboarding")
+    scene = "token_onboarding_assets" if assets_only else "token_onboarding"
     layers = {
         "platform": [b["key"] for b in RULE_BLOCKS if b["key"] in CORE_KEYS],
         "workflow": [a["step"] for a in workflow],
@@ -101,9 +100,7 @@ def whoami(
         "project": project,
         "readiness": readiness,
         "workTicket": work_ticket,
-        "auth": "ticket" if context.ticket_resource else "token",
-        "ticket": {"resource": context.ticket_resource, "run": context.ticket_run,
-                   "nodeid": context.ticket_nodeid} if context.ticket_resource else None,
+        "auth": "token",
         "token": {"scopes": scopes},
         "manifestVersion": MANIFEST_VERSION,
         "layers": {} if view == "brief" else layers,

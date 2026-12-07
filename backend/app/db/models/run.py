@@ -62,6 +62,7 @@ class RunCase(Base):
     duration_ms: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     error_text: Mapped[str | None] = mapped_column(Text)
     logs: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    verification: Mapped[dict | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

@@ -1,6 +1,7 @@
 """按「业务场景 × 验证手段」缺口派发 AI 工单；一次只给一个格子。"""
 
 import hashlib
+import json
 from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -354,13 +355,61 @@ def missing_ticket_warnings(
     ]
 
 
-def _actual(case) -> str:
+def _biz(exchange) -> dict | None:
+    """HTTP 200 不代表业务成功；响应体有 code 时以业务码为准。"""
+    try:
+        body = json.loads(exchange.response.body or "")
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(body, dict) or not isinstance(body.get("code"), int):
+        return None
+    return {
+        "httpStatus": exchange.status,
+        "bizCode": body["code"],
+        "bizMsg": str(body.get("msg") or ""),
+    }
+
+
+def _observed_text(result: dict) -> str:
+    parts = []
+    if result.get("httpStatus") is not None:
+        parts.append(f"HTTP {result['httpStatus']}")
+    if result.get("bizCode") is not None:
+        parts.append(f"code {result['bizCode']}")
+    if result.get("bizMsg"):
+        parts.append(str(result["bizMsg"]))
+    return " · ".join(parts) or "用例失败"
+
+
+def _observed(case) -> tuple[dict, str]:
+    """实际结果只保留差异：最后一条业务失败或 HTTP 非 2xx 的交换，不回显整段断言。"""
+    for exchange in reversed(case.exchanges):
+        biz = _biz(exchange)
+        if biz is not None and biz["bizCode"] != 0:
+            return {**biz, "exchangeIndex": exchange.index}, _observed_text(biz)
+        if exchange.status is not None and not 200 <= exchange.status < 300:
+            result = {**(biz or {}), "exchangeIndex": exchange.index, "httpStatus": exchange.status}
+            return result, _observed_text(result) if biz else f"HTTP {exchange.status}"
     if case.error:
-        return case.error
+        return {}, case.error[:200]
     if case.exchanges:
-        first = case.exchanges[0]
-        return f"HTTP {first.status}" if first.status is not None else (first.error or "用例失败")
-    return "用例失败"
+        last = case.exchanges[-1]
+        result = {**(_biz(last) or {}), "exchangeIndex": last.index}
+        actual = _observed_text(result) if result.get("bizCode") is not None else (
+            f"HTTP {last.status}" if last.status is not None else (last.error or "用例失败")
+        )
+        return result, actual
+    return {}, "用例失败"
+
+
+def _step(exchange) -> str:
+    result = f"HTTP {exchange.status}" if exchange.status is not None else (exchange.error or "error")
+    biz = _biz(exchange)
+    if biz is not None:
+        result += f" · code {biz['bizCode']}"
+        if biz["bizMsg"]:
+            result += f" · {biz['bizMsg']}"
+    return f"{exchange.method} {exchange.url} -> {result}"
 
 
 def _record_findings(
@@ -375,14 +424,13 @@ def _record_findings(
             continue
         suffix = hashlib.sha1(case.nodeid.encode()).hexdigest()[:6].upper()
         external_id = f"FND-{ticket.ticket_no.removeprefix('T-')}-{suffix}"
-        if db.scalar(select(Finding.id).where(
+        existing = db.scalar(select(Finding).where(
             Finding.project_id == project_id, Finding.external_id == external_id
-        )) is not None:
+        ))
+        if existing is not None and existing.run_id == run_id:
             continue
         run_case = db.scalar(select(RunCase).where(
             RunCase.run_id == run_id, RunCase.nodeid == case.nodeid))
-        test_case = db.scalar(select(TestCase).where(
-            TestCase.project_id == project_id, TestCase.nodeid == case.nodeid))
         root = db.scalar(select(Finding).where(
             Finding.project_id == project_id, Finding.is_cluster_root.is_(True),
             Finding.requirement_external_id == ticket.requirement_external_id,
@@ -391,32 +439,41 @@ def _record_findings(
             Finding.method == ticket.method,
         ).order_by(Finding.created_at))
         evidence = [item.index for item in case.exchanges][:20]
-        actual = _actual(case)
-        status = next(
+        observed, actual = _observed(case)
+        status = observed.get("httpStatus") or next(
             (item.status for item in case.exchanges if item.status is not None), None
         )
+        card = case.verification
         scenario = ticket.scenario or {}
-        title = scenario.get("title") or ticket.section_title or ticket.method
+        base_title = scenario.get("title") or ticket.section_title or ticket.method
+        title = (card.title if card else "") or f"{base_title}｜{ticket.method}"
         environment = {} if run is None else {
             "branch": run.branch, "commit": run.commit_sha,
             "environment": run.environment, "startedAt": run.started_at.isoformat(),
         }
-        repro = (
-            f"pytest {case.nodeid}"
-            if test_case is not None and "pytest" in (test_case.framework or "")
-            else case.nodeid
-        )
+        repro = case.nodeid
         report = {
             "version": "bug-contract-v1",
-            "steps": [
-                f"{item.method} {item.url} -> "
-                f"{item.status if item.status is not None else item.error or 'error'}"
-                for item in case.exchanges[:10]
-            ],
+            "steps": (card.steps if card else []) or [_step(item) for item in case.exchanges[:10]],
             "environment": environment,
             "repro": repro,
             "signature": hashlib.sha1(actual.encode()).hexdigest()[:12],
+            "observed": observed,
         }
+        expected = (card.expected if card else "") or scenario.get("then") or base_title
+        actual = (card.actual if card else "") or actual
+        levels = {"S1": "critical", "S2": "major", "S3": "minor", "S4": "minor"}
+        severity = levels.get(card.severity if card else "") or (
+            "critical" if kind == "risk" or (status is not None and status >= 500) else "major"
+        )
+        if existing is not None:
+            existing.run_id, existing.run_case_id = run_id, run_case.id if run_case is not None else None
+            existing.exchange_index, existing.evidence = (evidence[0] if evidence else None), evidence
+            existing.title, existing.summary = title, actual
+            existing.expected, existing.actual, existing.report = expected, actual, report
+            existing.suggested_severity = severity
+            db.flush()
+            continue
         finding_id = uuid4()
         db.add(Finding(
             id=finding_id, project_id=project_id, external_id=external_id,
@@ -426,20 +483,15 @@ def _record_findings(
             related_finding_id=root.id if root is not None else None,
             status="linked" if root is not None else "pending",
             exchange_index=evidence[0] if evidence else None, evidence=evidence,
-            type="spec-mismatch", title=f"{title}｜{ticket.method}",
-            summary=f"{title}：{ticket.method} 验证未通过；{actual[:120]}",
-            expected=scenario.get("then") or title, actual=actual,
+            type="spec-mismatch", title=title,
+            summary=actual,
+            expected=expected, actual=actual,
             root_cause="", impact=(
-                "风险场景：可能造成越权、数据泄露或安全策略失效"
-                if kind == "risk"
-                else "权限或输入校验未按业务规则生效"
-                if ticket.method in ("permission", "negative")
+                "风险场景：可能造成越权、数据泄露或安全策略失效" if kind == "risk"
+                else "权限或输入校验未按业务规则生效" if ticket.method in ("permission", "negative")
                 else "业务规则未按预期生效，可能影响相关功能"
             ),
-            suggested_severity=(
-                "critical" if kind == "risk" or (status is not None and status >= 500)
-                else "major"
-            ),
+            suggested_severity=severity,
             requirement_external_id=ticket.requirement_external_id,
             requirement_section_key=ticket.section_key,
             scenario_key=ticket.scenario_key, method=ticket.method,
@@ -489,6 +541,14 @@ def accept_ticket_run(
     for case in cases:
         if case.status != "passed":
             reasons.append(f"case_failed:{case.nodeid}")
+            if case.verification is None:
+                reasons.append(f"defect_missing:{case.nodeid}")
+            else:
+                observed, _ = _observed(case)
+                code, msg = str(observed.get("bizCode") or ""), str(observed.get("bizMsg") or "")
+                actual = case.verification.actual
+                if (code or msg) and code not in actual and msg not in actual:
+                    reasons.append(f"defect_actual_mismatch:{case.nodeid}")
         if not case.exchanges:
             reasons.append(f"evidence_required:{case.nodeid}")
         marker = db.scalar(select(CaseScenarioMarker).join(
@@ -499,7 +559,10 @@ def accept_ticket_run(
         ))
         if marker is None:
             reasons.append(f"scenario_not_declared:{case.nodeid}")
-    if reasons and all(reason.startswith("case_failed:") for reason in reasons):
+    soft = ("case_failed:", "defect_missing:", "defect_actual_mismatch:")
+    if any(case.status != "passed" for case in cases) and not any(
+        not reason.startswith(soft) for reason in reasons
+    ):
         _record_findings(db, project_id, ticket, requirement, run_id, cases, scope)
     if reasons:
         ticket.status = "rework"

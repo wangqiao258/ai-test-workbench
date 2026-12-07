@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AppData, Exchange, Navigate, NavState, RunCase, TestCase, ToastTone } from '../types'
 import { formatDuration, logLevel, severityLabel } from '../utils/format'
 import { CopyButton, EmptyState, Icon, MethodTag, OperationLink, RunStatusBadge } from './ui'
-import { FindingReport } from './FindingReport'
 import { api } from '../services/api'
 import { download } from '../services/api/client'
 
@@ -12,7 +11,6 @@ interface Props {
   navigate: Navigate
   runId: string
   runCase: RunCase
-  pendingCount: number
   loading?: boolean
   onOpenTrial: () => void
   onToast: (text: string, tone?: ToastTone) => void
@@ -47,8 +45,19 @@ function rawResponse(exchange: Exchange): string {
   return [`HTTP/1.1 ${exchange.status}`, ...headers, '', exchange.response.body].join('\n')
 }
 
-function statusClass(status: number): string {
+function statusClass(status: number, code?: number | null): string {
+  if (code !== undefined && code !== null && code !== 0) return 'is-error'
   return status >= 500 ? 'is-error' : status >= 400 ? 'is-warn' : status >= 300 ? 'is-info' : 'is-ok'
+}
+
+function bizResult(exchange: Exchange): { code: number; msg: string } | null {
+  try {
+    const body = JSON.parse(exchange.response.body) as { code?: unknown; msg?: unknown }
+    if (typeof body.code === 'number') return { code: body.code, msg: String(body.msg ?? '') }
+  } catch {
+    // 非 JSON 响应没有业务码
+  }
+  return null
 }
 
 export function EvidencePanel({
@@ -57,7 +66,6 @@ export function EvidencePanel({
   navigate,
   runId,
   runCase,
-  pendingCount,
   loading = false,
   onOpenTrial,
   onToast,
@@ -90,7 +98,6 @@ export function EvidencePanel({
   const activeFinding = nav.findingId
     ? data.findings.find((item) => item.id === nav.findingId && item.runId === runId && item.nodeid === runCase.nodeid)
     : undefined
-  const findingExchangeIndex = activeFinding?.exchangeIndex
 
   const evidenceSteps = useMemo(() => new Map(
     (activeFinding?.evidence?.length ? activeFinding.evidence : [activeFinding?.exchangeIndex])
@@ -137,6 +144,13 @@ export function EvidencePanel({
   const requirement = data.requirements.find((item) => item.id === requirementId)
   const requirementLabel = requirementRef?.sectionTitle ?? (testCase?.scope === 'section' ? requirement?.id ?? '' : '横切')
   const operation = data.openapi.flatMap((item) => item.operations).find((item) => item.id === operationId)
+  const scenario = requirement?.scenarios?.find((item) => item.key === activeFinding?.scenarioKey)
+  const explainPrompt = JSON.stringify({
+    task: '解释这个 bug 并给出测试工程师可手工执行的复现步骤；不要评审、不要改代码、不要给修复方案。',
+    finding: activeFinding,
+    scenario,
+    case: runCase,
+  }, null, 2)
 
   return (
     <section className="pane pane-center">
@@ -150,7 +164,7 @@ export function EvidencePanel({
               <Icon name="chevronRight" size={11} />
               <span className="crumb-finding" title={activeFinding?.title}>
                 <span className="mono-id">{findingRef}</span>
-                {activeFinding ? ` · ${severityLabel[activeFinding.suggestedSeverity]} · ${activeFinding.title}` : ''}
+                {activeFinding ? ` · ${severityLabel[activeFinding.suggestedSeverity]}` : ''}
               </span>
             </>
           )}
@@ -171,12 +185,18 @@ export function EvidencePanel({
             }
           >
             <Icon name="file" size={14} />
-            原始 HAR
+            导出 HAR
           </button>
+          {activeFinding && (
+            <CopyButton
+              text={explainPrompt}
+              label="怎么复现"
+              onCopied={() => onToast('复现上下文已复制', 'success')}
+            />
+          )}
           <button type="button" className="btn btn-soft trial-trigger" onClick={onOpenTrial}>
             <Icon name="alert" size={14} />
-            评审发现
-            {pendingCount > 0 && <span className="btn-badge">{pendingCount}</span>}
+            缺陷报告
           </button>
         </div>
         <div className="evidence-meta">
@@ -209,18 +229,13 @@ export function EvidencePanel({
         </div>
       </div>
       <div className="evidence-body">
-        {runCase.error && (
+        {runCase.error && !activeFinding && (
           <div className="error-box">
             <div className="error-box-head">
               <span>
                 <Icon name="alert" size={14} />
                 运行失败
               </span>
-              <CopyButton
-                text={`${runCase.error}\n${runCase.logs.join('\n')}`}
-                onCopied={() => onToast('失败信息已复制', 'success')}
-                label="复制"
-              />
             </div>
             <pre className="error-text">{runCase.error}</pre>
           </div>
@@ -239,6 +254,7 @@ export function EvidencePanel({
               {shownExchanges.map((item) => {
                 const active = item.index === exchange?.index
                 const step = evidenceSteps.get(item.index)
+                const biz = bizResult(item)
                 return (
                   <button
                     key={item.index}
@@ -262,7 +278,12 @@ export function EvidencePanel({
                         {step === 1 ? '关键' : step === (activeFinding.evidence?.length ?? 0) ? '验证' : step}
                       </span>
                     )}
-                    <span className={`http-status ${statusClass(item.status)}`}>{item.status}</span>
+                    <span
+                      className={`http-status ${statusClass(item.status, biz?.code)}`}
+                      title={biz?.msg || undefined}
+                    >
+                      {biz ? `${item.status} · code ${biz.code}` : item.status}
+                    </span>
                     <span className="exchange-time">{formatDuration(item.elapsedMs)}</span>
                     {item.error && (
                       <span className="exchange-error">
@@ -289,36 +310,6 @@ export function EvidencePanel({
             </h3>
             {exchange && <span className="panel-hint">第 {exchange.index + 1} 次交换</span>}
           </div>
-          {activeFinding && (
-            <div className="detail-part">
-              <div className="detail-part-head">
-                <span className="detail-part-title">{activeFinding.title}</span>
-                <span className="panel-hint">
-                  {activeFinding.type} · {severityLabel[activeFinding.suggestedSeverity]} · {activeFinding.status}
-                </span>
-              </div>
-              <FindingReport
-                summary={activeFinding.summary}
-                impact={activeFinding.impact}
-                expected={activeFinding.expected}
-                actual={activeFinding.actual}
-                rootCause={activeFinding.rootCause}
-                scenarioKey={activeFinding.scenarioKey}
-                method={activeFinding.method}
-                expectedSource={activeFinding.expectedSource}
-                report={activeFinding.report}
-              />
-              {typeof findingExchangeIndex === 'number' && findingExchangeIndex !== exchange?.index && (
-                <button
-                  type="button"
-                  className="inline-link"
-                  onClick={() => navigate({ exchangeIndex: findingExchangeIndex })}
-                >
-                  定位第 {findingExchangeIndex + 1} 次交换
-                </button>
-              )}
-            </div>
-          )}
 
           {loading ? (
             <div className="case-list-empty">正在加载抓包证据…</div>

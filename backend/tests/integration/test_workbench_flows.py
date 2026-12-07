@@ -79,6 +79,7 @@ def case(
     scenarios: list[dict] | None = None,
     status: str = "failed",
     scope: str | None = None,
+    verification: dict | None = None,
 ) -> dict:
     item = {
         "nodeid": nodeid,
@@ -93,6 +94,8 @@ def case(
         item["scenarios"] = scenarios
     if scope is not None:
         item["scope"] = scope
+    if verification is not None:
+        item["verification"] = verification
     return item
 
 
@@ -516,6 +519,58 @@ def exchange(index: int = 0, path: str = "/cluster") -> dict:
         "request": {"headers": [], "body": None},
         "response": {"headers": [], "body": "{}"},
     }
+
+
+def test_run_case_stores_verification_card(client: TestClient, seed) -> None:
+    """失败用例的取证卡随 run 入库，并在证据详情返回。"""
+    nodeid = "tests/test_verify.py::test_case"
+    body = run_body("RUN-VERIFY", [case(nodeid, exchanges=[exchange()])])
+    body["cases"][0]["verification"] = {
+        "title": "租户隔离失效",
+        "steps": ["切换 tenantId=2 查询"],
+        "actual": "HTTP 500",
+        "expected": "HTTP 200",
+        "severity": "S2",
+        "environment": "integration",
+        "analysis": {"layer": "app", "ruled_out": "权限配置错误"},
+    }
+    response = client.post(
+        "/ingest/v1/runs",
+        headers={**token_header(seed), "Idempotency-Key": "RUN-VERIFY"},
+        json=body,
+    )
+    assert response.status_code == 200, response.text
+    run_id = response.json()["run_id"]
+    detail = client.get(
+        f"/api/v1/projects/{seed.project_id}/runs/{run_id}/cases/"
+        f"{quote(nodeid, safe='')}",
+        headers=jwt_header(seed),
+    )
+    assert detail.status_code == 200, detail.text
+    card = detail.json()["verification"]
+    assert card["title"] == "租户隔离失效"
+    assert card["steps"] == ["切换 tenantId=2 查询"]
+    assert card["severity"] == "S2"
+
+
+def test_case_har_falls_back_to_exchanges(client: TestClient, seed) -> None:
+    """没有原始 HAR 附件时，导出接口用已上传的 exchanges 组装 HAR。"""
+    nodeid = "tests/test_har.py::test_case"
+    response = upload_run(
+        client, seed, "RUN-HAR", [case(nodeid, exchanges=[exchange()])]
+    )
+    assert response.status_code == 200, response.text
+    run_id = response.json()["run_id"]
+    url = (
+        f"/api/v1/projects/{seed.project_id}/runs/{run_id}/cases/"
+        f"{quote(nodeid, safe='')}/har"
+    )
+    har = client.get(url, headers=jwt_header(seed, "admin"))
+    assert har.status_code == 200, har.text
+    body = har.json()
+    assert body["log"]["version"] == "1.2"
+    assert body["log"]["entries"][0]["request"]["method"] == "GET"
+    assert body["log"]["entries"][0]["response"]["status"] == 500
 
 
 def test_platform_finding_clusters_and_reopens_defect(client: TestClient, seed) -> None:
@@ -981,6 +1036,8 @@ def test_ticket_failure_creates_finding_from_scenario(client: TestClient, seed) 
     assert root["expected"] == ticket["scenario"]["then"]
     assert root["expectedSource"] == "scenario"
     assert root["actual"] == "HTTP 500" and root["evidence"] == [0]
+    assert root["report"]["observed"]["httpStatus"] == 500
+    assert root["summary"] == "HTTP 500"
     assert root["requirementSectionKey"] == ticket["sectionKey"]
 
     no_evidence_body = run_body("RUN-NO-EVIDENCE", [case(node) for node in nodes])
@@ -996,6 +1053,77 @@ def test_ticket_failure_creates_finding_from_scenario(client: TestClient, seed) 
         reason.startswith("evidence_required:")
         for reason in no_evidence.json()["rework_reasons"]
     )
+
+
+def test_ticket_finding_uses_ai_defect_report(client: TestClient, seed) -> None:
+    """AI 缺陷报告卡的标题/步骤/实际/预期/级别优先于平台默认值。"""
+    configure_test_repo(client, seed)
+    client.post(
+        f"/api/v1/projects/{seed.project_id}/requirements",
+        headers=jwt_header(seed, "admin"),
+        json={
+            "external_id": "REQ-DEFECT-FAIL",
+            "title": "登录",
+            "content_md": "# 登录\n## 密码登录\n支持账号密码登录",
+        },
+    )
+    ticket = client.get("/ingest/v1/tickets/next", headers=token_header(seed)).json()
+    nodes = ticket_nodes(ticket, ticket["quota"])
+    assert catalog_ticket_cases(client, seed, ticket, nodes, "cat-defect").status_code == 200
+    card = {
+        "title": "登录失败：返回业务码 500",
+        "steps": ["打开登录页", "提交账号密码"],
+        "actual": "HTTP 500 · 系统异常",
+        "expected": "HTTP 200 · code 0",
+        "severity": "S2",
+    }
+    body = run_body(
+        "RUN-DEFECT",
+        [case(node, exchanges=[exchange()], verification=card) for node in nodes],
+    )
+    body["run"]["started_at"] = utcnow().isoformat()
+    body["ticket_id"] = ticket["ticketId"]
+    failed = client.post(
+        "/ingest/v1/runs",
+        headers={**token_header(seed), "Idempotency-Key": "RUN-DEFECT"},
+        json=body,
+    )
+    assert failed.status_code == 200, failed.text
+    findings = client.get(
+        f"/api/v1/projects/{seed.project_id}/findings", headers=jwt_header(seed)
+    ).json()["items"]
+    root = next(
+        item for item in findings
+        if item["scenarioKey"] == ticket["scenario"]["key"]
+        and item["method"] == ticket["missingMethod"]
+    )
+    assert root["title"] == card["title"]
+    assert root["actual"] == card["actual"] and root["summary"] == card["actual"]
+    assert root["expected"] == card["expected"]
+    assert root["report"]["steps"] == card["steps"]
+    assert root["suggestedSeverity"] == "major"
+
+    card2 = {**card, "title": "登录失败（二次）", "actual": "HTTP 500 · 二次", "steps": ["重试登录"]}
+    retry = run_body(
+        "RUN-DEFECT-2",
+        [case(node, exchanges=[exchange()], verification=card2) for node in nodes],
+    )
+    retry["run"]["started_at"] = utcnow().isoformat()
+    retry["ticket_id"] = ticket["ticketId"]
+    again = client.post(
+        "/ingest/v1/runs",
+        headers={**token_header(seed), "Idempotency-Key": "RUN-DEFECT-2"},
+        json=retry,
+    )
+    assert again.status_code == 200, again.text
+    items = client.get(
+        f"/api/v1/projects/{seed.project_id}/findings", headers=jwt_header(seed)
+    ).json()["items"]
+    assert len(items) == 1
+    assert items[0]["title"] == card2["title"]
+    assert items[0]["actual"] == card2["actual"]
+    assert items[0]["report"]["steps"] == card2["steps"]
+    assert items[0]["runExternalId"] == "RUN-DEFECT-2"
 
 
 def test_ticket_cell_loop_closes_permission_gap(client: TestClient, seed) -> None:

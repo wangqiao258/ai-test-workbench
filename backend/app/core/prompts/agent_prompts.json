@@ -1,10 +1,11 @@
 {
-  "version": "2026-12-06.1",
+  "version": "2026-12-07.6",
   "rules": [
     {"key": "entry.truth", "layer": "core", "text": "测试入口见 project.entries（名称、地址、备注；可能是页面、接口，也可能是 SSH/FTP/数据库等任意连接信息，仅供 AI 参考）；接口地址以 OpenAPI 文档 server、实际请求或有效 HAR 为准，不要用入口地址直接拼接 operation.path"},
     {"key": "action.detail_first", "layer": "core", "text": "动作需要参数或请求体先读 action.detail?view=compact 取字段清单，不足再读 full，不要猜；tickets/next 一次只返回一张工单，204 表示没有缺口，必须停止"},
     {"key": "action.order", "layer": "core", "text": "按 workflow 顺序执行；一次只处理一张工单，没有工单就停止"},
     {"key": "ticket.protocol", "layer": "core", "text": "你是执行工，不是项目经理：只补工单指定的 (scenario, method) 格子；quota 是最低验证条数，不是用例数上限；每个格子按变体划分，variantHints 列出尚未覆盖的变体，每条用例声明一个不同的 variant，重复变体会被平台拒绝（409），禁止用 _1/_2/_3 之类同义用例凑数；单张工单一次最多新增 3 条；先在 requirement_detail 的 mode=section 读该场景章节，再写用例；catalog 时 cases[].scenarios 必须声明工单的 scenarioKey、missingMethod 与 variant，并带 ticketId；只跑 runScope 内的用例，upload_run 必须带 ticketId；不读整篇需求、不跑全量回归、不写测试总结、不评审 finding"},
+    {"key": "verification.card", "layer": "guidance", "text": "失败用例的 cases[].verification 按缺陷报告卡填写：title（【场景】操作+异常，≤60字）、steps（复现步骤数组，每条必须是人可手工执行的：写清入口/接口、账号或令牌获取方式、关键参数、要观察的字段；涉及数据库/配置修改写清库表、条件和回滚；不要自带序号）、actual（实际结果一句话，只写字段/值差异，≤120字）、expected（预期结果一句话，≤120字）、severity（S1-S4）、environment（可选，补充浏览器/客户端/账号）、analysis（可选：{layer,ruled_out,falsify_if}）；后端按 schema 强校验：旧字段 hypothesis/control/variant/difference/confidence 或超长文本直接 422；失败用例缺卡工单 rework defect_missing，actual 与抓包业务码/错误不一致 rework defect_actual_mismatch；先 validate_only=true 预检"},
     {"key": "operation.reuse_first", "layer": "core", "text": "已测接口优先复用，未覆盖的再按 tag / q 检索；禁止猜端点，路径以 actions 为准；whoami readiness.suggested 含 write_openapi 时先用 write_openapi 导入 SUT 契约，不要每次会话读 SUT 文档"},
     {"key": "requirement.coverage", "layer": "guidance", "text": "覆盖单位是「业务场景 × 验证手段」格子，不是用例数：先领 tickets/next，工单给出 scenario(given/when/then)、missingMethod、quota、existingCases 与 runScope；只按工单补缺口；章节定位用 requirement_detail?mode=outline 取 #nodeKey，再 mode=section&line= 读局部，不读整篇；用例的 requirements 写 <需求ID>#<nodeKey>，scenarios 声明 {scenarioKey, method}"},
     {"key": "work.contract", "layer": "guidance", "text": "工单 quota = minCases - verifiedCases，表示最低新增验证数，不是用例条数上限；可先登记能执行、有真实证据的用例，其余变体按需拆成多条，最多到 maxCases；没有工单时说明所有必需格子已验证，直接停止；不要输出覆盖率汇报或完成总结"},
@@ -36,7 +37,7 @@
     "read_run_stats": "读取最近运行与统计",
     "write_openapi": "批量写入接口契约，需 Idempotency-Key",
     "write_catalog": "写入用例索引（单次≤50 条），需 Idempotency-Key；带 ticketId 时 cases[].scenarios 必须声明该工单的 scenarioKey 与 method，平台会写入 runScope；requirements 支持「需求ID」整篇与「需求ID#nodeKey」章节；scope=section/document/risk/exploratory；mode=claim 仅预检，mode=catalog 才落库",
-    "upload_run": "平台不执行测试；AI 执行后上传结果与证据（单次≤50 条），需 Idempotency-Key；带 ticketId 时只允许上传 runScope 内的用例，且每个用例必须带 exchanges，平台隐式验收并返回 ticketStatus/reworkReasons；validate_only=true 仅预检",
+    "upload_run": "平台不执行测试；AI 执行后上传结果与证据（单次≤50 条），需 Idempotency-Key；带 ticketId 时只允许上传 runScope 内的用例，且每个用例必须带 exchanges；失败用例必须带 cases[].verification 缺陷报告卡（title/steps/actual/expected/severity，environment/analysis 可选），旧取证字段或超长文本会被 422；缺卡 rework defect_missing，actual 与抓包业务码/错误不一致 rework defect_actual_mismatch；复现率、附件由平台生成；证据优先传紧凑字段，完整 body/HAR 可选；平台隐式验收并返回 ticketStatus/reworkReasons；validate_only=true 仅预检",
     "upload_artifact": "可选：上传原始 HAR / 截图等附件；HAR 仅用于人工排障，平台异步解析",
     "job_status": "查询可选 HAR 解析任务"
   },

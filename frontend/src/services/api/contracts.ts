@@ -90,6 +90,7 @@ export interface BackendExchangeSummary {
 /** 详情比列表项多日志与完整交换列表。 */
 export interface BackendRunCaseDetail extends Omit<BackendRunCase, 'exchangeCount'> {
   logs: string[]
+  verification?: Record<string, unknown> | null
   exchanges: BackendExchangeSummary[]
 }
 

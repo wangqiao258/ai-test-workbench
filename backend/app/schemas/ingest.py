@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.core.frameworks import (
     AD_HOC_FRAMEWORK,
@@ -53,12 +53,26 @@ class CaseBase(BaseModel):
     scope: Literal["section", "document", "risk", "exploratory", "operation"] | None = None
 
 
+class DefectCardIn(BaseModel):
+    """AI 缺陷报告卡：旧取证字段会被 extra=forbid 直接 422 拒绝。"""
+
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(min_length=1, max_length=60)
+    steps: list[str] = Field(min_length=1, max_length=20)
+    actual: str = Field(min_length=1, max_length=120)
+    expected: str = Field(min_length=1, max_length=120)
+    severity: Literal["S1", "S2", "S3", "S4"]
+    environment: str | None = Field(default=None, max_length=200)
+    analysis: dict | None = None
+
+
 class CaseIn(CaseBase):
     framework: str = Field(default="", max_length=32)
     status: RunStatus
     duration_ms: int = Field(default=0, ge=0, le=2_147_483_647)
     error: str | None = None
     logs: list[str] = Field(default_factory=list, max_length=500)
+    verification: DefectCardIn | None = None
     exchanges: list[ExchangeIn] = Field(default_factory=list)
 
     @field_validator("framework")

@@ -62,6 +62,7 @@ function mapRunCase(
     durationMs: detail.durationMs,
     error: detail.error ?? undefined,
     logs: detail.logs,
+    verification: detail.verification ?? undefined,
     exchanges,
     exchangeCount: exchanges.length,
   }

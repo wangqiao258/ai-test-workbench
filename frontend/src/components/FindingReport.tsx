@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import type { FindingReportData } from '../types'
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -20,7 +19,6 @@ export function FindingReport({
   scenarioKey,
   method,
   expectedSource,
-  report,
   children,
 }: {
   summary: string
@@ -31,13 +29,11 @@ export function FindingReport({
   scenarioKey?: string
   method?: string
   expectedSource?: string
-  report?: FindingReportData
   children?: ReactNode
 }) {
-  const environment = Object.entries(report?.environment ?? {})
-    .filter(([, value]) => value)
-    .map(([key, value]) => `${key}=${value}`)
-    .join(' / ')
+  const conclusion = summary.includes('验证未通过；')
+    ? summary.replace(/验证未通过；.*$/, '验证未通过')
+    : summary
   return (
     <>
       {(scenarioKey || method) && (
@@ -45,21 +41,13 @@ export function FindingReport({
           {`${method || '—'} · ${scenarioKey || '—'}${expectedSource ? ` · 预期来自${expectedSource}` : ''}`}
         </Field>
       )}
-      {report?.version === 'bug-contract-v1' && (
-        <>
-          <Field label="复现">
-            {`${report.repro || '—'}${report.steps?.length ? `；步骤：${report.steps.join(' → ')}` : ''}`}
-          </Field>
-          {environment && <Field label="环境">{environment}</Field>}
-        </>
-      )}
-      <Field label="结论">{summary || '—'}</Field>
+      <Field label="结论">{conclusion || '—'}</Field>
       <Field label="影响">{impact || '—'}</Field>
       <Field label="预期 vs 实际">
         {`预期：${expected || '未提供'}；实际：${actual || '未提供'}`}
       </Field>
       {children}
-      <Field label="根因（人工补充）">{rootCause || '—'}</Field>
+      {rootCause && <Field label="根因（人工补充）">{rootCause}</Field>}
     </>
   )
 }

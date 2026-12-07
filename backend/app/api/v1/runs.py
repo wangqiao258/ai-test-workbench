@@ -1,14 +1,15 @@
+import json
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_membership
 from app.core.errors import ApiError
 from app.db.models.identity import ProjectMember
-from app.db.models.run import Artifact
+from app.db.models.run import Exchange
 from app.db.session import get_db
 from app.schemas.query import (
     ExchangeDetailOut,
@@ -27,7 +28,6 @@ from app.services.runs import (
 from app.services.runs import (
     list_run_cases as list_run_cases_service,
 )
-from app.services.storage import get_storage
 
 router = APIRouter(prefix="/projects/{project_id}/runs", tags=["query"])
 
@@ -69,26 +69,56 @@ def get_exchange(
     return exchange_detail(db, load_exchange(db, run_case, index))
 
 
-@router.get("/{run_ref}/cases/{nodeid:path}/har")
+@router.get("/{run_ref}/cases/{nodeid:path}/har", response_model=None)
 def get_case_har(
     project_id: UUID,
     run_ref: str,
     nodeid: str,
     _: ProjectMember = Depends(get_membership),
     db: Session = Depends(get_db),
-) -> FileResponse:
-    run_case = resolve_run_case(db, resolve_run(db, project_id, run_ref), nodeid)
-    artifact = db.scalar(
-        select(Artifact)
-        .where(Artifact.run_case_id == run_case.id, Artifact.kind == "har")
-        .order_by(Artifact.created_at.desc())
-    )
-    if artifact is None:
-        raise ApiError(404, "har_not_found", "该用例没有原始 HAR")
-    return FileResponse(
-        get_storage().root / artifact.storage_key,
-        media_type=artifact.content_type or "application/json",
-        filename=artifact.filename,
+) -> Response:
+    run = resolve_run(db, project_id, run_ref)
+    run_case = resolve_run_case(db, run, nodeid)
+    exchanges = db.scalars(
+        select(Exchange)
+        .where(Exchange.run_case_id == run_case.id)
+        .order_by(Exchange.exchange_index)
+    ).all()
+    if not exchanges:
+        raise ApiError(404, "har_not_found", "该用例没有可导出的交换记录")
+    entries = [
+        {
+            "startedDateTime": run.started_at.isoformat(),
+            "time": item.elapsed_ms,
+            "request": {
+                "method": item.method, "url": item.url, "httpVersion": "HTTP/1.1",
+                "cookies": [], "headers": item.request_headers or [],
+                "queryString": [], "headersSize": -1,
+                "bodySize": len(item.request_body or ""),
+                "postData": {"mimeType": "application/json", "text": item.request_body or ""},
+            },
+            "response": {
+                "status": item.status_code or 0, "statusText": "",
+                "httpVersion": "HTTP/1.1", "cookies": [],
+                "headers": item.response_headers or [],
+                "content": {
+                    "size": len(item.response_body or ""),
+                    "mimeType": "application/json", "text": item.response_body or "",
+                },
+                "redirectURL": "", "headersSize": -1,
+                "bodySize": len(item.response_body or ""),
+            },
+            "cache": {},
+            "timings": {"send": 0, "wait": item.elapsed_ms, "receive": 0},
+        }
+        for item in exchanges
+    ]
+    payload = {"log": {"version": "1.2", "entries": entries,
+                       "creator": {"name": "AI Test Workbench", "version": "1.0"}}}
+    return Response(
+        content=json.dumps(payload, ensure_ascii=False),
+        media_type="application/json",
+        headers={"Content-Disposition": 'attachment; filename="evidence.har"'},
     )
 
 

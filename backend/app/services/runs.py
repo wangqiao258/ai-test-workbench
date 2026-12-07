@@ -149,6 +149,7 @@ def run_case_detail(
             truncate_text(item, body_limit) or ""
             for item in (run_case.logs or [])
         ],
+        verification=run_case.verification,
         exchanges=[
             ExchangeSummaryOut(
                 index=exchange.exchange_index,
