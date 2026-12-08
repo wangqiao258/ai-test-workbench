@@ -21,7 +21,7 @@ dependencies = [
     "python-multipart>=0.0.9",
     "PyYAML>=6",
     # FastAPI 0.165 的 telemetry 与 opentelemetry-api 1.46 不兼容，固定到 1.45.x。
-    "opentelemetry-api<1.46",
+    "opentelemetry-api<1.47",
 ]
 
 [project.optional-dependencies]
