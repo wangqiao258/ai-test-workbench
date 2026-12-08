@@ -284,7 +284,6 @@ export function DefectsView({ data, nav, navigate, onStatusChange, onToast, hasM
                         scenarioKey={finding.scenarioKey}
                         method={finding.method}
                         expectedSource={finding.expectedSource}
-                        report={finding.report}
                       />
                     </div>
                   </section>

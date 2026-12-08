@@ -11,12 +11,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ApiError
-from app.core.secrets import decrypt_secret
 from app.core.security import decode_access_token, hash_api_token
 from app.core.time import utcnow
 from app.db.models.identity import AppUser, ProjectMember
 from app.db.models.project import ApiToken, Project
-from app.db.models.review import AiTicket
 from app.db.session import get_db
 
 _bearer = HTTPBearer(auto_error=False)
@@ -175,69 +173,20 @@ class ReadContext:
     project: Project
     scopes: frozenset[str]
     token_id: UUID | None = None
-    ticket_resource: str | None = None
-    ticket_run: str | None = None
-    ticket_nodeid: str | None = None
-
-
-def _ticket_distance(left: str, right: str) -> int:
-    previous = list(range(len(right) + 1))
-    for i, char in enumerate(left, 1):
-        current = [i]
-        for j, other in enumerate(right, 1):
-            current.append(min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (char != other)))
-        previous = current
-    return previous[-1]
-
-
-def _load_ticket(db: Session, token: str) -> AiTicket:
-    """按短票据定位资源；容忍 1-2 个字符改动（AI 转抄常见），只在唯一命中时自动修复。"""
-    now = utcnow()
-    row = db.scalar(select(AiTicket).where(AiTicket.token_hash == hash_api_token(token)))
-    if row is None and 18 <= len(token) <= 26:
-        active = db.scalars(select(AiTicket).where(AiTicket.expires_at > now).limit(300)).all()
-        near = [t for t in active if _ticket_distance(decrypt_secret(t.token_ciphertext), token) <= 2]
-        if len(near) > 1:
-            raise ApiError(401, "ticket_ambiguous", "票据匹配到多条记录，请重新复制完整链接")
-        row = near[0] if near else None
-    if row is None:
-        raise ApiError(401, "ticket_unknown", "票据不存在，可能复制时被改写，请重新点击「复制给 AI」")
-    if row.expires_at > now:
-        return row
-    raise ApiError(
-        401,
-        "ticket_expired",
-        "票据已过期，请重新点击「复制给 AI」获取新票据",
-        {"expiresAt": row.expires_at.isoformat(), "now": now.isoformat()},
-    )
 
 
 def get_read_context(
     request: Request,
     x_project_token: str | None = Depends(_project_token),
-    ticket: str | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> ReadContext:
-    """只读查询同时接受项目 Token 与短时效票据；票据权限固定为只读。"""
+    """只读查询使用项目 Token；权限由 scope 决定。"""
     if x_project_token:
         context = _load_token_context(db, x_project_token, request)
         return ReadContext(
             project=context.project, scopes=context.scopes, token_id=context.token_id
         )
-    if ticket:
-        row = _load_ticket(db, ticket)
-        project = db.get(Project, row.project_id)
-        if project is None:
-            raise ApiError(401, "ticket_unknown", "票据对应的项目不存在")
-        request.state.project_id = str(project.id)
-        return ReadContext(
-            project=project,
-            scopes=frozenset({SCOPE_RUNS_READ, SCOPE_ASSETS_READ}),
-            ticket_resource=row.resource,
-            ticket_run=row.run_ref,
-            ticket_nodeid=row.nodeid,
-        )
-    raise ApiError(401, "missing_credentials", "缺少 X-Project-Token 或 ticket")
+    raise ApiError(401, "missing_credentials", "缺少 X-Project-Token")
 
 
 def require_read_context(*required: str):

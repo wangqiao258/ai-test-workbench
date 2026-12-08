@@ -73,8 +73,9 @@ export async function fetchJson<T>(
 
 export async function download(path: string, filename: string): Promise<void> {
   const url = URL.createObjectURL(await (await request(path)).blob())
-  Object.assign(document.createElement('a'), { href: url, download: filename }).click()
-  URL.revokeObjectURL(url)
+  const link = Object.assign(document.createElement('a'), { href: url, download: filename })
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 export async function login(

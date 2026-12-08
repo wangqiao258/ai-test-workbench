@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import type { AppData, Defect, Finding, Navigate, NavState, Run, ToastTone, Verdict } from '../types'
+import type { AppData, Defect, Exchange, Finding, Navigate, NavState, Run, ToastTone, Verdict } from '../types'
 import { cmpSeverityThenTime, findingTarget, formatDateTime, latestOccurrence, occurrenceForCase } from '../utils/format'
-import { EmptyState, FindingTypeBadge, Icon, Segmented, SeverityBadge, VerdictStamp } from './ui'
-import { FindingReport } from './FindingReport'
+import { EmptyState, FindingTypeBadge, Icon, Segmented, VerdictStamp } from './ui'
+import { DefectReport } from './DefectReport'
 
 interface Props {
   run: Run
@@ -12,6 +12,8 @@ interface Props {
   navigate: Navigate
   onJudge: (id: string, verdict: Verdict, note: string) => Promise<{ finding: Finding; defect?: Defect }>
   onToast: (text: string, tone?: ToastTone) => void
+  verification?: Record<string, unknown>
+  exchanges?: Exchange[]
   open?: boolean
   onClose?: () => void
 }
@@ -24,7 +26,19 @@ function findingVerdict(status: Finding['status']): Verdict {
   return 'false-positive'
 }
 
-export function FindingsPanel({ run, nodeid, data, nav, navigate, onJudge, onToast, open, onClose }: Props) {
+export function FindingsPanel({
+  run,
+  nodeid,
+  data,
+  nav,
+  navigate,
+  onJudge,
+  onToast,
+  verification,
+  exchanges,
+  open,
+  onClose,
+}: Props) {
   const [filter, setFilter] = useState<Filter>('pending')
   const [verdict, setVerdict] = useState<Verdict | null>(null)
   const [note, setNote] = useState('')
@@ -89,9 +103,9 @@ export function FindingsPanel({ run, nodeid, data, nav, navigate, onJudge, onToa
     <aside className={`pane pane-right ${open ? 'is-open' : ''}`}>
       <div className="trial-head">
         <div>
-          <span className="eyebrow">AI ANALYSIS / 评审</span>
-          <h2>AI 评审</h2>
-          <p>审阅左侧选中用例的 AI 发现。</p>
+          <span className="eyebrow">DEFECT REPORT / 缺陷</span>
+          <h2>缺陷报告</h2>
+          <p>审阅左侧选中用例的缺陷报告，确认后生成缺陷。</p>
         </div>
         <div className="trial-head-actions">
           {onClose && (
@@ -105,7 +119,7 @@ export function FindingsPanel({ run, nodeid, data, nav, navigate, onJudge, onToa
       <div className="trial-body">
         <div className="findings-head">
           <h3>
-            本用例 AI 发现
+            本用例缺陷报告
             <span className="count-pill">{caseFindings.length}</span>
           </h3>
           <Segmented
@@ -136,7 +150,6 @@ export function FindingsPanel({ run, nodeid, data, nav, navigate, onJudge, onToa
                 >
                   <div className="finding-top">
                     <FindingTypeBadge type={finding.type} />
-                    <SeverityBadge severity={finding.suggestedSeverity} />
                     {!!finding.method && <span className="warn-chip">{finding.method}</span>}
                     {finding.expectedSource === 'legacy' && <span className="warn-chip">历史格式</span>}
                     {finding.occurrenceCount > 1 && <span className="warn-chip">{finding.occurrenceCount} 次复现</span>}
@@ -149,83 +162,16 @@ export function FindingsPanel({ run, nodeid, data, nav, navigate, onJudge, onToa
                       <Icon name="file" size={12} />
                       {(current?.nodeid ?? finding.nodeid).split('::')[1] ?? current?.nodeid ?? finding.nodeid}
                     </span>
-                    {typeof current?.exchangeIndex === 'number' && (
-                      <button
-                        type="button"
-                        className="inline-link"
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          navigate(target)
-                        }}
-                      >
-                        第 {current.exchangeIndex + 1} 次交换
-                      </button>
-                    )}
                   </div>
 
                   {active && (
                     <div className="finding-detail">
-                      <FindingReport
-                        summary={finding.summary}
-                        impact={finding.impact}
-                        expected={current?.expected || finding.expected}
-                        actual={current?.actual || finding.actual}
-                        rootCause={finding.rootCause}
-                        scenarioKey={finding.scenarioKey}
-                        method={finding.method}
-                        expectedSource={finding.expectedSource}
-                        report={current?.report || finding.report}
-                      >
-                        {!!current?.evidence?.length && (
-                          <div className="finding-field">
-                            <span className="field-label">证据位置</span>
-                            <div className="case-row-meta">
-                              {current.evidence.map((index, position) => (
-                                <button
-                                  key={`${index}-${position}`}
-                                  type="button"
-                                  className="inline-link"
-                                  onClick={(event) => {
-                                    event.stopPropagation()
-                                    navigate({
-                                      exchangeIndex: index,
-                                      evidenceNodeid: current.nodeid,
-                                      findingId: current.id,
-                                    })
-                                  }}
-                                >
-                                  步骤 {position + 1} · 第 {index + 1} 次
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                        {finding.occurrences.length > 1 && (
-                          <div className="finding-field">
-                            <span className="field-label">回归记录 {finding.occurrences.length} 次</span>
-                            <div className="case-row-meta">
-                              {finding.occurrences.map((occurrence) => (
-                                <button
-                                  key={occurrence.id}
-                                  type="button"
-                                  className="inline-link"
-                                  onClick={(event) => {
-                                    event.stopPropagation()
-                                    navigate({
-                                      runId: occurrence.runId,
-                                      evidenceNodeid: occurrence.nodeid,
-                                      exchangeIndex: occurrence.exchangeIndex ?? 0,
-                                      findingId: occurrence.id,
-                                    })
-                                  }}
-                                >
-                                  {occurrence.runId} · {formatDateTime(occurrence.createdAt)}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </FindingReport>
+                      <DefectReport
+                        finding={finding}
+                        run={run}
+                        exchanges={exchanges}
+                        verification={verification}
+                      />
 
                       {isPending ? (
                         <div className="judge-form">
@@ -234,41 +180,24 @@ export function FindingsPanel({ run, nodeid, data, nav, navigate, onJudge, onToa
                             <span className="judge-hint">确认后才会生成缺陷</span>
                           </div>
                           <div className="verdict-buttons">
-                            <button
-                              type="button"
-                              className={`verdict-btn verdict-btn-confirm ${verdict === 'confirm' ? 'is-active' : ''}`}
-                              onClick={(event) => {
-                                event.stopPropagation()
-                                setVerdict('confirm')
-                              }}
-                            >
-                              <Icon name="check" size={14} />
-                              确认缺陷
-                            </button>
-                            <button
-                              type="button"
-                              className={`verdict-btn verdict-btn-reject ${verdict === 'reject' ? 'is-active' : ''}`}
-                              onClick={(event) => {
-                                event.stopPropagation()
-                                setVerdict('reject')
-                              }}
-                            >
-                              <Icon name="x" size={14} />
-                              驳回
-                            </button>
-                            <button
-                              type="button"
-                              className={`verdict-btn verdict-btn-false ${
-                                verdict === 'false-positive' ? 'is-active' : ''
-                              }`}
-                              onClick={(event) => {
-                                event.stopPropagation()
-                                setVerdict('false-positive')
-                              }}
-                            >
-                              <Icon name="alert" size={14} />
-                              误报
-                            </button>
+                            {([
+                              ['confirm', '确认缺陷', 'check', 'verdict-btn-confirm'],
+                              ['reject', '驳回', 'x', 'verdict-btn-reject'],
+                              ['false-positive', '误报', 'alert', 'verdict-btn-false'],
+                            ] as const).map(([value, label, icon, tone]) => (
+                              <button
+                                key={value}
+                                type="button"
+                                className={`verdict-btn ${tone} ${verdict === value ? 'is-active' : ''}`}
+                                onClick={(event) => {
+                                  event.stopPropagation()
+                                  setVerdict(value)
+                                }}
+                              >
+                                <Icon name={icon} size={14} />
+                                {label}
+                              </button>
+                            ))}
                           </div>
                           <textarea
                             className="textarea"
@@ -326,17 +255,17 @@ export function FindingsPanel({ run, nodeid, data, nav, navigate, onJudge, onToa
               icon="shield"
               title={
                 caseFindings.length === 0
-                  ? '本用例没有 AI 发现'
+                  ? '本用例没有缺陷报告'
                   : filter === 'pending'
-                    ? '本用例的发现已全部评审'
-                    : '本用例暂无已处理发现'
+                    ? '本用例的缺陷报告已全部评审'
+                    : '本用例暂无已处理报告'
               }
               description={
                 caseFindings.length === 0
-                  ? '展开下方「本批次其他发现」查看其他用例，或切换到有发现的用例。'
+                  ? '展开下方「本批次其他发现」查看其他用例，或切换到有报告的用例。'
                   : filter === 'pending'
                     ? '切换「已处理」回看评审记录。'
-                    : '外部分析流水线尚未写入该用例的发现。'
+                    : 'AI 尚未为该用例提交缺陷报告。'
               }
               action={
                 filter === 'pending' && caseFindings.length > 0 ? (

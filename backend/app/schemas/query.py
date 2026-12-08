@@ -51,6 +51,7 @@ class RunCaseDetailOut(ApiModel):
     duration_ms: int
     error: str | None = None
     logs: list[str]
+    verification: dict | None = None
     exchanges: list[ExchangeSummaryOut]
     exchange_count: int = 0
 
@@ -77,15 +78,6 @@ class ExchangeDetailOut(ApiModel):
     request: ExchangeRequestOut
     response: ExchangeResponseOut
     error: str | None = None
-
-
-class AnalysisQueryOut(ApiModel):
-    run_id: UUID
-    analyzer: str
-    model: str
-    generated_at: datetime
-    summary: str
-    finding_count: int
 
 
 class RequirementRefOut(ApiModel):

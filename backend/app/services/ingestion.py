@@ -166,6 +166,7 @@ def ingest_run(
         run_case.duration_ms = case.duration_ms
         run_case.error_text = case.error
         run_case.logs = case.logs
+        run_case.verification = case.verification.model_dump() if case.verification else None
         db.flush()
 
         if test_case is not None:

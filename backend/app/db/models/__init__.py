@@ -1,4 +1,4 @@
-from app.db.models.analysis import Analysis, Finding  # noqa: F401
+from app.db.models.analysis import Finding  # noqa: F401
 from app.db.models.asset import (  # noqa: F401
     CaseOperationMarker,
     CaseScenarioMarker,

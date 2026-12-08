@@ -76,7 +76,7 @@ export function RunTrialView({
   onLoadMoreRuns,
 }: Props) {
   const [onlyFailed, setOnlyFailed] = useState(false)
-  const [trialOpen, setTrialOpen] = useState(false)
+  const [trialOpen, setTrialOpen] = useState(Boolean(nav.findingId))
   const [caseDetails, setCaseDetails] = useState<Record<string, RunCase>>({})
   const [casesByRun, setCasesByRun] = useState<Record<string, RunCase[]>>({})
 
@@ -191,21 +191,18 @@ export function RunTrialView({
     )
   }
   const activeRunCase = detail ?? runCase
-  const runFindings = data.findings.filter((item) => item.isClusterRoot && occurrenceForRun(item, run.id))
-  const caseFindings = runFindings.filter((item) => occurrenceForCase(item, run.id, runCase.nodeid))
-  const pendingCount = caseFindings.filter((item) => item.status === 'pending').length
 
   const openTrial = () => {
-    const casePending = data.findings.filter(
-      (item) => item.isClusterRoot && item.status === 'pending' && occurrenceForCase(item, run.id, runCase.nodeid)
-    )
+    const caseFindings = data.findings
+      .filter((item) => item.isClusterRoot && occurrenceForCase(item, run.id, runCase.nodeid))
+      .sort(cmpSeverityThenTime)
     const target =
-      casePending.find((item) => item.id === nav.findingId) ?? casePending.sort(cmpSeverityThenTime)[0]
+      caseFindings.find((item) => item.id === nav.findingId) ??
+      caseFindings.find((item) => item.status === 'pending') ??
+      caseFindings[0]
     if (target) {
       const next = findingTarget(target, occurrenceForCase(target, run.id, runCase.nodeid))
-      if (next.findingId !== nav.findingId) {
-        navigate(next)
-      }
+      if (next.findingId !== nav.findingId) navigate(next)
     }
     setTrialOpen(true)
   }
@@ -360,7 +357,6 @@ export function RunTrialView({
             navigate={navigate}
             runId={run.id}
             runCase={activeRunCase}
-            pendingCount={pendingCount}
             loading={!detail}
             onOpenTrial={openTrial}
             onToast={onToast}
@@ -376,6 +372,8 @@ export function RunTrialView({
             navigate={navigate}
             onJudge={onJudge}
             onToast={onToast}
+            verification={activeRunCase.verification}
+            exchanges={activeRunCase.exchanges}
             open={trialOpen}
             onClose={() => setTrialOpen(false)}
           />

@@ -18,30 +18,6 @@ from app.core.time import utcnow
 from app.db.base import Base
 
 
-class Analysis(Base):
-    __tablename__ = "analysis"
-
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    project_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("project.id", ondelete="CASCADE"), nullable=False, index=True
-    )
-    run_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("run.id", ondelete="CASCADE"),
-        nullable=False,
-        unique=True,
-    )
-    analyzer: Mapped[str] = mapped_column(String(120), nullable=False, default="")
-    model: Mapped[str] = mapped_column(String(120), nullable=False, default="")
-    generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    summary: Mapped[str] = mapped_column(Text, nullable=False, default="")
-    payload: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=utcnow, onupdate=utcnow
-    )
-
-
 class Finding(Base):
     __tablename__ = "finding"
     __table_args__ = (

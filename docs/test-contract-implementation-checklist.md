@@ -199,3 +199,7 @@ AITEST_RUN_INTEGRATION=1 pytest tests/integration/test_workbench_flows.py -q
 - 2026-12-06：P5 Phase 1 完成。`tickets/next` 替换 `requirements/next`；新增 `work_ticket` / `case_scenario_marker`；catalog 绑定 ticket 与格子、写 runScope；run 带 `ticket_id` 隐式验收，scope 外/无证据/失败/章节哈希变化均 rework；whoami 改为 `workTicket`；AI actions 移除 findings/review/analysis；提示词升级 `2026-12-06.1`。
 - 2026-12-06：P5 Phase 2 完成。失败格子自动生成 finding（expected 来自场景 then，actual 来自 run/证据，聚类同场景同手段）；finding 增加 scenarioKey/method/expectedSource；评审 UI 显示验证格子；旧 analysis 端点保留兼容但不再暴露给 AI。
 - 2026-12-06：Bug Contract v1 完成。删除 AI analysis 写入端点、`AnalysisIn/FindingIn` 与 `analysis:write` scope；findings 只由失败 ticket run + 场景 + 证据生成；finding 新增 `report`（版本/步骤/环境/复现/失败签名），旧 finding 标记 `legacy`；无场景失败只留在 run/evidence，不生成 bug。
+- 2026-12-07：证据页单源化。finding 只在评审抽屉展示，证据区只保留断言/交换/日志；finding actual 改为业务码/HTTP 状态，summary 不再拼接 actual，report 增加 observed；提示词升级 `2026-12-07.2`。
+- 2026-12-07：缺陷报告卡 v1。AI 的 `cases[].verification` 改为缺陷报告卡（title/steps/actual/expected/severity，environment/analysis 可选）；平台生成环境/复现率/附件并校验实际结果；评审抽屉用缺陷报告替换验证格子与 AI 取证；提示词升级 `2026-12-07.3`。
+- 2026-12-07：缺陷报告卡后端强制。`CaseIn.verification` 改为严格 `DefectCardIn`（title/steps/actual/expected/severity，extra=forbid），旧 hypothesis/control/variant/difference/confidence 与超长文本直接 422；失败用例缺卡 rework `defect_missing`，actual 与抓包业务码/错误不一致 rework `defect_actual_mismatch`；提示词升级 `2026-12-07.5`。
+- 2026-12-07：工单重跑更新 finding。同一 ticket+case 的 finding 已存在但 run 不同（rework 后重跑）时不再跳过，而是用新 run 的缺陷报告和证据就地更新 finding，避免“AI 已写入但新 run 看不到报告”。

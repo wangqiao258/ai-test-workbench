@@ -188,6 +188,7 @@ export interface RunCase {
   durationMs: number
   error?: string
   logs: string[]
+  verification?: Record<string, unknown>
   exchanges: Exchange[]
   exchangeCount: number
 }
@@ -214,13 +215,6 @@ export interface Run {
   casesLoaded?: boolean
 }
 
-export interface FindingReportData {
-  version?: string
-  steps?: string[]
-  environment?: Record<string, string>
-  repro?: string
-}
-
 /** 单次发现：集群里每次复现都长这样。 */
 export interface FindingOccurrence {
   id: string
@@ -241,7 +235,6 @@ export interface FindingOccurrence {
   scenarioKey?: string
   method?: string
   expectedSource?: string
-  report?: FindingReportData
   status: FindingStatus
   defectId?: string
   createdAt: string
