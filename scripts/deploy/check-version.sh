@@ -3,7 +3,7 @@
 # 用于部署脚本或人工检查；不放进 systemd，避免 tag workflow 延迟时服务起不来。
 set -euo pipefail
 
-REPO="${REPO:-/root/ai-test-workbench}"
+REPO="${REPO:-/opt/ai-test-workbench}"
 ENV_FILE="$REPO/version.env"
 
 cd "$REPO"

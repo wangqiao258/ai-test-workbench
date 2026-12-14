@@ -205,3 +205,4 @@ AITEST_RUN_INTEGRATION=1 pytest tests/integration/test_workbench_flows.py -q
 - 2026-12-07：工单重跑更新 finding。同一 ticket+case 的 finding 已存在但 run 不同（rework 后重跑）时不再跳过，而是用新 run 的缺陷报告和证据就地更新 finding，避免“AI 已写入但新 run 看不到报告”。
 - 2026-12-08：版本同步与部署校验。`scripts/deploy/sync-version.sh` 先 `git fetch --tags` 再同步 `version.env`；`check-version.sh` 校验 HEAD 有 tag 且版本一致；`update-vm.sh` 更新 main 后等待 Release Tag、校验版本再重启服务，避免代码已更新但界面仍显示旧版本。
 - 2026-12-14：证据区「关键/验证」标记只在证据是请求子集时渲染；平台生成的 finding 把全部交换记为证据，原先每行都带标记等于没有标记。用例覆盖列表由「加载更多」改为页码分页（默认每页 20 条，可选 10/20/50/100，支持跳转到指定页，筛选后回到第一页）。
+- 2026-12-14：部署脚本对齐实际布局。`update-vm.sh` 的仓库路径改为 `/opt/ai-test-workbench`，重启目标改为 `ai-test-workbench.service`（runner 仅在已启用时重启），并补上此前缺失的前端重建：构建到 `dist.new` 再原子切换，保留 `dist.prev` 供回滚；git 与构建改以仓库属主身份执行。`sync-version.sh` / `check-version.sh` 的默认仓库路径同步修正。
