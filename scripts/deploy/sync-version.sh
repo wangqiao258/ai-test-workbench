@@ -3,7 +3,7 @@
 # tag 不会随分支 fetch 自动更新，必须显式拉取，否则 VM 会一直显示旧版本。
 set -euo pipefail
 
-REPO="${REPO:-/root/ai-test-workbench}"
+REPO="${REPO:-/opt/ai-test-workbench}"
 ENV_FILE="$REPO/version.env"
 
 cd "$REPO"
