@@ -37,7 +37,7 @@ import json
 import os
 import re
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -691,7 +691,13 @@ def main(argv: list[str] | None = None) -> int:
             "门禁自身没跑起来，与'超标'是两回事。修好统计再重跑。",
         )
         if args.json:
-            print(json.dumps({"counts": {}, "floors": {}, "budget": {}, "problems": [problem.__dict__]}, ensure_ascii=False, indent=2))
+            payload = {
+                "counts": {},
+                "floors": {},
+                "budget": {},
+                "problems": [problem.__dict__],
+            }
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
         else:
             print(f"  [{problem.rule}] {problem.message}")
             print(f"         {problem.hint}")

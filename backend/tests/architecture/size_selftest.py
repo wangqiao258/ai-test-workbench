@@ -479,10 +479,9 @@ def t_update_budget_requires_reason() -> None:
     write(root, "backend/app/services/dead2.py", "def unused_two():\n    return None\n")
     budget = root / "size_budget.json"
     data = size.measure(root)
-    size.write_budget(
-        budget,
-        _budget_payload(data, counts={**data["counts"], "unused_exports": data["counts"]["unused_exports"] - 1}),
-    )
+    tighter = dict(data["counts"])
+    tighter["unused_exports"] = data["counts"]["unused_exports"] - 1
+    size.write_budget(budget, _budget_payload(data, counts=tighter))
     before = budget.read_text(encoding="utf-8")
     with local_env():
         rc = size.main(["--root", str(root), "--budget", str(budget), "--update-budget"])
