@@ -1,7 +1,14 @@
 name: Size Gate
 
-# 减法门禁：代码体量与功能面只允许下降。
-# 与 arch-gate 分工：arch-gate 管结构是否正确，size-gate 管体量是否在缩小。
+# 减法门禁：只盯"坏东西"的数量，不盯总行数。
+#
+# 与 arch-gate 分工：arch-gate 管结构（分层、契约漂移、跨文件重复指纹），
+# size-gate 管熵（未使用导出、孤儿文件、超限文件/函数、未调用端点、超长行）。
+#
+# 为什么不再有 npm ci：全部统计基于 Python AST 与文本，不依赖 Prettier。
+# 依赖越少，红灯的含义越纯——以前 npm 装不上会让"体量超标"和"门禁坏了"
+# 混成同一个红，dependabot 的 PR 就吃过这个亏。
+# 顺带的好处：本地 pre-commit 跑的就是这一条命令，不再有"本地过、CI 红"。
 
 on:
   push:
@@ -9,12 +16,16 @@ on:
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: size-gate-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 jobs:
-  size-gate:
-    name: 体量门禁
+  entropy-gate:
+    name: 熵门禁
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -27,38 +38,14 @@ jobs:
       - name: 门禁自检
         run: python backend/tests/architecture/size_selftest.py
 
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "22"
-          cache: "npm"
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: 安装前端依赖
-        working-directory: frontend
-        run: npm ci
-
-      - name: 体量预算检查
+      - name: 熵预算检查
         run: python backend/tests/architecture/size_rules.py --root . --budget backend/size_budget.json
 
-      # 体量下降时提示收紧预算，避免预算长期虚高失去约束力。
-      - name: 提示收紧预算
+      # 基线偏松时提示收紧，避免基线与实测长期脱节后失去约束力。
+      # 逻辑在脚本的 --hint 里，不在 workflow 里拼 shell + heredoc：
+      # 那种写法本地没法复现，出问题只会体现在 CI 日志里。
+      - name: 提示收紧基线
         if: success()
-        run: |
-          python backend/tests/architecture/size_rules.py --root . --budget backend/size_budget.json --json > /tmp/size.json || true
-          python - <<'PY'
-          import json, pathlib
-          data = json.loads(pathlib.Path("/tmp/size.json").read_text())
-          m, b = data["metrics"], data["budget"]
-          slack = {
-              k: b[k] - m[k]
-              for k in b
-              if k in m and b[k] > m[k] and k not in ("test_files", "test_functions")
-          }
-          if slack:
-              print("以下预算项已偏松，可在本次提交中收紧：")
-              for k, v in sorted(slack.items(), key=lambda x: -x[1]):
-                  print(f"  {k}: 实测 {m[k]}，预算 {b[k]}（余量 {v}）")
-              print("\n收紧方式：python backend/tests/architecture/size_rules.py --root . --budget backend/size_budget.json --update-budget")
-          else:
-              print("预算与实测一致。")
-          PY
+        run: >-
+          python backend/tests/architecture/size_rules.py
+          --root . --budget backend/size_budget.json --hint

@@ -50,6 +50,7 @@ npm run dev
 
 - 配置见 `backend/.env.example`：`DATABASE_URL`、`JWT_SECRET`、`SECRETS_KEY`、`AI_TICKET_TTL_MINUTES`。
 - 本地校验：`cd backend && ruff check . && pytest`；`cd frontend && npm run build`。CI 在 PostgreSQL 15 上从零执行 `alembic upgrade head`。
+- 改代码前先读 `AGENTS.md`：一页纸写清两道门禁的命令、五条分层禁令、撞到门禁时的正确做法。细则见 `docs/arch-gate.md`、`docs/size-gate.md`。
 - 合并到 `main` 后自动打 tag；部署时写入 `version.env`，通过 `APP_VERSION` 注入前后端。请求响应 body、HAR 和截图保存在 `backend/storage/`。
 
 ## 环境要求

@@ -1,0 +1,26 @@
+# 谁改了什么约束，就由谁来批。
+#
+# 只对"约束本身"设 owner：门禁脚本、阈值、基线、workflow。
+# 业务代码不设 owner —— 那会让每个 PR 都要人盯着，反而把评审变成橡皮章。
+#
+# 当前状态：只用于路由与提醒，不阻断合并。
+# 原因：本仓库是单人推送，GitHub 不承认 PR 作者的自我批准，
+# "Require review from Code Owners" 在这里会永久红，只能强制合并。
+# 等有了第二个可审批的身份：勾上该分支保护项，并把 budget_audit.py 的
+# --mode 改成 enforce，这个文件才开始真正生效。
+
+# 门禁实现与阈值（CAPS 写在 size_rules.py 里，改阈值 = 改规则）
+/backend/tests/architecture/        @wangqiao258
+
+# 基线与指纹：调大基线必须过 budget-audit 审批
+/backend/size_budget.json           @wangqiao258
+/backend/size_budget.json.lock      @wangqiao258
+/backend/arch_baseline.json         @wangqiao258
+/backend/arch_baseline.json.lock    @wangqiao258
+
+# 审批校验脚本本身也要人看：改这个脚本等于改"谁能批"
+/scripts/ci/                        @wangqiao258
+
+# 门禁的编排与本地钩子
+/.github/workflows/                 @wangqiao258
+/.pre-commit-config.yaml            @wangqiao258
