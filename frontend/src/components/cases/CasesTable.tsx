@@ -1,3 +1,4 @@
+import type { Ref } from 'react'
 import type {
   Navigate,
   Operation,
@@ -14,6 +15,8 @@ interface CasesTableProps {
   operations: Operation[]
   navigate: Navigate
   onResetFilters: () => void
+  /** 指向内部滚动容器，翻页后由父组件重置滚动位置。 */
+  scrollRef?: Ref<HTMLDivElement>
 }
 
 export function CasesTable({
@@ -22,9 +25,10 @@ export function CasesTable({
   operations,
   navigate,
   onResetFilters,
+  scrollRef,
 }: CasesTableProps) {
   return (
-    <div className="table-scroll">
+    <div className="table-scroll" ref={scrollRef}>
       {cases.length ? (
         <table className="data-table">
           <thead>

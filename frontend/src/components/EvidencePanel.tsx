@@ -124,6 +124,9 @@ export function EvidencePanel({
   const requestRaw = exchange ? rawRequest(exchange) : ''
   const responseRaw = exchange ? rawResponse(exchange) : ''
   const findingRef = activeFinding?.id ?? nav.findingId
+  // 平台生成的 finding 会把用例的全部交换都记为证据，此时每行都带「关键/验证」等于没有标记；
+  // 只有证据是请求子集时标记才有区分度，才值得渲染。
+  const showEvidenceSteps = evidenceSteps.size > 0 && evidenceSteps.size < runCase.exchanges.length
   const shownExchanges = activeFinding && evidenceSteps.size
     ? [...runCase.exchanges].sort(
         (a, b) => (evidenceSteps.get(a.index) ?? 999) - (evidenceSteps.get(b.index) ?? 999),
@@ -269,7 +272,7 @@ export function EvidencePanel({
                     <span className="exchange-index">#{item.index + 1}</span>
                     <MethodTag method={item.method} />
                     <span className="exchange-path">{shortUrl(item.url)}</span>
-                    {step && activeFinding && (
+                    {showEvidenceSteps && step && activeFinding && (
                       <span
                         className={`exchange-ai ${activeFinding.status === 'pending' ? 'is-pending' : ''}`}
                         title={`证据步骤 ${step}：${activeFinding.title}`}

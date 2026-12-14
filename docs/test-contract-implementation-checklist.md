@@ -204,3 +204,4 @@ AITEST_RUN_INTEGRATION=1 pytest tests/integration/test_workbench_flows.py -q
 - 2026-12-07：缺陷报告卡后端强制。`CaseIn.verification` 改为严格 `DefectCardIn`（title/steps/actual/expected/severity，extra=forbid），旧 hypothesis/control/variant/difference/confidence 与超长文本直接 422；失败用例缺卡 rework `defect_missing`，actual 与抓包业务码/错误不一致 rework `defect_actual_mismatch`；提示词升级 `2026-12-07.5`。
 - 2026-12-07：工单重跑更新 finding。同一 ticket+case 的 finding 已存在但 run 不同（rework 后重跑）时不再跳过，而是用新 run 的缺陷报告和证据就地更新 finding，避免“AI 已写入但新 run 看不到报告”。
 - 2026-12-08：版本同步与部署校验。`scripts/deploy/sync-version.sh` 先 `git fetch --tags` 再同步 `version.env`；`check-version.sh` 校验 HEAD 有 tag 且版本一致；`update-vm.sh` 更新 main 后等待 Release Tag、校验版本再重启服务，避免代码已更新但界面仍显示旧版本。
+- 2026-12-14：证据区「关键/验证」标记只在证据是请求子集时渲染；平台生成的 finding 把全部交换记为证据，原先每行都带标记等于没有标记。用例覆盖列表由「加载更多」改为页码分页（默认每页 20 条，可选 10/20/50/100，支持跳转到指定页，筛选后回到第一页）。

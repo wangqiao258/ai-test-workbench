@@ -14,6 +14,9 @@ export const SORT_OPTIONS = [
   { value: 'recent', label: '按最近运行' },
 ]
 
+/** 用例列表每页条数，与后端 `/cases` 的 page_size 保持一致。 */
+export const CASES_PAGE_SIZE = 20
+
 export const FRAMEWORK_LABELS: Record<string, string> = {
   pytest: 'pytest',
   tavern: 'Tavern',

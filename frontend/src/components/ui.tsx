@@ -361,6 +361,133 @@ export function LoadMore({ show, loading, onClick }: { show: boolean; loading: b
   )
 }
 
+/** 生成页码序列：首页、末页与当前页相邻页始终显示，其余折叠为 'gap'。 */
+function pageItems(page: number, pages: number): Array<number | 'gap'> {
+  if (pages <= 7) return Array.from({ length: pages }, (_, index) => index + 1)
+  const visible = [...new Set([1, 2, pages - 1, pages, page - 1, page, page + 1])]
+    .filter((item) => item >= 1 && item <= pages)
+    .sort((a, b) => a - b)
+  const items: Array<number | 'gap'> = []
+  visible.forEach((item, index) => {
+    if (index && item - visible[index - 1] > 1) items.push('gap')
+    items.push(item)
+  })
+  return items
+}
+
+/** 每页条数可选项；后端列表接口 page_size 上限为 100。 */
+export const PAGE_SIZE_OPTIONS = [10, 20, 50, 100]
+
+/** 页码分页：范围提示、每页条数、上一页/下一页、折叠页码与跳页输入。 */
+export function Pagination({
+  page,
+  pageSize,
+  total,
+  loading = false,
+  pageSizeOptions = PAGE_SIZE_OPTIONS,
+  onPageChange,
+  onPageSizeChange,
+}: {
+  page: number
+  pageSize: number
+  total: number
+  loading?: boolean
+  pageSizeOptions?: number[]
+  onPageChange: (page: number) => void
+  onPageSizeChange?: (size: number) => void
+}) {
+  const [jump, setJump] = useState('')
+  if (total <= 0) return null
+  const pages = Math.max(1, Math.ceil(total / pageSize))
+  // 页码可能因筛选/归档短暂超出范围，展示与跳转都按合法区间收敛
+  const current = Math.min(Math.max(page, 1), pages)
+  const start = (current - 1) * pageSize + 1
+  const end = Math.min(current * pageSize, total)
+  const submitJump = () => {
+    const target = Number.parseInt(jump, 10)
+    setJump('')
+    if (!Number.isInteger(target)) return
+    const next = Math.min(Math.max(target, 1), pages)
+    if (next !== current) onPageChange(next)
+  }
+  return (
+    <nav className="pagination" aria-label="分页">
+      <span className="page-range">
+        第 {start}–{end} 条，共 {total} 条
+      </span>
+      <div className="toolbar-spacer" />
+      {onPageSizeChange && (
+        <label className="page-size">
+          每页
+          <select
+            className="select select-sm"
+            value={pageSize}
+            disabled={loading}
+            aria-label="每页条数"
+            onChange={(event) => onPageSizeChange(Number(event.target.value))}
+          >
+            {pageSizeOptions.map((size) => (
+              <option key={size} value={size}>
+                {size} 条
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <button type="button" className="page-btn" disabled={loading || current <= 1} onClick={() => onPageChange(current - 1)}>
+        上一页
+      </button>
+      {pageItems(current, pages).map((item, index) =>
+        item === 'gap' ? (
+          <span key={`gap-${index}`} className="page-gap">
+            …
+          </span>
+        ) : (
+          <button
+            key={item}
+            type="button"
+            className={`page-btn ${item === current ? 'is-active' : ''}`}
+            aria-current={item === current ? 'page' : undefined}
+            disabled={loading}
+            onClick={() => item !== current && onPageChange(item)}
+          >
+            {item}
+          </button>
+        ),
+      )}
+      <button type="button" className="page-btn" disabled={loading || current >= pages} onClick={() => onPageChange(current + 1)}>
+        下一页
+      </button>
+      {pages > 1 && (
+        <span className="page-jump">
+          跳至
+          <input
+            className="page-jump-input"
+            type="number"
+            min={1}
+            max={pages}
+            inputMode="numeric"
+            value={jump}
+            placeholder={String(current)}
+            aria-label={`跳转到指定页，共 ${pages} 页`}
+            disabled={loading}
+            onChange={(event) => setJump(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter') return
+              event.preventDefault()
+              submitJump()
+            }}
+          />
+          页
+          <button type="button" className="page-btn" disabled={loading || !jump.trim()} onClick={submitJump}>
+            跳转
+          </button>
+        </span>
+      )}
+    </nav>
+  )
+}
+
 export function DialogShell({
   open,
   title,

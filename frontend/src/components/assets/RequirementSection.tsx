@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import type { Navigate, Operation, Requirement, TestCase } from '../../types'
 import { formatDateTime } from '../../utils/format'
-import { Icon, LoadMore, MethodTag, OperationLink, RunStatusBadge } from '../ui'
+import { Icon, LoadMore, OperationLink, RunStatusBadge } from '../ui'
 import { useSort, type SortField } from '../SortControl'
 
 const scrollToHeading = (index: number) => {
