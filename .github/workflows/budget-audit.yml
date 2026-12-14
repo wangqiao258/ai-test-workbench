@@ -1,0 +1,50 @@
+name: Budget Audit
+
+# 基线放宽的留痕（不是审批）。
+#
+# 为什么不是审批：这个仓库是单人推的，GitHub 不承认 PR 作者的自我批准，
+# "Require review from Code Owners" 在单人仓库里等于永久红——只能强制合并，
+# 规则也就形同虚设。审批需要第二个身份，这里退一步只做留痕：
+# 把"调大了哪一项、理由是什么、有没有人批过"写进 job summary，PR 页面可见。
+#
+# 真正的硬约束在别处，这条不替代它们：
+# - 坏东西计数超基线 -> Size Gate 失败（主门禁）
+# - 无 --reason 的调大 -> --update-budget 拒绝
+# - 手改 JSON -> sha256 指纹锁报 SIZE015
+#
+# 将来有了第二个审批人，把 --mode 改成 enforce 就会开始阻断。
+
+on:
+  pull_request:
+    paths:
+      - "backend/size_budget.json"
+      - "backend/size_budget.json.lock"
+      - "backend/tests/architecture/size_rules.py"
+      - ".github/CODEOWNERS"
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  budget-audit:
+    name: 基线变更留痕
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # 需要 base 分支的预算文件做对比，浅克隆拿不到
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: 记录基线变更
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python scripts/ci/budget_audit.py \
+            --base "origin/${{ github.base_ref }}" \
+            --pr "${{ github.event.pull_request.number }}" \
+            --mode warn

@@ -1,6 +1,6 @@
 """size_rules.py 的零依赖自检。
 
-不装 pytest 也能跑。CI 里在正式校验之前执行，
+不装 pytest 也能跑。CI 与 pre-commit 里在正式校验之前执行，
 保证"门禁自己没坏"——门禁静默失效比没有门禁更危险。
 """
 
@@ -19,17 +19,6 @@ sys.path.insert(0, str(_HERE))
 
 import size_rules as size  # noqa: E402
 
-# 自检保持零依赖：内存中的夹具用原始行数，真实 CLI 端到端用例也显式
-# 传 --raw-frontend-loc。Prettier 集成由 size-gate 的正式校验覆盖。
-_original_measure = size.measure
-
-
-def _measure_without_formatter(root: Path, *, format_frontend: bool = True):
-    return _original_measure(root, format_frontend=False)
-
-
-size.measure = _measure_without_formatter
-
 FAILED: list[str] = []
 PASSED: list[str] = []
 _CASE_SEQ = [0]
@@ -39,7 +28,7 @@ _CASE_SEQ = [0]
 def local_env():
     """临时清掉 CI 标记，模拟开发者本地环境。
 
-    size_rules 在 CI 环境下拒绝 --update-budget（防止洗预算）。但自检必须能
+    size_rules 在 CI 环境下拒绝 --update-budget（防止洗基线）。但自检必须能
     测到 --update-budget 本身的行为，否则在 CI 里自检会被自己的保护逻辑挡住。
     """
     saved = {k: os.environ.pop(k) for k in ("CI", "GITHUB_ACTIONS") if k in os.environ}
@@ -67,17 +56,40 @@ def _fresh() -> Path:
 
 
 def make_repo(root: Path) -> Path:
-    """一个最小可测仓库：2 个后端文件 + 1 个前端文件 + 1 个测试。"""
+    """一个最小可测仓库。
+
+    刻意保留三样东西，每一项都对应一条会误报的现实写法：
+    - 路由函数由装饰器注册，不会被具名引用（不能算未使用导出）
+    - services 模块被 api 层 import（不能算孤儿文件）
+    - 前端取数带泛型实参 `fetchJson<Page<X>>(...)`（旧正则在这里漏匹配）
+    """
+    write(
+        root,
+        "backend/app/services/items.py",
+        "def load_item(db, item_id):\n"
+        "    return db.get(item_id)\n"
+        "\n"
+        "\n"
+        "def list_items(db):\n"
+        "    return [load_item(db, 1)]\n"
+        "\n"
+        "\n"
+        "def legacy_helper():\n"
+        "    return None\n",
+    )
     write(
         root,
         "backend/app/api/v1/items.py",
         "from fastapi import APIRouter\n"
+        "\n"
+        "from app.services.items import list_items\n"
+        "\n"
         "router = APIRouter(prefix='/projects')\n"
         "\n"
         "\n"
         "@router.get('/{pid}/items')\n"
-        "def list_items(pid: str) -> dict:\n"
-        "    return {'id': pid}\n"
+        "def read_items(pid: str) -> dict:\n"
+        "    return {'items': list_items(None)}\n"
         "\n"
         "\n"
         "@router.get('/{pid}/orphan')\n"
@@ -97,13 +109,18 @@ def make_repo(root: Path) -> Path:
     )
     write(
         root,
-        "backend/app/services/items.py",
-        "def load_item(db, item_id):\n"
-        "    return db.get(item_id)\n"
+        "backend/app/main.py",
+        "from fastapi import FastAPI\n"
+        "\n"
+        "from app.api.ingest import reads\n"
+        "from app.api.v1 import items\n"
+        "\n"
+        "app = FastAPI()\n"
         "\n"
         "\n"
-        "def list_items(db):\n"
-        "    return []\n",
+        "@app.get('/healthz')\n"
+        "def healthz() -> dict:\n"
+        "    return {'ok': True}\n",
     )
     write(
         root,
@@ -111,7 +128,7 @@ def make_repo(root: Path) -> Path:
         "import { fetchJson } from './client'\n"
         "\n"
         "export function listItems(pid: string) {\n"
-        "  return fetchJson(`/projects/${pid}/items`)\n"
+        "  return fetchJson<Page<Item>>(`/projects/${pid}/items`)\n"
         "}\n",
     )
     write(
@@ -133,67 +150,147 @@ def make_repo(root: Path) -> Path:
     return root
 
 
-# ---------------------------------------------------------------- 用例
+def _budget_payload(data: dict, *, counts: dict | None = None, allow: list[str] | None = None) -> dict:
+    payload = {
+        "version": size.BUDGET_VERSION,
+        "note": "test",
+        "counts": dict(data["counts"]) if counts is None else dict(counts),
+        "floors": dict(data["floors"]),
+        "unused_endpoints": list(allow or []),
+        "exceptions": [],
+    }
+    return payload
+
+
+def _budget_repo() -> Path:
+    """干净的最小仓库 + 与实测一致的基线。"""
+    root = make_repo(_fresh())
+    budget = root / "size_budget.json"
+    data = size.measure(root)
+    # 夹具里有一个前端未引用的端点，属 SIZE010 告警项，
+    # 必须进白名单否则"干净仓库"也会红。
+    unused, _stale = size.unused_endpoints(data, set())
+    allow = sorted({size.normalize_path(ep.path) for ep in unused})
+    size.write_budget(budget, _budget_payload(data, allow=allow))
+    return root
+
+
+# ---------------------------------------------------------------- 测量
 
 
 def t_measure_counts() -> None:
     root = make_repo(_fresh())
     data = size.measure(root)
-    m = data["metrics"]
-    assert m["v1_endpoints"] == 2, f"v1 端点数应为 2，实得 {m['v1_endpoints']}"
-    assert m["ingest_endpoints"] == 1, f"ingest 端点数应为 1，实得 {m['ingest_endpoints']}"
-    # 公开函数：items 路由 2 个 + ingest 路由 1 个 + services 2 个 = 5
-    assert m["public_functions"] == 5, f"公开函数应为 5，实得 {m['public_functions']}"
-    assert m["test_files"] == 1, f"测试文件应为 1，实得 {m['test_files']}"
-    assert m["test_functions"] == 2, f"测试函数应为 2，实得 {m['test_functions']}"
-    assert "frontend_src_formatted_loc" in m, "前端预算项应使用格式化后行数"
-    assert "frontend_src_loc" not in m, "旧原始行数预算项应移除，避免压行绕过"
+    assert len(data["v1"]) == 2, f"v1 端点数应为 2，实得 {len(data['v1'])}"
+    assert len(data["ingest"]) == 1, f"ingest 端点数应为 1，实得 {len(data['ingest'])}"
+    assert data["floors"] == {"test_files": 1, "test_functions": 2}, data["floors"]
+    # 3 个公开定义里只有 legacy_helper 没人引用；两个路由函数被装饰器注册。
+    assert data["counts"]["unused_exports"] == 1, data["details"]["unused_exports"]
+    assert data["counts"]["orphan_files"] == 0, data["details"]["orphan_files"]
 
 
-def t_long_lines_reported() -> None:
-    root = make_repo(_fresh())
-    data = size.measure(root)
-    data["frontend_long_lines"] = [
-        {"path": "frontend/src/demo.ts", "line": 3, "length": 240, "text": "..."}
-    ]
-    limits = dict(data["metrics"])
-    problems = size.compare_with_budget(data, {"budget": limits})
-    assert any(p.rule == "SIZE016" for p in problems), "前端超长行未被拦截"
+def t_measure_has_no_loc_budget() -> None:
+    """总行数不再是任何一项的口径。
 
-
-def t_metrics_failure_reports_size017() -> None:
-    """格式化统计失败必须阻断，且要与超长行（SIZE016）区分开。
-
-    两者处置方式不同：SIZE016 是"量出来了但超标"，SIZE017 是"根本没量出来"。
-    合并成一个号会让 CI 里的人误以为只是格式问题。
+    这条断言是防回退的：行数预算一旦被加回去，"删空行换功能"的动机就回来了。
     """
     root = make_repo(_fresh())
-    budget = root / "size_budget.json"
-    size.write_budget(
-        budget,
-        {
-            "version": 1,
-            "note": "test",
-            "budget": size.measure(root)["metrics"],
-            "unused_endpoints": [],
-        },
+    counts = size.measure(root)["counts"]
+    banned = [k for k in counts if "loc" in k or "line_count" in k]
+    assert not banned, f"行数类预算项不应存在：{banned}"
+    assert set(counts) == set(size.COUNT_KEYS), f"计数项与规则表不一致：{set(counts)}"
+
+
+def t_registered_route_not_export() -> None:
+    root = make_repo(_fresh())
+    names = {item.rsplit(":", 2)[-2] for item in size.measure(root)["details"]["unused_exports"]}
+    assert "read_items" not in names, f"路由函数被误判成未使用导出：{names}"
+    assert "orphan" not in names, f"路由函数被误判成未使用导出：{names}"
+
+
+def t_unused_export_detected() -> None:
+    root = make_repo(_fresh())
+    items = size.measure(root)["details"]["unused_exports"]
+    assert any("legacy_helper" in item for item in items), items
+    # 同模块内被调用过的函数不能算未使用：否则基类与辅助函数会被大面积误报
+    assert not any("load_item" in item for item in items), items
+
+
+def t_orphan_module_detected() -> None:
+    root = make_repo(_fresh())
+    write(root, "backend/app/services/dead.py", "def never_imported():\n    return None\n")
+    data = size.measure(root)
+    assert data["counts"]["orphan_files"] == 1, data["details"]["orphan_files"]
+    assert any("dead" in item for item in data["details"]["orphan_files"])
+
+
+def t_imported_module_not_orphan() -> None:
+    root = make_repo(_fresh())
+    write(
+        root,
+        "backend/app/services/alive.py",
+        "def alive():\n    return None\n",
     )
+    write(
+        root,
+        "backend/app/api/v1/uses_alive.py",
+        "from app.services import alive\n\n\ndef call() -> None:\n    alive.alive()\n",
+    )
+    # 路由模块必须被 main 挂载，否则它自己就是孤儿（现实中的写法就是这样）
+    write(
+        root,
+        "backend/app/main.py",
+        "from fastapi import FastAPI\n"
+        "from app.api.ingest import reads\n"
+        "from app.api.v1 import items, uses_alive\n"
+        "\napp = FastAPI()\n",
+    )
+    orphans = size.measure(root)["details"]["orphan_files"]
+    assert not any("alive" in item for item in orphans), orphans
 
-    def boom(*_args, **_kwargs):
-        raise size.FrontendMetricsError("模拟格式化统计失败")
 
-    saved = size.measure
-    size.measure = boom
-    try:
-        buf = io.StringIO()
-        with contextlib.redirect_stdout(buf):
-            rc = size.main(["--root", str(root), "--budget", str(budget), "--json"])
-    finally:
-        size.measure = saved
+def t_files_over_cap() -> None:
+    root = make_repo(_fresh())
+    big = "def big():\n" + "".join(f"    x{i} = {i}\n" for i in range(size.CAPS["file_lines_py"]))
+    write(root, "backend/app/services/big.py", big)
+    data = size.measure(root)
+    assert data["counts"]["files_over_cap"] >= 1, data["details"]["files_over_cap"]
+    assert any("big.py" in item["path"] for item in data["details"]["files_over_cap"])
 
-    payload = json.loads(buf.getvalue())
-    assert rc == 1, f"统计失败应返回 1，实得 {rc}"
-    assert [p["rule"] for p in payload["problems"]] == ["SIZE017"], payload["problems"]
+
+def t_functions_over_cap() -> None:
+    root = make_repo(_fresh())
+    body = "".join(f"    x{i} = {i}\n" for i in range(size.CAPS["function_statements"] + 1))
+    write(root, "backend/app/services/fat.py", f"def fat():\n{body}    return x0\n")
+    data = size.measure(root)
+    assert data["counts"]["functions_over_cap"] >= 1, data["details"]["functions_over_cap"]
+    assert any(item["name"] == "fat" for item in data["details"]["functions_over_cap"])
+
+
+def t_long_line_detected() -> None:
+    root = make_repo(_fresh())
+    line = "const a = '" + "x" * (size.CAPS["line_length"] + 10) + "'\n"
+    write(root, "frontend/src/services/long.ts", line)
+    data = size.measure(root)
+    assert data["counts"]["long_lines"] == 1, data["details"]["long_lines"]
+
+
+def t_long_line_ignores_svg_and_data_uri() -> None:
+    """SVG path data 与 data URI 无法换行，属文档里明确的例外。
+
+    这两条与旧实现（measure-formatted-loc.mjs）的豁免一致；
+    丢掉豁免会让门禁在 ui.tsx / components.css 上永久红。
+    """
+    root = make_repo(_fresh())
+    svg = '<path d="' + "M0 0" * 80 + '" />\n'
+    uri = 'background-image: url("data:image/svg+xml,%3Csvg' + "a" * 200 + '");\n'
+    write(root, "frontend/src/components/ui.tsx", svg)
+    write(root, "frontend/src/styles/app.css", uri)
+    data = size.measure(root)
+    assert data["counts"]["long_lines"] == 0, data["details"]["long_lines"]
+
+
+# ---------------------------------------------------------------- 端点
 
 
 def t_endpoint_prefix_applied() -> None:
@@ -209,95 +306,215 @@ def t_frontend_paths_normalized() -> None:
     assert "/projects/*/items" in used, f"模板串未归一化：{used}"
 
 
-def t_unused_detected() -> None:
+def t_generic_type_argument_matched() -> None:
+    """`fetchJson<Page<Item>>('/x')` 必须被认出。
+
+    泛型里嵌套尖括号，按"泛型内不许出现 <>" 写正则会整条漏掉，
+    结果是端点被误判成"前端无人调用"——这正是本次改造踩到的真实 bug。
+    """
+    root = make_repo(_fresh())
+    used = size.frontend_paths(root / "frontend")
+    assert "/projects/*/items" in used, used
+
+
+def t_any_wrapper_name_matched() -> None:
+    """取数封装改名后仍要被认出。
+
+    旧实现硬编码 request|fetchJson|fetchAllPages|download 四个名字，
+    重构一层封装就会让全站端点变成"无人调用"，逼人往白名单里加条目，
+    而白名单只许收缩——那是一条死路。
+    """
+    root = make_repo(_fresh())
+    write(
+        root,
+        "frontend/src/services/api/other.ts",
+        "export const run = (p: string) => getJson(`/projects/${p}/other`)\n",
+    )
+    write(
+        root,
+        "backend/app/api/v1/other.py",
+        "from fastapi import APIRouter\nrouter = APIRouter(prefix='/projects')\n\n\n"
+        "@router.get('/{pid}/other')\n"
+        "def read_other(pid: str) -> dict:\n    return {'id': pid}\n",
+    )
+    data = size.measure(root)
+    unused, _ = size.unused_endpoints(data, set())
+    assert not any(e.path.endswith("/other") for e in unused), [e.path for e in unused]
+
+
+def t_unused_endpoint_detected() -> None:
     root = make_repo(_fresh())
     data = size.measure(root)
     unused, _ = size.unused_endpoints(data, set())
-    names = {e.func for e in unused}
-    assert names == {"orphan"}, f"应只报 orphan，实得 {names}"
+    assert {e.func for e in unused} == {"orphan"}, [e.func for e in unused]
 
 
 def t_allowlist_suppresses() -> None:
     root = make_repo(_fresh())
     data = size.measure(root)
     unused, stale = size.unused_endpoints(data, {"/projects/*/orphan"})
-    assert not unused, f"允许清单未生效：{[e.func for e in unused]}"
-    assert not stale, f"不应有失效条目：{stale}"
+    assert not unused, [e.func for e in unused]
+    assert not stale, stale
 
 
 def t_stale_allowlist_reported() -> None:
     root = make_repo(_fresh())
     data = size.measure(root)
     _, stale = size.unused_endpoints(data, {"/projects/*/gone"})
-    assert stale == ["/projects/*/gone"], f"失效条目未上报：{stale}"
+    assert stale == ["/projects/*/gone"], stale
 
 
-def t_budget_blocks_growth() -> None:
+# ---------------------------------------------------------------- 判定
+
+
+def t_count_growth_blocked() -> None:
     root = make_repo(_fresh())
     data = size.measure(root)
-    tight = {k: v for k, v in data["metrics"].items()}
-    tight["backend_app_loc"] = 1  # 故意设得很小
-    problems = size.compare_with_budget(data, {"budget": tight})
-    assert any(p.rule == "SIZE001" for p in problems), "体量超标未拦截"
+    counts = dict(data["counts"])
+    counts["unused_exports"] = 0  # 声称原本一个都没有
+    problems = size.compare_with_budget(data, _budget_payload(data, counts=counts))
+    assert any(p.rule == "SIZE022" for p in problems), [p.rule for p in problems]
 
 
-def t_budget_allows_decrease() -> None:
+def t_count_decrease_allowed() -> None:
     root = make_repo(_fresh())
     data = size.measure(root)
-    # 测试项是"只允许增加"，所以放宽时不能动它们
-    loose = {}
-    for k, v in data["metrics"].items():
-        loose[k] = v if k in size.MUST_NOT_DECREASE else v + 100
-    problems = size.compare_with_budget(data, {"budget": loose})
-    size_problems = [p for p in problems if p.rule.startswith("SIZE00")]
-    assert not size_problems, f"删减被误拦：{size_problems}"
+    counts = dict(data["counts"])
+    counts["unused_exports"] = 5  # 基线比实测宽松 = 允许
+    problems = size.compare_with_budget(data, _budget_payload(data, counts=counts))
+    assert not [p for p in problems if p.rule.startswith("SIZE02")], problems
+
+
+def t_cap_growth_blocked_by_count() -> None:
+    """阈值放宽会立刻让对应计数变少——所以计数项必须能反映它。
+
+    这条用例是"把阈值写进预算文件"那个设计的反例：阈值一旦是数据，
+    调大阈值就能静默清零计数。阈值在代码里，改它要过代码评审。
+    """
+    root = make_repo(_fresh())
+    big = "def big():\n" + "".join(f"    x{i} = {i}\n" for i in range(size.CAPS["file_lines_py"]))
+    write(root, "backend/app/services/big2.py", big)
+    data = size.measure(root)
+    assert data["counts"]["files_over_cap"] >= 1
+    assert "file_lines_py" in size.CAPS, "阈值应写在代码常量 CAPS 里"
 
 
 def t_test_deletion_blocked() -> None:
-    """删测试不能算减量 —— 这是本门禁最容易被绕过的点。"""
+    """删测试不能算减熵 —— 这是本门禁最容易被绕过的点。"""
     root = make_repo(_fresh())
     data = size.measure(root)
-    limits = dict(data["metrics"])
-    limits["test_files"] = 5  # 声称原本有 5 个
-    problems = size.compare_with_budget(data, {"budget": limits})
-    assert any(p.rule == "SIZE008" for p in problems), "删测试未被拦截"
+    payload = _budget_payload(data)
+    payload["floors"]["test_files"] = 5  # 声称原本有 5 个
+    problems = size.compare_with_budget(data, payload)
+    assert any(p.rule == "SIZE008" for p in problems), [p.rule for p in problems]
 
 
-def t_new_endpoint_blocked() -> None:
+def t_async_test_counted() -> None:
+    """`async def test_` 必须计入测试函数数。
+
+    只匹配 `def test_` 时，把测试改成 async 就能让"测试只允许增加"失效。
+    """
+    root = make_repo(_fresh())
+    write(
+        root,
+        "backend/tests/test_async_case.py",
+        "async def test_alpha():\n    assert True\n\n\nasync def test_beta():\n    assert True\n",
+    )
+    floors = size.measure(root)["floors"]
+    assert floors["test_functions"] >= 4, floors
+
+
+def t_missing_key_blocked() -> None:
+    """删掉预算文件里的某个键 = 放弃该项约束，必须报错。"""
     root = make_repo(_fresh())
     data = size.measure(root)
-    limits = dict(data["metrics"])
-    limits["v1_endpoints"] = 1  # 声称原本只有 1 个
-    problems = size.compare_with_budget(data, {"budget": limits})
-    assert any(p.rule == "SIZE005" for p in problems), "新增端点未被拦截"
+    payload = _budget_payload(data)
+    payload["counts"].pop("unused_exports")
+    problems = size.compare_with_budget(data, payload)
+    assert any(p.rule == "SIZE014" for p in problems), [p.rule for p in problems]
 
 
-def t_update_budget_rejects_growth() -> None:
+def t_missing_file_blocked() -> None:
     root = make_repo(_fresh())
+    problems = size.compare_with_budget(size.measure(root), {})
+    assert any(p.rule == "SIZE014" for p in problems), [p.rule for p in problems]
+
+
+def t_version_mismatch_blocked() -> None:
+    """v1 预算文件必须报版本不符，而不是当成"缺项"。
+
+    两者提示语指向完全不同的修法：一个是迁移 schema，一个是补键。
+    """
+    root = make_repo(_fresh())
+    data = size.measure(root)
+    payload = _budget_payload(data)
+    payload["version"] = 1
+    problems = size.compare_with_budget(data, payload)
+    assert any("schema 版本不符" in p.message for p in problems), [p.message for p in problems]
+
+
+# ---------------------------------------------------------------- 基线变更
+
+
+def t_update_budget_tightens() -> None:
+    root = _budget_repo()
     budget = root / "size_budget.json"
-    budget.write_text(
-        json.dumps({"budget": {k: 0 for k in size.BUDGET_KEYS}}), encoding="utf-8"
+    payload = json.loads(budget.read_text(encoding="utf-8"))
+    payload["counts"]["unused_exports"] = 9
+    size.write_budget(budget, payload)
+    with local_env():
+        rc = size.main(["--root", str(root), "--budget", str(budget), "--update-budget"])
+    assert rc == 0, f"收紧基线应成功，实得 {rc}"
+    after = json.loads(budget.read_text(encoding="utf-8"))
+    assert after["counts"]["unused_exports"] == 1, after["counts"]
+
+
+def t_update_budget_requires_reason() -> None:
+    """调大基线不再硬拒绝，而是必须带理由。
+
+    硬拒绝会把合法功能逼成"删等量代码付费"——那正是本门禁要消灭的行为；
+    但无理由的调大仍然拒绝，否则审批流程就没有输入。
+    """
+    root = make_repo(_fresh())
+    write(root, "backend/app/services/dead2.py", "def unused_two():\n    return None\n")
+    budget = root / "size_budget.json"
+    data = size.measure(root)
+    size.write_budget(
+        budget,
+        _budget_payload(data, counts={**data["counts"], "unused_exports": data["counts"]["unused_exports"] - 1}),
     )
     before = budget.read_text(encoding="utf-8")
     with local_env():
         rc = size.main(["--root", str(root), "--budget", str(budget), "--update-budget"])
-    assert rc == 1, f"调大预算应返回 1，实得 {rc}"
+    assert rc == 1, f"无理由调大应返回 1，实得 {rc}"
     assert budget.read_text(encoding="utf-8") == before, "被拒绝时不应改写预算文件"
 
 
-def t_update_budget_allows_shrink() -> None:
+def t_update_budget_with_reason_records_exception() -> None:
     root = make_repo(_fresh())
+    write(
+        root,
+        "backend/app/services/revived.py",
+        "def revived_feature():\n    return None\n",
+    )
+    # revived.py 没人 import -> 孤儿 +1，同时它的函数也算未使用导出 +1
     budget = root / "size_budget.json"
-    # 宽松预算：生产项给大值，测试项给小值（测试只允许增加，小值代表"可以增长"）
-    generous = {}
-    for k in size.BUDGET_KEYS:
-        generous[k] = 1 if k in size.MUST_NOT_DECREASE else 9999
-    budget.write_text(json.dumps({"budget": generous}), encoding="utf-8")
+    data = size.measure(root)
+    size.write_budget(budget, _budget_payload(data))
+    write(
+        root,
+        "backend/app/services/other.py",
+        "def extra_unused():\n    return None\n",
+    )
     with local_env():
-        rc = size.main(["--root", str(root), "--budget", str(budget), "--update-budget"])
-    assert rc == 0, f"收紧预算应成功，实得 {rc}"
+        rc = size.main(
+            ["--root", str(root), "--budget", str(budget), "--update-budget",
+             "--reason", "PR #9 引入外部调用方，评审已批"]
+        )
+    assert rc == 0, f"带理由调大应成功，实得 {rc}"
     after = json.loads(budget.read_text(encoding="utf-8"))
-    assert after["budget"]["v1_endpoints"] == 2, "预算未按实测收紧"
+    assert after["exceptions"], "调大必须留下 exceptions 记录"
+    assert "PR #9" in after["exceptions"][0]["reason"], after["exceptions"]
 
 
 def t_first_time_update_works() -> None:
@@ -307,89 +524,53 @@ def t_first_time_update_works() -> None:
     assert not budget.exists()
     with local_env():
         rc = size.main(["--root", str(root), "--budget", str(budget), "--update-budget"])
-    assert rc == 0, f"首次生成预算应成功，实得 {rc}"
-    assert budget.is_file(), "预算文件未生成"
+    assert rc == 0, f"首次生成基线应成功，实得 {rc}"
+    assert budget.is_file(), "基线文件未生成"
+    assert json.loads(budget.read_text(encoding="utf-8"))["version"] == size.BUDGET_VERSION
 
 
-def t_scripts_counted() -> None:
-    """scripts/ 也属生产代码。
+def t_v1_migration_writes_v2() -> None:
+    """v1（总行数预算）必须能一键迁移到 v2。
 
-    只统计 backend/app 会留下绕过口子：在 scripts/ 里加功能不会触发任何预算项。
-    实测在真实仓库中发生过（新增 258 行 manage.py 而门禁全绿）。
+    迁移期间所有计数项都是"新增项"，不能算作放宽，否则迁移本身会被拒。
     """
     root = make_repo(_fresh())
-    m = size.measure(root)["metrics"]
-    # manage.py: "def main() -> int:" + "    return 0" = 2 行
-    assert m["backend_scripts_loc"] == 2, f"scripts 行数应为 2，实得 {m['backend_scripts_loc']}"
-
-
-def t_scripts_growth_blocked() -> None:
-    root = make_repo(_fresh())
-    data = size.measure(root)
-    limits = dict(data["metrics"])
-    limits["backend_scripts_loc"] = 0
-    problems = size.compare_with_budget(data, {"budget": limits})
-    assert any(p.rule == "SIZE012" for p in problems), "scripts 增长未被拦截"
-
-
-def t_app_growth_blocked() -> None:
-    root = make_repo(_fresh())
-    data = size.measure(root)
-    limits = dict(data["metrics"])
-    limits["backend_app_loc"] = 0
-    problems = size.compare_with_budget(data, {"budget": limits})
-    assert any(p.rule == "SIZE001" for p in problems), "app 增长未被拦截"
-
-
-def t_missing_budget_key_blocked() -> None:
-    """删掉预算文件里的某个键 = 放弃该项约束，必须报错。"""
-    root = make_repo(_fresh())
-    data = size.measure(root)
-    limits = dict(data["metrics"])
-    limits.pop("backend_app_loc")
-    problems = size.compare_with_budget(data, {"budget": limits})
-    assert any(p.rule == "SIZE014" for p in problems), "缺失预算项未被拦截"
-
-
-def t_missing_budget_file_blocked() -> None:
-    root = make_repo(_fresh())
-    data = size.measure(root)
-    problems = size.compare_with_budget(data, {})
-    assert any(p.rule == "SIZE014" for p in problems), "预算文件缺失未被拦截"
-
-
-def t_new_budget_key_allowed() -> None:
-    """门禁升级新增预算项时，不应被"只许下调"挡住。"""
-    root = make_repo(_fresh())
     budget = root / "size_budget.json"
-    metrics = size.measure(root)["metrics"]
-    old = {k: v for k, v in metrics.items() if k != "backend_scripts_loc"}
-    budget.write_text(json.dumps({"budget": old}), encoding="utf-8")
+    budget.write_text(
+        json.dumps({"version": 1, "budget": {"backend_app_loc": 99999}, "unused_endpoints": []}),
+        encoding="utf-8",
+    )
     with local_env():
         rc = size.main(["--root", str(root), "--budget", str(budget), "--update-budget"])
-    assert rc == 0, f"补齐新增预算项应成功，实得 {rc}"
+    assert rc == 0, f"v1 迁移应成功，实得 {rc}"
     after = json.loads(budget.read_text(encoding="utf-8"))
-    assert "backend_scripts_loc" in after["budget"], "新增项未写入"
+    assert after["version"] == size.BUDGET_VERSION
+    assert "counts" in after and "budget" not in after
 
 
-def t_json_output_is_parseable() -> None:
+def t_allowlist_cannot_grow() -> None:
+    """--update-budget 不得把未调用端点白名单调大。
+
+    白名单是"允许存在但不告警"的端点集合，调大它等于一次操作吞掉
+    全部 SIZE010 告警。只允许收缩。
+    """
     root = make_repo(_fresh())
     budget = root / "size_budget.json"
+    payload = _budget_payload(size.measure(root))
+    payload["unused_endpoints"] = ["/api/v1/stale-endpoint-that-no-longer-exists"]
+    size.write_budget(budget, payload)
     with local_env():
-        size.main(["--root", str(root), "--budget", str(budget), "--update-budget"])
-
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        size.main(["--root", str(root), "--budget", str(budget), "--json"])
-    payload = json.loads(buf.getvalue())
-    assert "metrics" in payload and "problems" in payload, "JSON 结构不完整"
+        rc = size.main(["--root", str(root), "--budget", str(budget), "--update-budget"])
+    assert rc == 0, f"收紧白名单应成功，实得 {rc}"
+    after = json.loads(budget.read_text(encoding="utf-8"))
+    assert after["unused_endpoints"] == [], after["unused_endpoints"]
 
 
 # ---------------------------------------------------------------- fail-closed 端到端
 #
 # 上面的用例多数直接调内部函数，测的是"判定逻辑对不对"。
 # 但门禁最危险的失效是**保护机制被改回旧行为**，而判定逻辑完全不变：
-#   CI 里允许 --update-budget、allowlist 允许调大、async 函数不计数 ——
+# CI 里允许改基线、白名单允许调大、async 函数不计数 ——
 # 这些都不会让任何函数级用例变红，CI 却已经形同虚设。
 #
 # 这一组用子进程跑真实 CLI，断言退出码。GitHub 是唯一检测源，
@@ -409,7 +590,7 @@ def _run_cli(root: Path, *args: str, ci: bool = True) -> tuple[int, str]:
         env.pop("CI", None)
         env.pop("GITHUB_ACTIONS", None)
     proc = subprocess.run(
-        [sys.executable, str(_SIZE_PY), "--raw-frontend-loc", *args],
+        [sys.executable, str(_SIZE_PY), *args],
         cwd=str(root),
         capture_output=True,
         text=True,
@@ -420,28 +601,8 @@ def _run_cli(root: Path, *args: str, ci: bool = True) -> tuple[int, str]:
     return proc.returncode, proc.stdout + proc.stderr
 
 
-def _budget_repo() -> Path:
-    """干净的最小仓库 + 与实测一致的预算文件。"""
-    root = make_repo(_fresh())
-    budget = root / "size_budget.json"
-    data = size.measure(root)
-    metrics = data["metrics"]
-    # make_repo 的夹具里有一个前端未引用的端点，属 SIZE010 告警项，
-    # 必须进白名单否则干净仓库也会红。第一个返回值才是"未调用端点"。
-    unused, _stale = size.unused_endpoints(data, set())
-    allow = sorted({size.normalize_path(ep.path) for ep in unused})
-    payload = {
-        "version": 1,
-        "note": "test",
-        "budget": metrics,
-        "unused_endpoints": allow,
-    }
-    size.write_budget(budget, payload)
-    return root
-
-
 def t_cli_budget_clean_passes() -> None:
-    """预算与实测一致时应放行。对照组。"""
+    """基线与实测一致时应放行。对照组。"""
     root = _budget_repo()
     rc, out = _run_cli(root, "--root", ".", "--budget", "size_budget.json")
     assert rc == 0, f"干净仓库应 rc=0，实得 {rc}\n{out}"
@@ -451,129 +612,126 @@ def t_cli_update_budget_refused_in_ci() -> None:
     """CI 里 --update-budget 必须被拒绝。
 
     否则"删掉 size_budget.json 再 --update-budget"就能把任意体量洗白
-    （旧预算为空 -> 无对比基准 -> 直接写入新数字）。
+    （旧基线为空 -> 无对比基准 -> 直接写入新数字）。
     """
     root = _budget_repo()
     (root / "size_budget.json").unlink()
     rc, out = _run_cli(root, "--root", ".", "--budget", "size_budget.json", "--update-budget")
-    assert rc != 0, f"CI 中删预算+update-budget 应失败，实得 rc={rc}\n{out}"
+    assert rc != 0, f"CI 中删基线+update-budget 应失败，实得 rc={rc}\n{out}"
     assert "CI" in out, f"报错应提到 CI 限制\n{out}"
-    assert not (root / "size_budget.json").is_file(), "CI 中不应生成预算文件"
+    assert not (root / "size_budget.json").is_file(), "CI 中不应生成基线文件"
 
 
-def t_cli_budget_growth_fails() -> None:
-    """体量超预算必须失败。"""
+def t_cli_count_growth_fails() -> None:
     root = _budget_repo()
     path = root / "size_budget.json"
-    data = json.loads(path.read_text(encoding="utf-8"))
-    data["budget"]["backend_app_loc"] = 0
-    size.write_budget(path, data)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["counts"]["unused_exports"] = 0
+    size.write_budget(path, payload)
     rc, out = _run_cli(root, "--root", ".", "--budget", "size_budget.json")
-    assert rc != 0, f"超预算应失败，实得 rc={rc}\n{out}"
-    assert "SIZE001" in out, f"应报 SIZE001\n{out}"
+    assert rc != 0, f"坏东西增加应失败，实得 rc={rc}\n{out}"
+    assert "SIZE022" in out, f"应报 SIZE022\n{out}"
 
 
 def t_lock_detects_hand_edit() -> None:
-    """手改预算数字必须被指纹拦下，不能只靠自觉。"""
+    """手改基线必须被指纹拦下，不能只靠自觉。"""
     root = _budget_repo()
     path = root / "size_budget.json"
-    data = json.loads(path.read_text(encoding="utf-8"))
-    data["budget"]["backend_app_loc"] = 999999
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["counts"]["unused_exports"] = 999
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     rc, out = _run_cli(root, "--root", ".", "--budget", "size_budget.json")
-    assert rc != 0, f"手改预算应失败，实得 rc={rc}\n{out}"
+    assert rc != 0, f"手改基线应失败，实得 rc={rc}\n{out}"
     assert "SIZE015" in out, f"应报 SIZE015\n{out}"
 
 
-def t_async_test_counted() -> None:
-    """`async def test_` 必须计入测试函数数。
+def t_measure_failure_reports_size017() -> None:
+    """统计跑不起来必须单独报 SIZE017，且与"超标"区分开。
 
-    原实现只匹配 `def test_`，把测试改成 async 就能让"测试只允许增加"
-    这条约束失效（数字变小反而合规）。
-    """
-    root = make_repo(_fresh())
-    write(
-        root,
-        "backend/tests/test_async_case.py",
-        """
-        async def test_alpha():
-            assert True
-
-
-        async def test_beta():
-            assert True
-        """,
-    )
-    m = size.measure(root)["metrics"]
-    # make_repo 里已有 1 个 def test_，加上 2 个 async def test_ = 3
-    assert m["test_functions"] >= 3, f"async def test_ 未被计数，实得 {m['test_functions']}"
-
-
-def t_async_test_removal_blocked() -> None:
-    """删掉 async 测试必须触发"测试只允许增加"。
-
-    这是上一个用例的端到端版本：直接验证门禁退出码。
+    两者处置方式不同：SIZE020 是"量出来了但超标"，SIZE017 是"根本没量出来"。
+    合并成一个号会让 CI 里的人误以为只是代码问题。
     """
     root = _budget_repo()
     budget = root / "size_budget.json"
-    data = json.loads(budget.read_text(encoding="utf-8"))
-    data["budget"]["test_functions"] = 5
-    size.write_budget(budget, data)
-    rc, out = _run_cli(root, "--root", ".", "--budget", "size_budget.json")
-    assert rc != 0, f"测试数低于预算应失败，实得 rc={rc}\n{out}"
-    assert "SIZE009" in out, f"应报 SIZE009\n{out}"
 
+    def boom(*_args, **_kwargs):
+        raise size.MeasureError("模拟统计失败")
 
-def t_allowlist_cannot_grow() -> None:
-    """--update-budget 不得把未调用端点白名单调大。
+    saved = size.measure
+    size.measure = boom
+    try:
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = size.main(["--root", str(root), "--budget", str(budget), "--json"])
+    finally:
+        size.measure = saved
 
-    白名单是"允许存在但不告警"的端点集合，调大它等于一次操作吞掉
-    全部 SIZE010 告警。只允许收缩。
-    """
-    root = make_repo(_fresh())
-    budget = root / "size_budget.json"
-    metrics = size.measure(root)["metrics"]
-    # 白名单里放一个不存在的端点，收缩逻辑会把它剔除
-    payload = {
-        "version": 1,
-        "note": "test",
-        "budget": metrics,
-        "unused_endpoints": ["/api/v1/stale-endpoint-that-no-longer-exists"],
-    }
-    budget.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    with local_env():
-        rc = size.main(["--root", str(root), "--budget", str(budget), "--update-budget"])
-    assert rc == 0, f"收紧白名单应成功，实得 rc={rc}"
-    after = json.loads(budget.read_text(encoding="utf-8"))
-    assert after["unused_endpoints"] == [], (
-        f"过期的白名单项应被剔除，实得 {after['unused_endpoints']}"
-    )
+    payload = json.loads(buf.getvalue())
+    assert rc == 1, f"统计失败应返回 1，实得 {rc}"
+    assert [p["rule"] for p in payload["problems"]] == ["SIZE017"], payload["problems"]
 
 
 def t_cli_missing_budget_is_clean_failure() -> None:
-    """预算缺失必须是**判定失败**，不能是未处理异常。
-
-    和 arch 侧 check_lock 的坑同源：load_budget 对缺失/损坏都返回 {}，
-    必须由 compare_with_budget 报 SIZE014 拦下。如果哪天改成在 load 里
-    直接 read_text，就会变成 FileNotFoundError 崩溃 —— 退出码仍是 1，
-    但那是"程序崩了"不是"判定不可信"，加宽异常处理就会同时失效。
-    """
+    """基线缺失必须是**判定失败**，不能是未处理异常。"""
     root = _budget_repo()
     (root / "size_budget.json").unlink()
     rc, out = _run_cli(root, "--root", ".", "--budget", "size_budget.json")
-    assert rc != 0, f"预算缺失应失败，实得 rc={rc}\n{out}"
+    assert rc != 0, f"基线缺失应失败，实得 rc={rc}\n{out}"
     assert "Traceback" not in out, f"不应出现未处理异常\n{out}"
     assert "SIZE014" in out, f"应走 SIZE014 判定路径，而非崩溃\n{out}"
 
 
 def t_cli_corrupt_budget_is_clean_failure() -> None:
-    """预算文件损坏（非法 JSON）也必须干净失败，不能崩溃。"""
     root = _budget_repo()
     (root / "size_budget.json").write_text("{ not valid json", encoding="utf-8")
     rc, out = _run_cli(root, "--root", ".", "--budget", "size_budget.json")
-    assert rc != 0, f"预算损坏应失败，实得 rc={rc}\n{out}"
+    assert rc != 0, f"基线损坏应失败，实得 rc={rc}\n{out}"
     assert "Traceback" not in out, f"不应出现未处理异常\n{out}"
     assert "SIZE014" in out, f"应走 SIZE014 判定路径，而非崩溃\n{out}"
+
+
+def t_json_output_is_parseable() -> None:
+    root = _budget_repo()
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        size.main(["--root", str(root), "--budget", str(root / "size_budget.json"), "--json"])
+    payload = json.loads(buf.getvalue())
+    for key in ("counts", "floors", "budget", "problems", "details"):
+        assert key in payload, f"JSON 缺 {key}"
+
+
+def t_hint_reports_slack() -> None:
+    """基线偏松时要提示收紧。
+
+    这段逻辑以前在 workflow 里用 shell + heredoc 拼，本地跑不了；
+    移进脚本后就能被这条用例覆盖。
+    """
+    root = _budget_repo()
+    budget = root / "size_budget.json"
+    payload = json.loads(budget.read_text(encoding="utf-8"))
+    payload["counts"]["unused_exports"] += 4
+    size.write_budget(budget, payload)
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        rc = size.main(
+            ["--root", str(root), "--budget", str(budget), "--hint"]
+        )
+    out = buf.getvalue()
+    assert rc == 0, f"偏松不应导致失败，实得 {rc}\n{out}"
+    assert "已偏松" in out, out
+    assert "SIZE022" in out, out
+
+
+def t_hint_quiet_when_equal() -> None:
+    root = _budget_repo()
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        rc = size.main(
+            ["--root", str(root), "--budget", str(root / "size_budget.json"), "--hint"]
+        )
+    out = buf.getvalue()
+    assert rc == 0, out
+    assert "基线与实测一致" in out, out
 
 
 # ---------------------------------------------------------------- 运行
@@ -613,8 +771,7 @@ def main() -> int:
 
     # 自检用例数下限：把 t_ 改名或删掉用例会让自检"通过 0 / 0"并返回 0，
     # 那等于门禁被静默解除。宁可失败也不要假绿。
-    # 当前 31 条：新增前端超长行、统计失败两条用例后，下限随之抬到 31。
-    MIN_CASES = 31
+    MIN_CASES = 40
     if len(tests) < MIN_CASES:
         print(f"自检用例数 {len(tests)} < {MIN_CASES}，自检被削弱。")
         print("可执行用例：" + ", ".join(name for name, _ in tests))
@@ -626,7 +783,7 @@ def main() -> int:
         for item in FAILED:
             print(f"  - {item}")
         return 1
-    print("OK: 体量门禁自检全部通过")
+    print("OK: 减法门禁自检全部通过")
     return 0
 
 
