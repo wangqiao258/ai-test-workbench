@@ -73,3 +73,4 @@ python backend/tests/architecture/size_rules.py --root . \
 | 减法门禁的指标口径、阈值、基线流程 | `docs/size-gate.md` |
 | 接口接入协议（ingest / 证据上传） | `README.md` 的「AI 接入」 |
 | 本地起服务、初始化账号 | `README.md` 的「快速开始」 |
+| 历史实施记录（已归档，勿按此实施） | `docs/archive/` |
