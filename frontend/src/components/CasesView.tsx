@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AppData, Navigate, NavState, RunStatus, TestCase, ToastTone } from '../types'
 import { api } from '../services/api'
-import { ConfirmDialog, LoadMore } from './ui'
+import { ConfirmDialog, Pagination } from './ui'
 import { SpecEditorDialog } from './SpecEditorDialog'
 import { CaseDrawer } from './cases/CaseDrawer'
 import { CasesFilters } from './cases/CasesFilters'
 import { CasesTable } from './cases/CasesTable'
-import { FRAMEWORK_LABELS } from './cases/constants'
+import { CASES_PAGE_SIZE, FRAMEWORK_LABELS } from './cases/constants'
 
 interface Props {
   data: AppData
@@ -29,11 +29,21 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
   const [cases, setCases] = useState<TestCase[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(CASES_PAGE_SIZE)
   const [loading, setLoading] = useState(false)
   const [reload, setReload] = useState(0)
   const [selectedCase, setSelectedCase] = useState<TestCase | undefined>()
   const [specEditor, setSpecEditor] = useState<{ open: boolean; path: string }>({ open: false, path: '' })
   const [archiveTarget, setArchiveTarget] = useState<TestCase | null>(null)
+  const tableRef = useRef<HTMLDivElement>(null)
+
+  /** 筛选条件变化后回到第一页，避免停留在新结果不存在的页码。 */
+  const withPageReset =
+    <T,>(setter: (value: T) => void) =>
+    (value: T) => {
+      setter(value)
+      setPage(1)
+    }
 
   const project = data.projects.find((item) => item.id === nav.projectId)
   const canEdit = project?.role === 'admin' || project?.role === 'tester'
@@ -59,12 +69,17 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
     let alive = true
     setLoading(true)
     api
-      .fetchCasesPage(nav.projectId, { ...filterQuery, page: 1 })
+      .fetchCasesPage(nav.projectId, { ...filterQuery, page, page_size: pageSize })
       .then((result) => {
         if (!alive) return
+        // 归档或数据变化后当前页可能超出范围，退回最后一页重新加载
+        const lastPage = Math.max(1, Math.ceil(result.total / pageSize))
+        if (page > lastPage) {
+          setPage(lastPage)
+          return
+        }
         setCases(result.items)
         setTotal(result.total)
-        setPage(1)
       })
       .catch(() => {
         if (alive) {
@@ -81,6 +96,8 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
     }
   }, [
     nav.projectId,
+    page,
+    pageSize,
     query,
     statusFilter,
     requirementFilter,
@@ -93,18 +110,18 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
     onToast,
   ])
 
-  const loadMore = () => {
-    if (loading || cases.length >= total) return
-    setLoading(true)
-    api
-      .fetchCasesPage(nav.projectId, { ...filterQuery, page: page + 1 })
-      .then((result) => {
-        setCases((prev) => [...prev, ...result.items])
-        setPage(page + 1)
-        setTotal(result.total)
-      })
-      .catch(() => onToast('加载更多用例失败', 'danger'))
-      .finally(() => setLoading(false))
+  const goToPage = (next: number) => {
+    if (loading || next === page) return
+    tableRef.current?.scrollTo({ top: 0 })
+    setPage(next)
+  }
+
+  /** 调整每页条数后回到第一页，总页数会随每页条数变化。 */
+  const changePageSize = (size: number) => {
+    if (loading || size === pageSize) return
+    tableRef.current?.scrollTo({ top: 0 })
+    setPageSize(size)
+    setPage(1)
   }
 
   useEffect(() => {
@@ -161,21 +178,21 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
           <CasesFilters
             state={{
               keyword,
-              onKeywordChange: setKeyword,
+              onKeywordChange: withPageReset(setKeyword),
               requirementFilter,
-              onRequirementFilterChange: setRequirementFilter,
+              onRequirementFilterChange: withPageReset(setRequirementFilter),
               operationFilter,
-              onOperationFilterChange: setOperationFilter,
+              onOperationFilterChange: withPageReset(setOperationFilter),
               frameworkFilter,
-              onFrameworkFilterChange: setFrameworkFilter,
+              onFrameworkFilterChange: withPageReset(setFrameworkFilter),
               statusFilter,
-              onStatusFilterChange: setStatusFilter,
+              onStatusFilterChange: withPageReset(setStatusFilter),
               sort,
-              onSortChange: setSort,
+              onSortChange: withPageReset(setSort),
               asc,
-              onToggleOrder: () => setAsc((value) => !value),
+              onToggleOrder: () => withPageReset(setAsc)((value) => !value),
               includeArchived,
-              onIncludeArchivedChange: setIncludeArchived,
+              onIncludeArchivedChange: withPageReset(setIncludeArchived),
               requirements: data.requirements,
               operations: allOperations,
               frameworkOptions,
@@ -188,14 +205,23 @@ export function CasesView({ data, nav, navigate, onToast, onRefresh }: Props) {
             requirements={data.requirements}
             operations={allOperations}
             navigate={navigate}
+            scrollRef={tableRef}
             onResetFilters={() => {
               setKeyword('')
               setRequirementFilter('all')
               setOperationFilter('all')
               setStatusFilter('all')
+              setPage(1)
             }}
           />
-          <LoadMore show={cases.length < total} loading={loading} onClick={loadMore} />
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            loading={loading}
+            onPageChange={goToPage}
+            onPageSizeChange={changePageSize}
+          />
         </div>
       </div>
 

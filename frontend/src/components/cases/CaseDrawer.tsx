@@ -1,6 +1,6 @@
 import type { AppData, Navigate, TestCase } from '../../types'
 import { formatDateTime, formatDuration } from '../../utils/format'
-import { Icon, MethodTag, OperationLink, RunStatusBadge } from '../ui'
+import { Icon, OperationLink, RunStatusBadge } from '../ui'
 
 export interface CaseDrawerProps {
   testCase: TestCase

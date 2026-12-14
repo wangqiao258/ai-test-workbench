@@ -716,6 +716,7 @@ export default function App() {
               )}
               {nav.module === 'cases' && (
                 <CasesView
+                  key={nav.projectId}
                   data={projectData}
                   nav={nav}
                   navigate={navigate}

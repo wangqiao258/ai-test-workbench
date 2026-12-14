@@ -3,7 +3,6 @@ import type {
   DefectStatus,
   Exchange,
   Finding,
-  FindingOccurrence,
   FindingStatus,
   FindingType,
   HttpMethod,
