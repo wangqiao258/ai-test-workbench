@@ -122,9 +122,11 @@ function projectNavPatch(data: AppData, projectId: string): Partial<NavState> {
     findings.find((item) => item.isClusterRoot) ??
     findings[0]
   const findingRun = finding ? runs.find((run) => run.id === finding.runId) : undefined
-  const run = findingRun ?? runs[0]
+  // 目标 finding 的批次不在已加载列表里时留空 runId，交给下面的补选 effect 继续分页定位；
+  // 不能退回 runs[0]，否则会先被当成用户已选批次而卡在最新批次。
+  const run = finding ? findingRun : runs[0]
   const fallbackCase = run?.cases.find((item) => item.status === 'failed' || item.status === 'error') ?? run?.cases[0]
-  const focusFinding = finding && run && finding.runId === run.id ? finding : undefined
+  const focusFinding = finding && findingRun ? finding : undefined
   const defect = data.defects.find((item) => item.projectId === projectId)
   return {
     projectId,
@@ -318,8 +320,9 @@ export default function App() {
     void refreshProjectData(nav.projectId, key)
   }, [nav.module, nav.projectId, refreshProjectData])
   // 刷新非首屏项目后补选当前 finding，避免运行证据页没有默认重点。
+  // nav.runId 已有值说明用户已显式选择批次（如切到没有待评审发现的批次），不能被补选覆盖。
   useEffect(() => {
-    if (!data || !nav.projectId || nav.findingId || nav.evidenceNodeid) return
+    if (!data || !nav.projectId || nav.runId || nav.findingId || nav.evidenceNodeid) return
     const findings = data.findings.filter((item) => item.projectId === nav.projectId)
     if (!findings.length) return
     const finding =

@@ -284,10 +284,11 @@ export function ProjectSecretsSection({ projectId, canEdit }: Props) {
               <label className="form-field">
                 <span>密码</span>
                 <input
-                  type="password"
+                  type="text"
                   value={password}
                   placeholder="密码"
-                  autoComplete="new-password"
+                  spellCheck={false}
+                  autoComplete="off"
                   onChange={(event) => setPassword(event.target.value)}
                 />
               </label>
@@ -297,10 +298,11 @@ export function ProjectSecretsSection({ projectId, canEdit }: Props) {
             <label className="form-field form-field-wide">
               <span>Token</span>
               <input
-                type="password"
+                type="text"
                 value={token}
                 placeholder="Token"
-                autoComplete="new-password"
+                spellCheck={false}
+                autoComplete="off"
                 onChange={(event) => setToken(event.target.value)}
               />
             </label>
@@ -309,10 +311,11 @@ export function ProjectSecretsSection({ projectId, canEdit }: Props) {
             <label className="form-field">
               <span>值</span>
               <input
-                type="password"
+                type="text"
                 value={customValue}
                 placeholder="Token、密码或账号"
-                autoComplete="new-password"
+                spellCheck={false}
+                autoComplete="off"
                 onChange={(event) => setCustomValue(event.target.value)}
               />
             </label>
