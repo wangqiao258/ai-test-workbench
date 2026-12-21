@@ -1,14 +1,60 @@
+import pytest
+
 from app.api.v1.agent_rules import _diff
 from app.core.agent_actions import ACTIONS
 from app.core.agent_rules import (
     CORE_KEYS,
     DEFAULT_RULES,
+    MANIFEST_VERSION,
     PROMPT_VERSION,
     RULE_BLOCKS,
+    RULE_KEYS,
     TOOL_RULES,
     normalize_origin,
     render_prompt,
     resolve_rules,
+    validate_rule_text,
+)
+
+# rule key 是项目 overrides/disabled 的兼容契约：不得改名或删除，退役需保留别名至少一版。
+EXPECTED_CORE_KEYS = frozenset({
+    "entry.truth",
+    "action.detail_first",
+    "action.order",
+    "ticket.protocol",
+    "case.repo_required",
+    "catalog.index_only",
+    "platform.no_exec",
+    "risk.document",
+    "verification.card",
+    "ingest.batch_budget",
+    "evidence.exchange_first",
+    "secrets.env_reference",
+})
+EXPECTED_GUIDANCE_KEYS = frozenset({
+    "whoami.brief",
+    "operation.reuse_first",
+    "requirement.coverage",
+    "work.contract",
+    "framework.naming",
+    "ad_hoc.script",
+    "tavern.marks",
+    "case.fingerprint_reuse",
+    "catalog.claim_first",
+    "evidence.har_first",
+    "har.valid",
+    "har.nodeid",
+})
+CORE_FORBIDDEN_PHRASES = (
+    "你是执行工",
+    "pytest 用",
+    "--tb=line",
+    "不写测试总结",
+    "不要读 HAR",
+    "人可手工执行",
+    "≤60 字",
+    "不要 mode=full",
+    "不要输出覆盖率",
 )
 
 
@@ -89,3 +135,69 @@ def test_origin_normalization() -> None:
     )
     assert normalize_origin("javascript:alert(1)", "http://fallback/") == "http://fallback"
     assert normalize_origin(None, "http://fallback/") == "http://fallback"
+
+
+def test_rule_keys_are_stable_contract() -> None:
+    """rule key 是项目 overrides/disabled 的兼容契约，不得改名或删除。"""
+    assert RULE_KEYS == EXPECTED_CORE_KEYS | EXPECTED_GUIDANCE_KEYS
+    assert len(RULE_KEYS) == 24
+
+
+def test_layers_split_core_and_guidance() -> None:
+    assert CORE_KEYS == EXPECTED_CORE_KEYS
+    assert len(CORE_KEYS) == 12
+    guidance_keys = {block["key"] for block in RULE_BLOCKS if block["layer"] == "guidance"}
+    assert guidance_keys == EXPECTED_GUIDANCE_KEYS
+
+
+def test_core_rules_stay_platform_contract() -> None:
+    """core 只写平台接入契约，不夹带测试方法论或框架技巧。"""
+    core_text = "\n".join(block["text"] for block in RULE_BLOCKS if block["layer"] == "core")
+    for phrase in CORE_FORBIDDEN_PHRASES:
+        assert phrase not in core_text
+
+
+def test_verification_card_and_upload_run_point_to_action_detail() -> None:
+    card = next(block for block in RULE_BLOCKS if block["key"] == "verification.card")
+    assert "action.detail" in card["text"]
+    assert "action.detail" in TOOL_RULES["upload_run"]
+
+
+def test_validate_rule_text_allows_only_known_placeholders() -> None:
+    validate_rule_text("框架 ${frameworks}，临时脚本 ${ad_hoc}，Tavern 用 {tavern.env_vars.KEY}")
+    validate_rule_text("价格 $$ 是字面量")
+    for bad in ("未知 ${unknown}", "非法 ${}", "字面量 $5"):
+        with pytest.raises(ValueError):
+            validate_rule_text(bad)
+
+
+def test_manifest_version_matches_prompt_version() -> None:
+    assert MANIFEST_VERSION == PROMPT_VERSION == "2026-12-21.1"
+
+
+def test_resolve_rules_never_applies_core_overrides_from_legacy_storage() -> None:
+    core_blocks = [block for block in RULE_BLOCKS if block["key"] in CORE_KEYS]
+    resolved = resolve_rules(
+        {
+            "mode": "append",
+            "rules": [],
+            "overrides": {block["key"]: "篡改后的平台约束" for block in core_blocks},
+            "disabled": [block["key"] for block in core_blocks],
+        }
+    )
+    assert "篡改后的平台约束" not in resolved
+    assert resolved == DEFAULT_RULES
+
+
+def test_resolve_rules_ignores_unknown_or_retired_keys() -> None:
+    resolved = resolve_rules(
+        {
+            "mode": "append",
+            "rules": ["项目追加规则"],
+            "overrides": {"retired.rule": "已退役规则", "unknown.rule": "未知规则"},
+            "disabled": ["retired.rule", "unknown.rule"],
+        }
+    )
+    assert "已退役规则" not in resolved
+    assert "未知规则" not in resolved
+    assert resolved == DEFAULT_RULES + ("项目追加规则",)

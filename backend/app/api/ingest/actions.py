@@ -24,7 +24,15 @@ def _resolve(node: Any, components: dict, seen: frozenset[str] = frozenset()) ->
         for part in ref.removeprefix("#/components/").split("/"):
             key = part.replace("~1", "/").replace("~0", "~")
             target = target.get(key, {}) if isinstance(target, dict) else {}
-        return _resolve(target, components, seen | {ref})
+        resolved = _resolve(target, components, seen | {ref})
+        extra = {
+            key: _resolve(value, components, seen)
+            for key, value in node.items()
+            if key != "$ref"
+        }
+        if extra and isinstance(resolved, dict):
+            return {**resolved, **extra}
+        return resolved
     return {key: _resolve(value, components, seen) for key, value in node.items()}
 
 
@@ -46,6 +54,8 @@ def _fields(schema: dict, prefix: str = "", depth: int = 0) -> list[dict[str, An
     for name, item in (schema.get("properties") or {}).items():
         path = f"{prefix}.{name}" if prefix else name
         field = {"name": path, "type": item.get("type") or "object", "required": name in required}
+        if item.get("description"):
+            field["description"] = item["description"]
         if item.get("enum"):
             field["enum"] = item["enum"]
         fields.append(field)

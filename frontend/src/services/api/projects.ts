@@ -7,7 +7,7 @@ import type {
 } from './contracts'
 
 /**
- * 项目、访问令牌、测试凭据与 AI 规则。
+ * 项目、访问令牌、测试凭据与项目规则。
  */
 
 export interface CreateProjectInput {

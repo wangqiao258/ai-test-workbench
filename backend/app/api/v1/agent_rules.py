@@ -10,7 +10,14 @@ from sqlalchemy.orm import Session
 
 from app.core import agent_rules
 from app.core.agent_actions import ACTIONS
-from app.core.agent_rules import CORE_KEYS, DEFAULT_RULES, RULE_BLOCKS, RULE_KEYS, resolve_rules
+from app.core.agent_rules import (
+    CORE_KEYS,
+    DEFAULT_RULES,
+    RULE_BLOCKS,
+    RULE_KEYS,
+    resolve_rules,
+    validate_rule_text,
+)
 from app.core.config import get_settings
 from app.core.deps import get_current_user, get_membership, require_role
 from app.core.errors import ApiError
@@ -136,6 +143,13 @@ def _validate(data: dict) -> None:
     if (not rules or len(keys) != len(rules) or len(keys) != len(set(keys)) or not all(keys)
             or not all(item.get("layer") in {"core", "guidance"} and item.get("text") for item in rules)):
         raise ApiError(400, "invalid_prompts", "规则 key、layer 或正文不合法")
+    if not any(item.get("layer") == "core" for item in rules):
+        raise ApiError(400, "invalid_prompts", "至少保留一条平台契约规则")
+    for item in rules:
+        try:
+            validate_rule_text(item["text"])
+        except ValueError as exc:
+            raise ApiError(400, "invalid_prompts", f"规则 {item['key']} 占位符不合法") from exc
     scenes = data.get("scenes") or {}
     for scene, required in _PROMPT_REQUIRED.items():
         text = scenes.get(scene)

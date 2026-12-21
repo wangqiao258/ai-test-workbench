@@ -1,0 +1,13 @@
+find_operations: 按 tag / 关键词检索接口摘要
+job_status: 查询可选 HAR 解析任务
+next_ticket: 领取一张「场景 × 验证手段」缺口工单（含 scenario、missingMethod、quota、variantHints、existingCases、runScope、租约）；quota 为最低验证条数；没有缺口返回 204，必须停止；同一令牌已有工单时返回原单并续租
+operation_detail: 读取接口完整契约
+read_exchange: 按 index 读取单条交换详情；nodeid 原样放进路径；body 默认截断，按需设置 body_limit
+read_run_case: 读取用例的交换摘要（index/method/url/status/耗时/是否有 body），用于确定 exchange_index；nodeid 可含 / 和 ::，原样放进路径
+read_run_stats: 读取最近运行与统计
+requirement_detail: 按工单读需求局部：mode=outline 取 #nodeKey 标题树，mode=section&line= 读场景所在章节；字段与参数见 action.detail
+upload_artifact: 可选：上传原始 HAR / 截图等附件；HAR 仅用于人工排障，平台异步解析
+upload_run: 上传运行结果与证据（单次≤50 条），需 Idempotency-Key；带 ticketId 时只接受 runScope 内用例，且每个用例必须带 exchanges；失败用例必须带 cases[].verification 缺陷报告卡；validate_only=true 仅预检；字段与 422/rework 规则见 action.detail
+upload_specs: 上传 Tavern / pytest YAML，path 相对项目 specs 目录
+write_catalog: 写入用例索引（单次≤50 条），需 Idempotency-Key；mode=claim 仅预检，mode=catalog 落库；带 ticketId 时绑定工单并写入 runScope；字段与校验见 action.detail
+write_openapi: 批量写入接口契约，需 Idempotency-Key
