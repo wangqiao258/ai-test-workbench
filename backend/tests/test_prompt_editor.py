@@ -37,3 +37,29 @@ def test_validate_rejects_duplicate_rule_key() -> None:
     with pytest.raises(ApiError) as exc:
         _validate(data)
     assert exc.value.code == "invalid_prompts"
+
+
+def test_validate_rejects_unknown_rule_placeholder() -> None:
+    data = _valid()
+    data["rules"][0]["text"] += " ${unknown}"
+    with pytest.raises(ApiError) as exc:
+        _validate(data)
+    assert exc.value.code == "invalid_prompts"
+    assert data["rules"][0]["key"] in exc.value.message
+
+
+def test_validate_rejects_invalid_dollar_syntax_in_rule() -> None:
+    data = _valid()
+    data["rules"][0]["text"] = "预算 $5，字面量 $ 需写成 $$"
+    with pytest.raises(ApiError) as exc:
+        _validate(data)
+    assert exc.value.code == "invalid_prompts"
+
+
+def test_validate_requires_at_least_one_core_rule() -> None:
+    data = _valid()
+    for item in data["rules"]:
+        item["layer"] = "guidance"
+    with pytest.raises(ApiError) as exc:
+        _validate(data)
+    assert exc.value.code == "invalid_prompts"

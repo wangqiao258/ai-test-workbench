@@ -64,6 +64,7 @@ python backend/tests/architecture/size_rules.py --root . \
 - 不要改 `size_rules.py` 里的 `CAPS` 来让计数归零（阈值是规则，改动要过 CODEOWNERS）
 - 不要为了过门禁而删注释、合并代码行（行数已不是指标）
 - 不要在 `arch_baseline.json` 里加抑制条目来"修"违规（零容忍基线，修代码才是修）
+- 不要改名或删除提示词 rule key，不要手改 `backend/tests/prompts/*.txt` 快照（见 `docs/prompt-contract.md`）
 
 ## 文档索引
 
@@ -71,6 +72,7 @@ python backend/tests/architecture/size_rules.py --root . \
 |---|---|
 | 架构约束的规则与理由 | `docs/arch-gate.md` |
 | 减法门禁的指标口径、阈值、基线流程 | `docs/size-gate.md` |
+| 平台提示词分层、准入标准与修改流程 | `docs/prompt-contract.md` |
 | 接口接入协议（ingest / 证据上传） | `README.md` 的「AI 接入」 |
 | 本地起服务、初始化账号 | `README.md` 的「快速开始」 |
 | 历史实施记录（已归档，勿按此实施） | `docs/archive/` |

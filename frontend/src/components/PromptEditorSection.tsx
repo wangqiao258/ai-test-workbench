@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, type PromptState } from '../services/api'
 
-/** 平台级全局提示词：结构化 JSON 编辑、发布新版本、历史回滚。 */
+/** 平台级接入契约：结构化 JSON 编辑、发布新版本、历史回滚。 */
 export function PromptEditorSection() {
   const [state, setState] = useState<PromptState | null>(null)
   const [text, setText] = useState('')
@@ -25,7 +25,7 @@ export function PromptEditorSection() {
       apply(await api.fetchPrompts())
       show('')
     } catch (err) {
-      show(err instanceof Error ? err.message : '读取提示词失败', true)
+      show(err instanceof Error ? err.message : '读取接入契约失败', true)
     } finally {
       setBusy(false)
     }
@@ -64,7 +64,7 @@ export function PromptEditorSection() {
       show('JSON 解析失败，请检查格式', true)
       return
     }
-    if (!confirm('发布后所有项目都会使用新提示词，确认发布？')) return
+    if (!confirm('发布后所有项目都会使用新的平台接入契约，确认发布？')) return
     void run({ action: 'publish', content, note: note.trim() }, '已发布新版本，服务重载后生效')
   }
 
@@ -73,11 +73,11 @@ export function PromptEditorSection() {
   }
 
   return (
-    <section className="token-section" aria-label="全局提示词">
+    <section className="token-section" aria-label="平台接入契约">
       <div className="token-section-head">
         <div>
-          <h4>全局提示词 · 影响所有项目</h4>
-          <p>规则、工具说明与场景模板统一在这里维护；发布后写入 active.json，约 1–2 秒自动生效。</p>
+          <h4>平台接入契约 · 影响所有项目</h4>
+          <p>规则、工具说明与场景模板统一在这里维护；发布后写入 active.json，服务重载后生效。</p>
         </div>
         <span className="token-count">
           {state ? (state.source === 'runtime' ? `运行版本 v${state.version}` : '代码默认') : '读取中'}
@@ -89,7 +89,7 @@ export function PromptEditorSection() {
         rows={20}
         value={text}
         spellCheck={false}
-        aria-label="提示词 JSON"
+        aria-label="接入契约 JSON"
         onChange={(event) => setText(event.target.value)}
       />
 
@@ -130,7 +130,7 @@ export function PromptEditorSection() {
             </div>
           ))
         ) : (
-          <p className="token-hint">还没有发布过版本，当前使用代码内默认提示词。</p>
+          <p className="token-hint">还没有发布过版本，当前使用代码内默认接入契约。</p>
         )}
       </div>
     </section>

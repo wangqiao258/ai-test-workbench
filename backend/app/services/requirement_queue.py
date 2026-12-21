@@ -261,6 +261,21 @@ def _ticket_for_token(
     return ticket
 
 
+def new_case_limit(ticket: WorkTicket, existing: int | None = None) -> int:
+    """本工单一次允许新增的用例上限。
+
+    优先取派单时写入的 acceptance.maxNewCases（缺失或非法时回退
+    MAX_NEW_PER_TICKET），再与格子剩余容量 max_cases - existing 取较小值。
+    """
+    acceptance = ticket.acceptance or {}
+    if existing is None:
+        existing = len(acceptance.get("existingCases") or [])
+    allowed = acceptance.get("maxNewCases")
+    if not isinstance(allowed, int) or isinstance(allowed, bool) or allowed < 1:
+        allowed = MAX_NEW_PER_TICKET
+    return max(0, min(allowed, ticket.max_cases - existing))
+
+
 def bind_catalog_ticket(
     db: Session, project_id: UUID, token_id: UUID, ticket_no: str,
     cases: list[tuple[TestCase, list[ScenarioRef], list[str]]],
@@ -300,6 +315,12 @@ def bind_catalog_ticket(
     if existing + len(scope) > ticket.max_cases:
         raise ApiError(409, "ticket_cell_full",
                        f"格子已超过上限 {ticket.max_cases} 条，请合并或请求人工 waiver")
+    limit = new_case_limit(ticket, existing)
+    if len(scope) > limit:
+        raise ApiError(
+            409, "ticket_new_limit",
+            f"单张工单一次最多新增 {limit} 条用例，当前已绑定 {len(scope)} 条",
+        )
     ticket.run_scope = scope
     db.flush()
     return ticket

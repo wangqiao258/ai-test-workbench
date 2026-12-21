@@ -89,7 +89,9 @@ export function RunTrialView({
   }, [loadingMoreRuns, waiting, onLoadMoreRuns])
   const run = targetRun ?? (nav.runId && !hasMoreRuns ? undefined : data.runs[0])
   const runCases = run ? (run.casesLoaded ? run.cases : casesByRun[run.id]) : undefined
-  const runCase = runCases?.find((item) => item.nodeid === nav.evidenceNodeid) ?? runCases?.[0]
+  // 未显式选中用例时默认落在失败/错误用例，与 selectRun 的 fallbackCase 保持一致。
+  const defaultCase = runCases?.find((item) => item.status === 'failed' || item.status === 'error') ?? runCases?.[0]
+  const runCase = runCases?.find((item) => item.nodeid === nav.evidenceNodeid) ?? defaultCase
   const detailKey = run && runCase ? `${run.id}::${runCase.nodeid}` : ''
   const detail = detailKey ? caseDetails[detailKey] : undefined
 

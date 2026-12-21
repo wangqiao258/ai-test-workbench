@@ -11,7 +11,7 @@ export type SettingsSection = 'prompts' | 'basic' | 'rules' | 'tokens' | 'secret
 
 const PROJECT_TABS: { id: SettingsSection; label: string }[] = [
   { id: 'basic', label: '基本资料' },
-  { id: 'rules', label: 'AI 规则' },
+  { id: 'rules', label: '项目规则' },
   { id: 'tokens', label: '接入令牌' },
   { id: 'secrets', label: '测试凭据' },
   { id: 'danger', label: '危险操作' },
@@ -20,7 +20,7 @@ const PROJECT_TABS: { id: SettingsSection; label: string }[] = [
 const SCOPE: Record<SettingsSection, string> = {
   prompts: '平台配置 · 影响所有项目',
   basic: '项目配置 · 仅当前项目',
-  rules: '项目配置 · 覆盖平台规则',
+  rules: '项目配置 · 项目事实与偏好',
   tokens: '项目配置 · 仅当前项目',
   secrets: '项目配置 · 仅当前项目',
   danger: '项目配置 · 不可恢复',
@@ -282,7 +282,7 @@ export function SettingsView({
             className={`settings-tab ${primary === 'prompts' ? 'is-active' : ''}`}
             onClick={() => onSection('prompts')}
           >
-            全局提示词
+            平台接入契约
           </button>
           {project && (
             <button

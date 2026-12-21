@@ -50,7 +50,7 @@ export function ProjectAgentRulesSection({ projectId, canEdit }: Props) {
       })
       .catch((err) => {
         if (alive) {
-          setError(err instanceof Error ? err.message : '读取 AI 规则失败')
+          setError(err instanceof Error ? err.message : '读取项目规则失败')
         }
       })
       .finally(() => {
@@ -105,7 +105,7 @@ export function ProjectAgentRulesSection({ projectId, canEdit }: Props) {
         setNotice('已保存规则，下一次 AI 调用 whoami 立即生效')
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : '保存 AI 规则失败')
+      setError(err instanceof Error ? err.message : '保存项目规则失败')
     } finally {
       setSaving(false)
     }
@@ -136,20 +136,19 @@ export function ProjectAgentRulesSection({ projectId, canEdit }: Props) {
   const projectRuleCount = additions.split('\n').filter((line) => line.trim()).length
 
   return (
-    <section className="token-section" aria-label="AI 接入规则">
+    <section className="token-section" aria-label="项目补充规则">
       <div className="token-section-head">
         <div>
-          <h4>AI 接入规则</h4>
+          <h4>项目补充规则</h4>
           <p>
-            平台核心规则固定保留；其余规则可按 key 覆盖或禁用，项目追加规则会叠加在最后。
-            保存前可预览变更，通过 whoami 下发给 AI。
+            平台接入契约固定保留；项目规则只写本项目特有的事实与偏好（入口、环境、账号/数据准备、框架、命名、业务优先级），不要复述平台协议。保存前可预览变更，通过 whoami 下发给 AI。
           </p>
         </div>
         <span className="token-count">{isCustom ? '已自定义' : '默认规则'}</span>
       </div>
 
       {loading ? (
-        <p className="token-hint">正在读取 AI 规则…</p>
+        <p className="token-hint">正在读取项目规则…</p>
       ) : (
         <>
           <label className="form-field form-field-wide">
@@ -164,8 +163,8 @@ export function ProjectAgentRulesSection({ projectId, canEdit }: Props) {
                 setNotice('')
               }}
             >
-              <option value="append">追加：保留平台规则，叠加项目规则（推荐）</option>
-              <option value="replace">替换：用下方列表替换平台指导规则（核心仍保留）</option>
+              <option value="append">追加：保留平台契约，叠加项目规则（推荐）</option>
+              <option value="replace">替换：用下方列表替换平台可调整的指导规则（平台契约仍保留）</option>
             </select>
           </label>
 
@@ -181,7 +180,7 @@ export function ProjectAgentRulesSection({ projectId, canEdit }: Props) {
                   />
                   <span>{rule.text}</span>
                 </label>
-                <span className="agent-rule-tag">{rule.locked ? '平台固定' : '可调整'}</span>
+                <span className="agent-rule-tag">{rule.locked ? '平台契约' : '可调整'}</span>
                 {!rule.locked && mode === 'append' && (
                   <input
                     className="agent-rule-override"
@@ -196,7 +195,7 @@ export function ProjectAgentRulesSection({ projectId, canEdit }: Props) {
           </div>
 
           <label className="form-field form-field-wide">
-            <span>{mode === 'append' ? '项目追加规则' : '替换平台指导规则'}</span>
+            <span>{mode === 'append' ? '项目补充规则（事实与偏好）' : '替换平台指导规则'}</span>
             <textarea
               className="textarea"
               rows={8}
